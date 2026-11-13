@@ -162,6 +162,7 @@ pnpm host:package
 | `apps/sandbox` | Cross-origin sandbox that runs published games in an iframe |
 | `packages/protocol` | Transport interface, Zod schemas, reconnect tokens |
 | `packages/sdk` | `GameDefinition` runtime: the contract a game implements |
+| `packages/sandbox` | Sandbox bridge and content-security-policy helpers used to connect a game running in the sandbox frame |
 | `packages/relay` | Transport-agnostic room logic shared by the server and the worker |
 | `packages/ui` | Shared components and design tokens |
 | `packages/games` | Tic-Tac-Toe and Ultimate Tic-Tac-Toe |
