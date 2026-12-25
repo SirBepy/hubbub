@@ -72,10 +72,13 @@ export function startStaticServer(
         // Only fall back to index.html for top-level extension-less routes
         // (e.g. /lobby, /join). Paths with separators (e.g. etc/passwd) are
         // not SPA routes and must return 404, not silently serve index.html.
-        if (ext === "" && !safe.includes(sep) && !safe.includes("/")) {
-          filePath = join(dir, "index.html");
+        // A dir with no index.html (the sandbox origin) has no SPA to fall back to: 404, not 500.
+        const index = ext === "" && !safe.includes(sep) && !safe.includes("/")
+          ? await readFile(join(dir, "index.html")).catch(() => null)
+          : null;
+        if (index) {
           ext = ".html";
-          body = await readFile(filePath);
+          body = index;
         } else {
           res.writeHead(404, { "content-type": "text/plain" });
           res.end("Not found");

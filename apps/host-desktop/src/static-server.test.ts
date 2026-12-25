@@ -59,6 +59,18 @@ describe("startStaticServer", () => {
     expect([200, 403, 404]).toContain(res.status);
   });
 
+  it("404s an extension-less route when the directory has no index.html", async () => {
+    const bare = await mkdtemp(join(tmpdir(), "hubbub-static-bare-"));
+    const bareSrv = await startStaticServer(bare, 0, "127.0.0.1");
+    try {
+      const res = await fetch(`http://127.0.0.1:${bareSrv.port}/foo`);
+      expect(res.status).toBe(404);
+    } finally {
+      await bareSrv.close();
+      await rm(bare, { recursive: true, force: true });
+    }
+  });
+
   it("rejects when the port is already taken instead of never settling", async () => {
     await expect(startStaticServer(dir, srv.port, "127.0.0.1")).rejects.toThrow(/EADDRINUSE/);
   });
