@@ -122,6 +122,53 @@ describe("QrScanButton scanning", () => {
   });
 });
 
+describe("QrScanner zoom", () => {
+  function streamWithTrack(track: object) {
+    return { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
+  }
+  async function openScanner(stream: MediaStream) {
+    stubCamera({ getUserMedia: vi.fn().mockResolvedValue(stream) });
+    stubDetector([]);
+    render(<QrScanButton onCode={() => undefined} />);
+    fireEvent.click(screen.getByLabelText("Scan QR code"));
+    return (await screen.findByRole("slider", { name: "Zoom" })) as HTMLInputElement;
+  }
+
+  it("drives the camera's own zoom when the track supports it", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = { stop: vi.fn(), getCapabilities: () => ({ zoom: { min: 1, max: 5, step: 0.5 } }), applyConstraints };
+    const slider = await openScanner(streamWithTrack(track));
+    expect(slider.max).toBe("5");
+
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 3 }] });
+    // Native zoom happens in the camera, so the preview itself is not scaled.
+    expect(document.querySelector("video")!.style.transform).toBe("");
+  });
+
+  it("zooms digitally by scaling the preview when the camera cannot zoom", async () => {
+    const slider = await openScanner(streamWithTrack({ stop: vi.fn() }));
+    expect(slider.max).toBe("4");
+
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(document.querySelector("video")!.style.transform).toBe("scale(2)");
+    fireEvent.click(screen.getByLabelText("Zoom out"));
+    expect(Number(slider.value)).toBeCloseTo(1.7);
+  });
+
+  it("zooms with a two-finger pinch on the preview", async () => {
+    await openScanner(streamWithTrack({ stop: vi.fn() }));
+    const video = document.querySelector("video")!;
+    fireEvent.pointerDown(video, { pointerId: 1, clientX: 100, clientY: 300 });
+    fireEvent.pointerDown(video, { pointerId: 2, clientX: 200, clientY: 300 });
+    fireEvent.pointerMove(video, { pointerId: 2, clientX: 300, clientY: 300 });
+    expect(video.style.transform).toBe("scale(2)");
+    fireEvent.pointerUp(video, { pointerId: 2 });
+    fireEvent.pointerMove(video, { pointerId: 1, clientX: 0, clientY: 300 });
+    expect(video.style.transform).toBe("scale(2)");
+  });
+});
+
 describe("web JoinScreen wiring", () => {
   it("puts a scanned code in the input without joining", async () => {
     const { stream } = fakeStream();

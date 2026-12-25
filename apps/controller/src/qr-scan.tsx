@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { QrCode } from "@phosphor-icons/react/dist/csr/QrCode";
 import { X } from "@phosphor-icons/react/dist/csr/X";
+import { MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
+import { MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
 import { parseJoinCode } from "./qr-code";
+import { centerCrop, clampZoom, pinchZoom, zoomRangeFor, type ZoomRange } from "./camera-zoom";
 
 // Frames are decoded at this cadence and downscaled to this width: a QR on a TV fills most of
 // the frame, so full-resolution jsQR passes would only burn battery.
@@ -9,7 +12,7 @@ const SCAN_INTERVAL_MS = 120;
 const FALLBACK_MAX_WIDTH = 480;
 
 interface NativeDetector {
-  detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>;
+  detect(source: HTMLVideoElement | HTMLCanvasElement): Promise<Array<{ rawValue: string }>>;
 }
 
 /** getUserMedia only exists in a secure context, so on plain-HTTP LAN the button must not
@@ -19,21 +22,33 @@ export function canScanQr(): boolean {
 }
 
 /** Native BarcodeDetector where it exists (Chrome/Android), else a lazily loaded jsQR on a
- * canvas copy of the frame (iOS Safari has no BarcodeDetector). */
-function createFrameDecoder(): (video: HTMLVideoElement) => Promise<string | null> {
+ * canvas copy of the frame (iOS Safari has no BarcodeDetector).
+ *
+ * `digitalZoom` above 1 decodes only the centred crop the preview shows: a digital zoom that only
+ * scaled the preview would look closer while the decoder still saw the QR at its original size. */
+function createFrameDecoder(): (video: HTMLVideoElement, digitalZoom: number) => Promise<string | null> {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const drawCrop = (video: HTMLVideoElement, zoom: number, maxWidth: number) => {
+    if (!ctx || !video.videoWidth) return false;
+    const { sx, sy, sw, sh } = centerCrop(video.videoWidth, video.videoHeight, zoom);
+    const scale = Math.min(1, maxWidth / sw);
+    canvas.width = Math.round(sw * scale);
+    canvas.height = Math.round(sh * scale);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    return true;
+  };
+
   const Native = (globalThis as { BarcodeDetector?: new (opts: { formats: string[] }) => NativeDetector }).BarcodeDetector;
   if (Native) {
     const detector = new Native({ formats: ["qr_code"] });
-    return async (video) => (await detector.detect(video))[0]?.rawValue ?? null;
+    return async (video, zoom) => {
+      if (zoom <= 1) return (await detector.detect(video))[0]?.rawValue ?? null;
+      return drawCrop(video, zoom, Infinity) ? (await detector.detect(canvas))[0]?.rawValue ?? null : null;
+    };
   }
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  return async (video) => {
-    if (!ctx || !video.videoWidth) return null;
-    const scale = Math.min(1, FALLBACK_MAX_WIDTH / video.videoWidth);
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return async (video, zoom) => {
+    if (!ctx || !drawCrop(video, zoom, FALLBACK_MAX_WIDTH)) return null;
     const { default: jsQR } = await import("jsqr");
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return jsQR(frame.data, frame.width, frame.height)?.data || null;
@@ -52,9 +67,47 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
+  // Null until the camera is running: there is nothing to zoom before that.
+  const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const trackRef = useRef<MediaStreamTrack>();
+  // The decode loop reads the zoom from a ref: it runs outside React's render cycle.
+  const zoomRef = useRef({ value: 1, native: false });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchStart = useRef<{ distance: number; zoom: number } | null>(null);
   // Latest callbacks without restarting the camera when the parent re-renders.
   const cbRef = useRef({ onCode, onClose });
   cbRef.current = { onCode, onClose };
+
+  const applyZoom = (value: number) => {
+    if (!zoomRange) return;
+    const next = clampZoom(value, zoomRange);
+    setZoom(next);
+    zoomRef.current = { value: next, native: zoomRange.native };
+    if (zoomRange.native) {
+      // A camera that advertised zoom but refuses a value just stays where it was.
+      trackRef.current?.applyConstraints({ advanced: [{ zoom: next } as MediaTrackConstraintSet] }).catch(() => undefined);
+    }
+  };
+
+  const fingerDistance = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const onPointerDown = (e: ReactPointerEvent) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) pinchStart.current = { distance: fingerDistance(), zoom };
+  };
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const start = pinchStart.current;
+    if (start && zoomRange && pointers.current.size === 2) applyZoom(pinchZoom(start.zoom, start.distance, fingerDistance(), zoomRange));
+  };
+  const onPointerEnd = (e: ReactPointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinchStart.current = null;
+  };
 
   useEffect(() => {
     let stopped = false;
@@ -80,12 +133,20 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void;
         if (!video) return;
         video.srcObject = media;
         await video.play().catch(() => undefined);
+        if (stopped) return;
+        const track = media.getVideoTracks?.()[0];
+        trackRef.current = track;
+        const range = zoomRangeFor(track);
+        zoomRef.current = { value: range.min, native: range.native };
+        setZoom(range.min);
+        setZoomRange(range);
         const decode = createFrameDecoder();
 
         const tick = async () => {
           if (stopped) return;
           try {
-            const raw = video.readyState >= 2 ? await decode(video) : null;
+            const digitalZoom = zoomRef.current.native ? 1 : zoomRef.current.value;
+            const raw = video.readyState >= 2 ? await decode(video, digitalZoom) : null;
             if (stopped) return;
             if (raw) {
               const code = parseJoinCode(raw);
@@ -112,11 +173,41 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void;
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Scan QR code" style={overlay}>
-      <video ref={videoRef} muted playsInline style={videoStyle} />
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        style={{ ...videoStyle, transform: zoomRange && !zoomRange.native && zoom > 1 ? `scale(${zoom})` : undefined }}
+      />
       <button type="button" onClick={() => cbRef.current.onClose()} aria-label="Close scanner" style={closeButton}>
         <X size={20} weight="bold" />
       </button>
       {fatal ? null : <div aria-hidden style={reticle} />}
+      {!fatal && zoomRange ? (
+        <div style={zoomBar}>
+          <button type="button" aria-label="Zoom out" onClick={() => applyZoom(zoom - zoomStep(zoomRange))} style={zoomButton}>
+            <MagnifyingGlassMinus size={20} weight="bold" />
+          </button>
+          <input
+            type="range"
+            aria-label="Zoom"
+            min={zoomRange.min}
+            max={zoomRange.max}
+            step={zoomRange.step}
+            value={zoom}
+            aria-valuetext={`${zoom.toFixed(1)}x`}
+            onChange={(e) => applyZoom(Number(e.currentTarget.value))}
+            style={zoomSlider}
+          />
+          <button type="button" aria-label="Zoom in" onClick={() => applyZoom(zoom + zoomStep(zoomRange))} style={zoomButton}>
+            <MagnifyingGlassPlus size={20} weight="bold" />
+          </button>
+        </div>
+      ) : null}
       <div style={caption}>
         {fatal ?? (invalid ? "That is not a Hubbub code" : "Point at the QR code on the big screen")}
       </div>
@@ -173,8 +264,21 @@ const overlay: CSSProperties = {
   flexDirection: "column",
   alignItems: "center",
   justifyContent: "flex-end",
+  // A digitally zoomed preview is scaled past the viewport; it must not spill out.
+  overflow: "hidden",
 };
-const videoStyle: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+// touch-action none: a two-finger pinch on the preview zooms the camera, not the page.
+const videoStyle: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  touchAction: "none",
+  transition: "transform 120ms cubic-bezier(0.22, 1, 0.36, 1)",
+};
+// Buttons move a tenth of the range per tap: the slider's own step is far too fine to tap through.
+const zoomStep = (range: ZoomRange) => (range.max - range.min) / 10;
 const closeButton: CSSProperties = {
   position: "absolute",
   top: "max(14px, env(safe-area-inset-top))",
@@ -202,6 +306,33 @@ const reticle: CSSProperties = {
   opacity: 0.5,
   pointerEvents: "none",
 };
+const zoomBar: CSSProperties = {
+  position: "relative",
+  display: "flex",
+  alignItems: "center",
+  gap: 4,
+  width: "min(340px, calc(100% - 40px))",
+  boxSizing: "border-box",
+  margin: "0 20px 12px",
+  padding: "0 4px",
+  background: "var(--surface-1)",
+  border: "1px solid var(--divider)",
+  borderRadius: "var(--radius-md)",
+  animation: "hb-fade-in 200ms ease-out 1 both",
+};
+const zoomButton: CSSProperties = {
+  flex: "none",
+  width: 44,
+  height: 44,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "none",
+  border: "none",
+  color: "var(--text-secondary)",
+  cursor: "pointer",
+};
+const zoomSlider: CSSProperties = { flex: 1, minWidth: 0, height: 28, margin: 0, accentColor: "var(--accent)", cursor: "pointer" };
 const caption: CSSProperties = {
   position: "relative",
   margin: "0 20px max(36px, env(safe-area-inset-bottom))",
