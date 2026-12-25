@@ -1,0 +1,3 @@
+# Cloudflare's static-asset _headers file is parsed line by line and its test pins LF; a Windows
+# checkout with core.autocrlf would otherwise hand both a CRLF copy.
+**/public/_headers text eol=lf
