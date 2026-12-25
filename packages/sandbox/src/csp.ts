@@ -5,8 +5,9 @@ const MEDIA_HOSTS = ["https://cdnt-preview.dzcdn.net", "https://audio-ssl.itunes
 const IMAGE_HOSTS = ["https://cdn-images.dzcdn.net"];
 
 export interface CspOrigins {
-  /** The shell allowed to frame this document. Pins `frame-ancestors`. */
-  shellOrigin: string;
+  /** The shell(s) allowed to frame this document. Pins `frame-ancestors`. A list for the desktop
+   * host, whose TV and phones load the shell from two different origins. */
+  shellOrigin: string | readonly string[];
   connectOrigins: string[];
 }
 
@@ -31,7 +32,7 @@ export function frameCsp(o: CspOrigins): string {
     "form-action 'none'",
     "base-uri 'none'",
     "object-src 'none'",
-    `frame-ancestors ${o.shellOrigin}`,
+    `frame-ancestors ${typeof o.shellOrigin === "string" ? o.shellOrigin : o.shellOrigin.join(" ")}`,
     "sandbox allow-scripts",
   ].join("; ");
 }

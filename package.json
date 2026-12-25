@@ -16,7 +16,7 @@
     "test": "turbo run generate --concurrency=5 && vitest run && pnpm run test:worker",
     "test:worker": "pnpm --filter @hubbub/worker test",
     "host:build": "turbo run build --concurrency=5 --filter=@hubbub/host-desktop",
-    "host:dev": "turbo run build --concurrency=5 --filter=@hubbub/screen --filter=@hubbub/controller && pnpm --filter @hubbub/host-desktop build && pnpm --filter @hubbub/host-desktop dev",
+    "host:dev": "turbo run build --concurrency=5 --filter=@hubbub/screen --filter=@hubbub/controller --filter=@hubbub/sandbox-app && pnpm --filter @hubbub/host-desktop build && pnpm --filter @hubbub/host-desktop dev",
     "host:package": "pnpm host:build && pnpm --filter @hubbub/host-desktop package",
     "dev:sandbox:on": "node packages/games-manifest/scripts/sandbox-mode.mjs on",
     "dev:sandbox:off": "node packages/games-manifest/scripts/sandbox-mode.mjs off",

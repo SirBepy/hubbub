@@ -8,6 +8,7 @@ import { startHost, type RunningHost } from "./host.js";
 
 let screenDir: string;
 let controllerDir: string;
+let sandboxDir: string;
 let host: RunningHost;
 
 const open = (url: string) =>
@@ -33,14 +34,18 @@ const nextOf = (ws: WebSocket, t: string) =>
 beforeAll(async () => {
   screenDir = await mkdtemp(join(tmpdir(), "hubbub-screen-"));
   controllerDir = await mkdtemp(join(tmpdir(), "hubbub-controller-"));
+  sandboxDir = await mkdtemp(join(tmpdir(), "hubbub-sandbox-"));
   await writeFile(join(screenDir, "index.html"), "<title>screen</title>");
   await writeFile(join(controllerDir, "index.html"), "<title>controller</title>");
+  await writeFile(join(sandboxDir, "frame.html"), "<title>frame</title>");
   host = await startHost({
     screenDir,
     controllerDir,
+    sandboxDir,
     wsPort: 0,
     controllerPort: 0,
     screenPort: 0,
+    sandboxPort: 0,
   });
 });
 
@@ -48,6 +53,7 @@ afterAll(async () => {
   await host.close();
   await rm(screenDir, { recursive: true, force: true });
   await rm(controllerDir, { recursive: true, force: true });
+  await rm(sandboxDir, { recursive: true, force: true });
 });
 
 describe("startHost", () => {
@@ -83,5 +89,39 @@ describe("startHost", () => {
 
     screen.close();
     phone.close();
+  });
+
+  // Every production-built screen and controller runs games only inside the sandbox origin's
+  // frame, so a host without one plays nothing at all.
+  describe("sandbox origin", () => {
+    it("is its own origin, distinct from the screen's", () => {
+      expect(host.sandboxUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      expect(new URL(host.sandboxUrl).origin).not.toBe(new URL(host.screenUrl).origin);
+    });
+
+    it("serves the frame with a CSP that lets both the TV and the phones frame it", async () => {
+      const res = await fetch(`${host.sandboxUrl}/frame.html?game=x&role=screen&v=dev`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<title>frame</title>");
+      const csp = res.headers.get("content-security-policy") ?? "";
+      const ancestors = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("frame-ancestors")) ?? "";
+      expect(ancestors.split(" ")).toEqual(
+        expect.arrayContaining([new URL(host.screenUrl).origin, new URL(host.controllerUrl).origin]),
+      );
+      expect(csp).toContain("sandbox allow-scripts");
+      // The frame has an opaque origin, so every module it imports is a CORS request.
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    });
+
+    it("lists only games with a bundle the sandbox origin can serve", async () => {
+      const code = await createRoomHttp(host.serverUrl);
+      const screen = await open(roomSocketUrl(host.serverUrl, code));
+      const state = nextOf(screen, "roomState");
+      screen.send(JSON.stringify({ t: "attachScreen" }));
+      const ids = (await state).games.map((g: { id: string }) => g.id);
+      expect(ids).not.toContain("ttt");
+      expect(ids).not.toContain("uttt");
+      screen.close();
+    });
   });
 });

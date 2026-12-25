@@ -23,5 +23,11 @@ rmSync(staticDir, { recursive: true, force: true });
 mkdirSync(staticDir, { recursive: true });
 cpSync(join(root, "../screen/dist"), join(staticDir, "screen"), { recursive: true });
 cpSync(join(root, "../controller/dist"), join(staticDir, "controller"), { recursive: true });
+// The sandbox origin: frame.html plus each sibling game's bundle. Its Cloudflare `_headers` file
+// is left behind, since host.ts sets the same policy itself, with the host's own origins in it.
+cpSync(join(root, "../sandbox/dist"), join(staticDir, "sandbox"), {
+  recursive: true,
+  filter: (src) => !src.endsWith("_headers"),
+});
 
-console.log("host-desktop build complete: dist/main.cjs, dist/preload.cjs, static/{screen,controller}");
+console.log("host-desktop build complete: dist/main.cjs, dist/preload.cjs, static/{screen,controller,sandbox}");

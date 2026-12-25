@@ -14,6 +14,7 @@
     "@hubbub/sdk": "workspace:*",
     "@hubbub/protocol": "workspace:*",
     "@hubbub/games-manifest": "workspace:*",
+    "@hubbub/sandbox": "workspace:*",
     "ws": "^8.18.0"
   },
   "devDependencies": {

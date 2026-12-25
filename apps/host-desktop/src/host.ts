@@ -1,5 +1,6 @@
 import { createServer as createWsServer } from "@hubbub/server";
-import { GAME_LOGICS } from "@hubbub/games-manifest";
+import { SANDBOX_GAME_LOGICS } from "@hubbub/games-manifest";
+import { FRAME_SECURITY_HEADERS, frameCsp } from "@hubbub/sandbox/csp";
 import type { GameRegistry } from "@hubbub/sdk";
 import { getLanIp } from "./lan.js";
 import { startStaticServer } from "./static-server.js";
@@ -7,9 +8,12 @@ import { startStaticServer } from "./static-server.js";
 export interface HostOptions {
   screenDir: string;
   controllerDir: string;
+  /** apps/sandbox's build: frame.html plus every game bundle under games/<id>/dev.js. */
+  sandboxDir: string;
   wsPort?: number;
   controllerPort?: number;
   screenPort?: number;
+  sandboxPort?: number;
   games?: GameRegistry;
 }
 
@@ -18,18 +22,28 @@ export interface RunningHost {
   serverUrl: string;
   controllerUrl: string;
   screenUrl: string;
+  /** The TV's address for the sandbox origin. Phones reach the same server on the LAN IP. */
+  sandboxUrl: string;
   wsPort: number;
   close: () => Promise<void>;
 }
 
+// The phone controller has no injected config and falls back to its own hostname on this port
+// (apps/controller/src/config.ts), so the sandbox must listen here for phones to load games.
+const DEFAULT_SANDBOX_PORT = 5176;
+
 export async function startHost(opts: HostOptions): Promise<RunningHost> {
   const lanIp = getLanIp();
 
-  const ws = createWsServer(opts.wsPort ?? 7787, opts.games ?? GAME_LOGICS);
+  // Both the screen and the controller ship as production builds, which run every game in the
+  // sandbox frame; a core game with no bundle would be listed and then fail to load.
+  const ws = createWsServer(opts.wsPort ?? 7787, opts.games ?? SANDBOX_GAME_LOGICS);
   const wsPort = (ws.server.address() as { port: number }).port;
 
-  let controller: Awaited<ReturnType<typeof startStaticServer>> | undefined;
-  let screen: Awaited<ReturnType<typeof startStaticServer>> | undefined;
+  type Static = Awaited<ReturnType<typeof startStaticServer>>;
+  let controller: Static | undefined;
+  let screen: Static | undefined;
+  let sandbox: Static | undefined;
   try {
     controller = await startStaticServer(
       opts.controllerDir,
@@ -41,9 +55,22 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
       opts.screenPort ?? 7781,
       "127.0.0.1",
     );
+    // Same policy the cloud sandbox origin ships in its _headers (apps/sandbox/build-assets.ts),
+    // with both shells as frame ancestors: the TV loads from loopback, phones from the LAN IP.
+    const relays = [`localhost:${wsPort}`, `127.0.0.1:${wsPort}`, `${lanIp}:${wsPort}`];
+    sandbox = await startStaticServer(opts.sandboxDir, opts.sandboxPort ?? DEFAULT_SANDBOX_PORT, "0.0.0.0", {
+      ...FRAME_SECURITY_HEADERS,
+      "access-control-allow-origin": "*",
+      "cache-control": "no-cache",
+      "content-security-policy": frameCsp({
+        shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://${lanIp}:${controller.port}`],
+        connectOrigins: relays.flatMap((h) => [`http://${h}`, `ws://${h}`]),
+      }),
+    });
   } catch (err) {
     await ws.close();
     await controller?.close();
+    await screen?.close();
     throw err;
   }
 
@@ -52,11 +79,13 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
     serverUrl: `ws://localhost:${wsPort}`,
     controllerUrl: `http://${lanIp}:${controller!.port}`,
     screenUrl: `http://127.0.0.1:${screen!.port}`,
+    sandboxUrl: `http://127.0.0.1:${sandbox!.port}`,
     wsPort,
     close: async () => {
       await ws.close();
       await controller!.close();
       await screen!.close();
+      await sandbox!.close();
     },
   };
 }

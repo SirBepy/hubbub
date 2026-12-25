@@ -37,6 +37,8 @@ export function startStaticServer(
   dir: string,
   port: number,
   host: string,
+  /** Sent with every file served, e.g. the sandbox origin's CSP and CORS. */
+  headers: Record<string, string> = {},
 ): Promise<StaticServer> {
   const server = createServer(async (req, res) => {
     try {
@@ -81,6 +83,7 @@ export function startStaticServer(
         }
       }
       res.writeHead(200, {
+        ...headers,
         "content-type": MIME[ext] ?? "application/octet-stream",
       });
       res.end(body);
@@ -89,7 +92,10 @@ export function startStaticServer(
       res.end("Server error");
     }
   });
-  return new Promise((resolve) => {
+  // Without this a taken port (the sandbox dev server also wants 5176) is an unhandled error
+  // event, and the promise never settles, so startHost cannot clean up what it already started.
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
     server.listen(port, host, () => {
       const addr = server.address();
       const actualPort = typeof addr === "object" && addr ? addr.port : port;

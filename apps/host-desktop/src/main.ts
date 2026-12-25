@@ -10,6 +10,7 @@ async function createWindow() {
   host = await startHost({
     screenDir: join(base, "static", "screen"),
     controllerDir: join(base, "static", "controller"),
+    sandboxDir: join(base, "static", "sandbox"),
   });
 
   const win = new BrowserWindow({
@@ -26,6 +27,7 @@ async function createWindow() {
         `--hubbub-config=${JSON.stringify({
           serverUrl: host.serverUrl,
           controllerUrl: host.controllerUrl,
+          sandboxUrl: host.sandboxUrl,
         })}`,
       ],
     },

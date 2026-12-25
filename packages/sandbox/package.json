@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react.tsx"
+    "./react": "./src/react.tsx",
+    "./csp": "./src/csp.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -122,6 +122,12 @@ export const GAME_IDS = Object.keys(GAME_LOGICS);
  * cloud catalogue lists only these; the local server and dev loops list every game above. */
 export const SANDBOX_GAME_IDS: readonly string[] = [${sandboxIds}];
 
+/** GAME_LOGICS cut to SANDBOX_GAME_IDS: the roster for any host whose screen is a production
+ * build (cloud, desktop host), since those run every game in the sandbox frame. */
+export const SANDBOX_GAME_LOGICS: GameRegistry = Object.fromEntries(
+  Object.entries(GAME_LOGICS).filter(([id]) => SANDBOX_GAME_IDS.includes(id)),
+);
+
 export function getLogic(gameId: string | null) {
   return gameId ? GAME_LOGICS[gameId] ?? null : null;
 }

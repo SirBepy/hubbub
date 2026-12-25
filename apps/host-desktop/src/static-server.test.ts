@@ -58,4 +58,8 @@ describe("startStaticServer", () => {
     // is acceptable only if the resolved path stayed inside dir.
     expect([200, 403, 404]).toContain(res.status);
   });
+
+  it("rejects when the port is already taken instead of never settling", async () => {
+    await expect(startStaticServer(dir, srv.port, "127.0.0.1")).rejects.toThrow(/EADDRINUSE/);
+  });
 });
