@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { env, reset, evictDurableObject } from "cloudflare:test";
+import { env, reset, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { createRoom, attach } from "./helpers.js";
 
 afterEach(async () => { await reset(); });
@@ -35,5 +35,30 @@ describe("Durable Object hibernation", () => {
     // wake, not a since-cleared in-memory connId map.
     const screenSees = await screen.next();
     expect(screenSees.players.map((p: any) => p.name).sort()).toEqual(["Bepy", "Mira"]);
+  });
+
+  it("drops connections whose sockets did not survive a restart, so their players stop holding host", async () => {
+    const code = await createRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+
+    // A deploy restarts the DO and drops every socket without a webSocketClose, so storage keeps
+    // the dead connection and its player as "connected" host. Planted directly: the test runtime
+    // has no way to drop a socket silently.
+    await runInDurableObject(stub, async (_instance, state) => {
+      const snap = (await state.storage.get<any>("room"))!;
+      snap.players.ghost = { id: "ghost", name: "Ghost", colorId: 2, avatarId: "🐸", connected: true, token: "g".repeat(32) };
+      snap.connections["dead-conn"] = { role: "controller", playerId: "ghost" };
+      snap.hostId = "ghost";
+      await state.storage.put("room", snap);
+    });
+    await evictDurableObject(stub, { webSockets: "hibernate" });
+
+    const p1 = await attach(code);
+    p1.ws.send(JSON.stringify({ t: "joinRoom", name: "Bepy", colorId: 0, avatarId: "🐱" }));
+    const joined = await p1.next();
+    const state = await p1.next(); // roomState
+
+    expect(state.players.find((p: any) => p.id === "ghost").connected).toBe(false);
+    expect(state.hostId).toBe(joined.playerId);
   });
 });

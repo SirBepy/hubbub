@@ -53,8 +53,21 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     if (this.room) return this.room;
     const snap = await this.ctx.storage.get<RoomSnapshot>("room");
     if (!snap) return null;
-    this.room = Room.fromSnapshot(migrateEmojiField(snap), catalog, tokens, logger);
-    return this.room;
+    const room = Room.fromSnapshot(migrateEmojiField(snap), catalog, tokens, logger);
+    this.room = room;
+    // Hibernation keeps sockets, so getWebSockets() still lists them; a restart (deploy, crash)
+    // drops them without any webSocketClose, leaving players "connected" in storage forever.
+    const live = this.ctx.getWebSockets().flatMap((ws) => {
+      const att = ws.deserializeAttachment() as ConnAttachment | null;
+      return att?.connId ? [att.connId] : [];
+    });
+    const before = room.connIds().length;
+    const outbound = room.pruneConnections(live);
+    if (room.connIds().length !== before) {
+      await this.flush(room);
+      this.route(room, outbound);
+    }
+    return room;
   }
 
   /** Handles the /room/:code WS upgrade forwarded from the top-level Worker. Rejects with
