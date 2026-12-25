@@ -64,6 +64,8 @@ export function sandboxHeadersFile(o: { shellOrigin: string; relayOrigin: string
     },
     // The entry document names the hashed chunks, so it must revalidate on every deploy.
     { path: "/frame.html", headers: { "Cache-Control": "no-cache" } },
+    // Vite content-hashes every file it emits here, so a changed file always gets a new URL.
+    { path: "/assets/*", headers: { "Cache-Control": "public, max-age=31536000, immutable" } },
   ]);
 }
 

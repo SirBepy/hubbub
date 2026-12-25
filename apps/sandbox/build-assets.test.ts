@@ -19,7 +19,12 @@ describe("sandboxHeadersFile", () => {
   it("revalidates bundles and the frame document instead of caching them immutably", () => {
     expect(text).toMatch(/^\/games\/\*\n(  .+\n)*  Cache-Control: no-cache\n/m);
     expect(text).toMatch(/^\/frame\.html\n  Cache-Control: no-cache\n/m);
-    expect(text).not.toContain("immutable");
+    // Only the hashed /assets/* rule may be immutable: a second match means it leaked elsewhere.
+    expect(text.match(/immutable/g)).toHaveLength(1);
+  });
+
+  it("caches Vite's content-hashed /assets/* chunks for a year", () => {
+    expect(text).toMatch(/^\/assets\/\*\n  Cache-Control: public, max-age=31536000, immutable\n/m);
   });
 
   it("serves bundles as nosniff javascript", () => {
