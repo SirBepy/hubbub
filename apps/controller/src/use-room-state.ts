@@ -99,8 +99,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     t.send({ t: "joinRoom", name: identity.name, colorId: identity.colorId, avatarId: identity.avatarId, token });
   }
 
-  // apps/web collects the code on its own join screen and hands it over, so joining
-  // again here would make the player type the same code twice.
+  // A code that arrives already chosen (apps/web's join screen, or a scanned TV QR's ?room=)
+  // joins on its own: making the player confirm the same code again is the bug this prevents.
   const autoJoined = useRef(false);
   useEffect(() => {
     if (!initialCode || autoJoined.current || !identity || status !== "idle") return;

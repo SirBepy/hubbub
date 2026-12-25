@@ -21,8 +21,11 @@ import { PassRemoteScreen } from "./pass-remote";
 import { JoinScreen } from "./join";
 import { IdentityHeader } from "./header";
 import { loadIdentity, saveIdentity, type Identity } from "./identity";
+import { parseJoinCode } from "./qr-code";
 
 const roomFromUrl = new URLSearchParams(location.search).get("room") ?? "";
+// The TV's QR opens `/?room=CODE`: a valid code there is a request to join, not just a prefill.
+const urlJoinCode = parseJoinCode(roomFromUrl) ?? undefined;
 
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
@@ -70,7 +73,7 @@ function ControllerApp({ initialCode }: { initialCode?: string } = {}) {
     transportRef,
     join,
     leaveRoom: leaveRoomConnection,
-  } = useRoomState(code, identity, initialCode);
+  } = useRoomState(code, identity, initialCode ?? urlJoinCode);
 
   const isHost = room?.hostId === playerId;
 

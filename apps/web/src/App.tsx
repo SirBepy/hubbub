@@ -42,7 +42,7 @@ export function App() {
     );
   }
 
-  return <ControllerEntry key="controller" onHostInstead={switchRole} />;
+  return <ControllerEntry key="controller" roomCode={roomCode} onHostInstead={switchRole} />;
 }
 
 // Mirrors join.tsx's "Host instead": plain muted text, no fill/border/glow.

@@ -3,17 +3,23 @@ import { App as ControllerApp } from "@hubbub/controller";
 import { transitionView } from "@hubbub/ui";
 import { Settings } from "../../controller/src/settings";
 import { loadIdentity, saveIdentity, type Identity } from "../../controller/src/identity";
+import { parseJoinCode } from "../../controller/src/qr-code";
 import { WelcomeScreen } from "./welcome";
 import { JoinScreen } from "./join";
 
 type Phase = "welcome" | "avatar" | "join" | "live";
 
 /** Phone-side gate: welcome (first run) -> avatar picker -> join, every later visit
- * skipping straight to join. "live" hands off to the real ControllerApp untouched. */
-export function ControllerEntry({ onHostInstead }: { onHostInstead: () => void }) {
+ * skipping straight to join. "live" hands off to the real ControllerApp untouched.
+ *
+ * A `roomCode` from the URL (the TV's QR opens `/?room=CODE`) already says which room the player
+ * wants, so it skips the join screen: straight to live, or to live right after a first-run
+ * identity is saved. */
+export function ControllerEntry({ roomCode = "", onHostInstead }: { roomCode?: string; onHostInstead: () => void }) {
+  const [urlCode] = useState(() => parseJoinCode(roomCode) ?? "");
   const [identity, setIdentity] = useState<Identity | null>(() => loadIdentity());
-  const [phase, setPhase] = useState<Phase>(identity ? "join" : "welcome");
-  const [joinCode, setJoinCode] = useState("");
+  const [phase, setPhase] = useState<Phase>(identity ? (urlCode ? "live" : "join") : "welcome");
+  const [joinCode, setJoinCode] = useState(urlCode);
 
   if (phase === "live") {
     return <ControllerApp key="live" initialCode={joinCode} />;
@@ -32,8 +38,8 @@ export function ControllerEntry({ onHostInstead }: { onHostInstead: () => void }
           saveIdentity(id);
           setIdentity(id);
           // Editing an existing identity auto-saves repeatedly and leaves via onCancel; only the
-          // first-run Continue moves on to joining.
-          if (!identity) transitionView(() => setPhase("join"));
+          // first-run Continue moves on to joining (or straight into the URL's room).
+          if (!identity) transitionView(() => setPhase(urlCode ? "live" : "join"));
         }}
       />
     );
