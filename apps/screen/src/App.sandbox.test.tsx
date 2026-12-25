@@ -4,7 +4,7 @@
 // sandbox origin instead of importing it. Every other test runs the direct loader, which is how a
 // sandbox path that could never mount a game once passed a whole phase of green checks.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { harness, launchPendingGame } from "./app-test-harness";
 
 // Module-level, so it is in place before App.tsx's module body reads the flag on first import.
@@ -23,6 +23,20 @@ vi.mock("@hubbub/protocol/webrtc", async () => {
 vi.mock("@hubbub/protocol", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hubbub/protocol")>();
   return { ...actual, createRoomHttp: vi.fn().mockResolvedValue("ABCD") };
+});
+
+// Counts TV renders: GameTopBar gets fresh props from every App render, so its call count is
+// App's render count while a game is up.
+const topBarRenders = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@hubbub/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hubbub/ui")>();
+  return {
+    ...actual,
+    GameTopBar: (props: Parameters<typeof actual.GameTopBar>[0]) => {
+      topBarRenders.count++;
+      return actual.GameTopBar(props);
+    },
+  };
 });
 
 vi.mock("./screen-session", () => ({
@@ -56,5 +70,22 @@ describe("sandbox branch", () => {
       { timeout: 10000 },
     );
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  }, 20000);
+
+  // The relay echoes every gameStatePush back to the screen too. Under the sandbox the frame
+  // renders from its own state, so an echo of an already-ready game must not re-render the TV.
+  it("does not re-render the TV for its own state echoes once the game is ready", async () => {
+    const { App } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last).toBeDefined(), { timeout: 10000 });
+    launchPendingGame(harness.last!);
+    await screen.findByText("ABCD", {}, { timeout: 10000 });
+
+    act(() => harness.last!.emit({ t: "gameState", gameId: "ttt", state: { n: 1 } }));
+    const before = topBarRenders.count;
+    act(() => {
+      for (let i = 2; i < 20; i++) harness.last!.emit({ t: "gameState", gameId: "ttt", state: { n: i } });
+    });
+    expect(topBarRenders.count).toBe(before);
   }, 20000);
 });

@@ -85,6 +85,8 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   const [qr, setQr] = useState<string>("");
   const [connectError, setConnectError] = useState<string | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
+  // Outside the dev loader `game.state` is the FIRST state of the current game only (see the
+  // gameState handler): read `game` for "has this game produced a state", never for its content.
   const [game, setGame] = useState<GameState | null>(null);
   const transportRef = useRef<WebRtcClientTransport>();
   const launchedGameIdRef = useRef<string | null>(null);
@@ -138,7 +140,11 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
             inputLegend: msg.inputLegend ?? [],
           });
         } else if (msg.t === "gameState") {
-          setGame({ gameId: msg.gameId, state: msg.state });
+          // This is the relay echoing the screen's own push. The sandbox frame renders from its
+          // own copy, so out here only "which game has a state" matters (it lifts the loading
+          // overlay); keeping the same object lets React skip re-rendering the TV at push rate.
+          if (DEV_LOADER) setGame({ gameId: msg.gameId, state: msg.state });
+          else setGame((prev) => (prev?.gameId === msg.gameId ? prev : { gameId: msg.gameId, state: msg.state }));
         } else if (msg.t === "gameLaunch") {
           // setup() already ran server-side; the reducer starts here (screen authority) or, under
           // the sandbox, inside the frame - either way this screen drives it.
