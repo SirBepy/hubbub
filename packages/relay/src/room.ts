@@ -188,7 +188,7 @@ export class Room {
         screenToken = this.tokens.next();
         this.data.screenToken = screenToken;
       }
-      if (this.data.screenConnId && this.data.screenConnId !== connId) delete this.data.connections[this.data.screenConnId];
+      if (this.data.screenConnId && this.data.screenConnId !== connId) this.forgetConn(this.data.screenConnId);
       this.data.connections[connId] = { role: "screen" };
       this.data.screenConnId = connId;
       return [
@@ -204,8 +204,20 @@ export class Room {
       const result = this.join({ name: msg.name, colorId: msg.colorId, avatarId: msg.avatarId }, msg.token);
       if (!result.ok) return [{ to: "conn", connId, msg: { t: "error", code: result.code, message: result.message } }];
       this.info(`${result.via === "reconnect" ? "reconnected" : "joined"} playerId=${result.playerId}`);
+      // A reconnect usually beats the server noticing the old socket died. Forgetting it now is
+      // what stops its late close from marking the player gone, and stops it acting as them.
+      // The old socket is told, since it can still be live: a second tab sharing the token.
+      const replaced: Outbound[] = [];
+      if (result.via === "reconnect") {
+        for (const [other, info] of Object.entries(this.data.connections)) {
+          if (info.playerId !== result.playerId) continue;
+          replaced.push({ to: "conn", connId: other, msg: { t: "error", code: "replaced", message: "You joined from another tab or device." } });
+          this.forgetConn(other);
+        }
+      }
       this.data.connections[connId] = { role: "controller", playerId: result.playerId };
       const out: Outbound[] = [
+        ...replaced,
         { to: "conn", connId, msg: { t: "joined", playerId: result.playerId, token: result.token } },
         ...this.broadcastRoomState(),
       ];
@@ -345,6 +357,8 @@ export class Room {
 
     if (msg.t === "rtcSignal") {
       // Pure forwarding by connId - the payload (SDP/ICE) is never parsed or stored here.
+      // Unknown first: a limiter entry for a connId the room never knew is never cleaned up.
+      if (!conn) return [];
       if (this.limited("rtcSignal", connId, now, RTC_SIGNAL_LIMIT)) return [];
       if (conn?.role === "screen") {
         const targetConnId = msg.toPlayerId ? this.connIdForPlayer(msg.toPlayerId) : null;
@@ -394,8 +408,7 @@ export class Room {
   handleDisconnect(connId: string): Outbound[] {
     const conn = this.data.connections[connId];
     if (!conn) return [];
-    delete this.data.connections[connId];
-    for (const perConn of Object.values(this.msgHits)) delete perConn[connId];
+    this.forgetConn(connId);
     if (conn.role === "screen") {
       if (this.data.screenConnId === connId) this.data.screenConnId = null;
       this.info("screen closed");
@@ -408,6 +421,26 @@ export class Room {
       return this.broadcastRoomState();
     }
     return [];
+  }
+
+  /** For a host that lost every socket without seeing them close (a Durable Object restarted by
+   * a deploy or crash, rather than hibernating): the snapshot still lists those connections, so
+   * their players would stay "connected" forever and could hold host. `liveConnIds` is every
+   * socket the host can still reach. */
+  pruneConnections(liveConnIds: Iterable<string>): Outbound[] {
+    const live = new Set(liveConnIds);
+    const out: Outbound[] = [];
+    for (const connId of Object.keys(this.data.connections)) {
+      if (!live.has(connId)) out.push(...this.handleDisconnect(connId));
+    }
+    // Each disconnect broadcast a full roomState; only the last one is current.
+    const last = out.filter((o) => o.msg.t === "roomState").pop();
+    return last ? [last] : [];
+  }
+
+  private forgetConn(connId: string): void {
+    delete this.data.connections[connId];
+    for (const perConn of Object.values(this.msgHits)) delete perConn[connId];
   }
 
   // setup() can await a network fetch for seconds; without this a second launch request arriving

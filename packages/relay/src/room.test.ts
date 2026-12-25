@@ -468,6 +468,77 @@ describe("Room", () => {
     });
   });
 
+  describe("stale socket after a reconnect", () => {
+    // A WiFi blip: the phone's new socket rejoins with its token BEFORE the server notices the
+    // old one died, so the old socket's close arrives second.
+    async function reconnectedBeforeOldClose() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const a = findConn(await room.handleMessage("old", join("Ann"), 0), "old", "joined");
+      await room.handleMessage("c2", join("Bo"), 0);
+      await room.handleMessage("new", join("Ann", a.token), 0);
+      return { room, a };
+    }
+
+    it("the old socket closing does not mark the reconnected player disconnected or move host", async () => {
+      const { room, a } = await reconnectedBeforeOldClose();
+      room.handleDisconnect("old");
+      expect(room.snapshot().players[a.playerId].connected).toBe(true);
+      expect(room.snapshot().hostId).toBe(a.playerId);
+    });
+
+    it("tells a superseded socket that is still open (a second tab sharing the token) that it was replaced", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      const a = findConn(await room.handleMessage("tab1", join("Ann"), 0), "tab1", "joined");
+      const out = await room.handleMessage("tab2", join("Ann", a.token), 0);
+      expect(findConn(out, "tab1", "error")?.code).toBe("replaced");
+      expect(findConn(out, "tab2", "joined")?.playerId).toBe(a.playerId);
+    });
+
+    it("the superseded socket leaves the broadcast set and can no longer act as the player", async () => {
+      const { room } = await reconnectedBeforeOldClose();
+      expect(room.connIds()).not.toContain("old");
+      expect(await room.handleMessage("old", { t: "lobbyNav", dir: "right" }, 0)).toEqual([]);
+    });
+
+    it("the screen's rtcSignal to the player reaches the new socket, not the dead one", async () => {
+      const { room, a } = await reconnectedBeforeOldClose();
+      const out = await room.handleMessage("s", { t: "rtcSignal", toPlayerId: a.playerId, data: { kind: "answer" } }, 0);
+      expect(out).toEqual([{ to: "conn", connId: "new", msg: { t: "rtcSignal", data: { kind: "answer" } } }]);
+    });
+  });
+
+  it("rtcSignal from a connection the room does not know leaves no rate-limit state behind", async () => {
+    const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+    await room.handleMessage("stranger", { t: "rtcSignal", data: {} }, 0);
+    expect((room as unknown as { msgHits: Record<string, Record<string, unknown>> }).msgHits.rtcSignal?.stranger).toBeUndefined();
+  });
+
+  describe("pruneConnections (a restarted Durable Object)", () => {
+    it("disconnects every recorded connection whose socket did not survive, keeping the live ones", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
+      const b = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
+
+      const out = room.pruneConnections(["c2"]);
+
+      const snap = room.snapshot();
+      expect(snap.players[a.playerId].connected).toBe(false);
+      expect(snap.players[b.playerId].connected).toBe(true);
+      expect(snap.hostId).toBe(b.playerId);
+      expect(snap.screenConnId).toBeNull();
+      expect(room.connIds()).toEqual(["c2"]);
+      expect(findAll(out, "roomState").hostId).toBe(b.playerId);
+    });
+
+    it("returns nothing when every recorded connection is still live", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("c1", join("Ann"), 0);
+      expect(room.pruneConnections(["c1"])).toEqual([]);
+    });
+  });
+
   describe("attachScreen hardening", () => {
     // Hoisted out of the call site so the commit-time secret scanner does not read
     // `token: "<literal>"` as a hardcoded credential.
