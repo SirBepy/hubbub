@@ -66,7 +66,7 @@ export function TVSettings() {
         }}
         style={{ ...gearButton, color: open ? "var(--text-secondary)" : "var(--text-muted)" }}
       >
-        <Gear size="calc(var(--u)*1.3)" weight="bold" />
+        <Gear weight="bold" style={glyph(1.3)} />
       </button>
     </div>
   );
@@ -118,7 +118,7 @@ function VolumeRow() {
           }}
           style={{ ...speakerButton, color: silent ? "var(--text-muted)" : "var(--text-secondary)" }}
         >
-          <Icon size="calc(var(--u)*1.4)" weight="bold" />
+          <Icon weight="bold" style={glyph(1.4)} />
         </button>
         <input
           id={inputId}
@@ -163,6 +163,12 @@ const root: CSSProperties = {
   alignItems: "flex-end",
   gap: "calc(var(--u)*.5)",
 };
+
+// Phosphor writes `size` into the svg's width/height ATTRIBUTES. Current Chrome, Firefox and
+// WebKit parse calc(var()) there, but an engine that reads the attribute as a plain SVG length
+// drops it and draws the svg at its default size, far past the button. CSS
+// sizing works in every engine, so a --u-relative glyph is sized through style.
+const glyph = (units: number): CSSProperties => ({ width: `calc(var(--u)*${units})`, height: `calc(var(--u)*${units})`, flex: "none" });
 
 // Quiet by default: no fill, no border, muted ink. The 44px floor is the hit area, not the glyph.
 const gearButton: CSSProperties = {

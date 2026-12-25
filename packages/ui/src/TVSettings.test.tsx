@@ -33,6 +33,20 @@ describe("TVSettings closed", () => {
     expect(gear().style.minHeight).toBe("44px");
   });
 
+  it("sizes its glyphs through style, never a var() in the svg's width/height attributes", () => {
+    // An engine that cannot parse a var() size attribute draws the svg at its default size: the
+    // oversized-gear bug. jsdom has no layout, so the attribute itself is what can be checked.
+    render(<TVSettings />);
+    fireEvent.click(gear());
+    const svgs = [gear(), screen.getByRole("button", { name: "Mute" })].map((b) => b.querySelector("svg")!);
+    for (const svg of svgs) {
+      expect(svg.getAttribute("width") ?? "").not.toContain("var(");
+      expect(svg.getAttribute("height") ?? "").not.toContain("var(");
+      expect(svg.style.width).toContain("var(--u)");
+      expect(svg.style.height).toContain("var(--u)");
+    }
+  });
+
   it("shows no nag while nothing has unlocked the audio context yet", () => {
     // jsdom has no AudioContext, so the engine is genuinely locked here.
     expect(sfx.unlocked).toBe(false);
