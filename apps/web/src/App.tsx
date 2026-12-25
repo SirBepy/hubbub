@@ -1,5 +1,4 @@
-import { useState, type CSSProperties } from "react";
-import { App as ScreenApp } from "@hubbub/screen";
+import { lazy, Suspense, useState, type CSSProperties } from "react";
 import {
   decideInitialRole,
   getRoomCodeFromSearch,
@@ -7,7 +6,12 @@ import {
   setStoredRoleOverride,
   type Role,
 } from "./role";
-import { ControllerEntry } from "./controller-entry";
+import { loadRole } from "./load-role";
+
+// Each device runs one role, so each role's tree is its own chunk: a phone never downloads the
+// TV's lobby, QR and sandbox code, and the TV never downloads the controller's.
+const ScreenApp = lazy(() => loadRole(() => import("@hubbub/screen")).then((m) => ({ default: m.App })));
+const ControllerEntry = lazy(() => loadRole(() => import("./controller-entry")).then((m) => ({ default: m.ControllerEntry })));
 
 const roomCode = getRoomCodeFromSearch(location.search);
 
@@ -28,21 +32,24 @@ export function App() {
   }
 
   // key remounts the whole role tree, so the old role's effects (websocket, timers)
-  // tear down cleanly instead of leaking into the new role.
-  if (role === "screen") {
-    return (
-      <ScreenApp
-        key="screen"
-        preplayCorner={
-          <button type="button" onClick={switchRole} style={switcherStyle}>
-            Join instead
-          </button>
-        }
-      />
-    );
-  }
-
-  return <ControllerEntry key="controller" roomCode={roomCode} onHostInstead={switchRole} />;
+  // tear down cleanly instead of leaking into the new role. The null fallback shows the body's
+  // own dark surface while a chunk loads, so there is no flash of anything else.
+  return (
+    <Suspense fallback={null}>
+      {role === "screen" ? (
+        <ScreenApp
+          key="screen"
+          preplayCorner={
+            <button type="button" onClick={switchRole} style={switcherStyle}>
+              Join instead
+            </button>
+          }
+        />
+      ) : (
+        <ControllerEntry key="controller" roomCode={roomCode} onHostInstead={switchRole} />
+      )}
+    </Suspense>
+  );
 }
 
 // Mirrors join.tsx's "Host instead": plain muted text, no fill/border/glow.
