@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { WebRtcClientTransport } from "@hubbub/protocol/webrtc";
-import type { GameResult } from "@hubbub/sdk";
+import { createStateCoalescer, type GameResult, type StateCoalescer } from "@hubbub/sdk";
 import { createSandboxScreenAuthority, type SandboxScreenAuthority } from "./sandbox-authority";
 import type { ScreenAuthority } from "./authority";
 
@@ -36,6 +36,7 @@ export function useScreenAuthority(
 ): UseScreenAuthorityResult {
   const sandboxRef = useRef<SandboxScreenAuthority | null>(null);
   const reportFailureRef = useRef<() => void>(() => {});
+  const pushesRef = useRef<StateCoalescer | null>(null);
 
   const driverRef = useRef<{ real: ScreenAuthority | null; queued: ((a: ScreenAuthority) => void)[] }>({
     real: null,
@@ -43,6 +44,8 @@ export function useScreenAuthority(
   });
   const authority = useRef<ScreenAuthority>({
     launch: (...a) => {
+      // A state still held from the previous round must not land after this launch's first one.
+      pushesRef.current?.cancel();
       const d = driverRef.current;
       d.real ? d.real.launch(...a) : d.queued.push((r) => r.launch(...a));
     },
@@ -54,7 +57,10 @@ export function useScreenAuthority(
       const d = driverRef.current;
       d.real ? d.real.playersChanged(...a) : d.queued.push((r) => r.playersChanged(...a));
     },
-    reset: () => driverRef.current.real?.reset(),
+    reset: () => {
+      pushesRef.current?.cancel();
+      driverRef.current.real?.reset();
+    },
   }).current;
 
   useEffect(() => {
@@ -78,9 +84,15 @@ export function useScreenAuthority(
     };
     reportFailureRef.current = onFailure;
 
+    const pushes = createStateCoalescer((gameId, state) => transportRef.current?.send({ t: "gameStatePush", gameId, state }));
+    pushesRef.current = pushes;
     const driverCallbacks = {
-      onState: (gameId: string, state: unknown) => transportRef.current?.send({ t: "gameStatePush", gameId, state }),
-      onResult: callbacks.onResult,
+      onState: pushes.push,
+      onResult: (result: GameResult | null) => {
+        // A result means the round just ended: the phones get its final state now, not a window later.
+        if (result) pushes.flush();
+        callbacks.onResult(result);
+      },
       onFailure,
     };
 
@@ -96,6 +108,7 @@ export function useScreenAuthority(
       cancelled = true;
       if (failureTimer) clearTimeout(failureTimer);
       authority.reset();
+      pushesRef.current = null;
       sandboxRef.current = null;
     };
   }, []);

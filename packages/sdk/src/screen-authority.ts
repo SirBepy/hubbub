@@ -29,6 +29,71 @@ export function floorDelay(at: number, now: number): number {
   return Math.max(MIN_TIMER_MS, at - now);
 }
 
+// ~30 pushes/s: a quarter of the relay's 120/s gameStatePush budget (packages/relay/src/room.ts),
+// which silently drops whatever lands past it - including a round's final state. One window of
+// added delay to the phones is invisible next to the network hop it rides on.
+export const STATE_PUSH_INTERVAL_MS = 33;
+
+export interface StateCoalescer {
+  /** Sends at once when no window is open or the game changed; otherwise holds it, latest wins. */
+  push(gameId: string, state: unknown): void;
+  /** Sends the held state now. For the moments a phone must not wait: a result just landed. */
+  flush(): void;
+  /** Drops the held state: its game is over or superseded, so nobody should receive it. */
+  cancel(): void;
+}
+
+/** Leading-and-trailing throttle for the screen's state pushes. A burst (a tap-race mash, a 60fps
+ * tick) collapses to one push per window carrying the newest state; a lone move in a turn-based
+ * game goes out immediately, so they pay no added latency. */
+export function createStateCoalescer(
+  send: (gameId: string, state: unknown) => void,
+  intervalMs = STATE_PUSH_INTERVAL_MS,
+): StateCoalescer {
+  let held: { gameId: string; state: unknown } | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let sentGameId: string | null = null;
+
+  function sendNow(gameId: string, state: unknown) {
+    sentGameId = gameId;
+    send(gameId, state);
+    timer = setTimeout(() => {
+      timer = null;
+      if (!held) return;
+      const next = held;
+      held = null;
+      sendNow(next.gameId, next.state);
+    }, intervalMs);
+  }
+
+  function cancel() {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    held = null;
+    sentGameId = null;
+  }
+
+  return {
+    push(gameId, state) {
+      if (gameId !== sentGameId) {
+        cancel();
+        sendNow(gameId, state);
+      } else if (timer === null) {
+        sendNow(gameId, state);
+      } else {
+        held = { gameId, state };
+      }
+    },
+    flush() {
+      if (!held) return;
+      const next = held;
+      held = null;
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      sendNow(next.gameId, next.state);
+    },
+    cancel,
+  };
+}
+
 export function createGameAuthority(onState: (state: unknown) => void): GameAuthority {
   let inst: GameInstance<any, any> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
