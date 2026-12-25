@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { env, reset, evictDurableObject, runInDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { createRoom, attach, type Conn } from "./helpers.js";
+import { GAME_STATE_COALESCE_MS } from "../src/room-do.js";
 
 // Not a catalogue game: the relay only checks that the room is in-game and the id matches, so
 // seeding the room into that state keeps these tests independent of which sibling game repos
@@ -65,6 +66,56 @@ describe("gameStatePush write coalescing", () => {
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     // Measured: 20 gameStatePush messages -> 1 storage.put() (before this change: 20).
     expect(putCount).toBe(1);
+  });
+
+  it("arms the coalescing alarm GAME_STATE_COALESCE_MS out, not a second away", async () => {
+    const { code, screen } = await setupInGameRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+
+    const before = Date.now();
+    screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 0 } }));
+    await screen.next();
+    const alarmAt = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
+    expect(GAME_STATE_COALESCE_MS).toBeGreaterThanOrEqual(5_000);
+    expect(alarmAt).not.toBeNull();
+    expect(alarmAt! - before).toBeGreaterThanOrEqual(GAME_STATE_COALESCE_MS);
+  });
+
+  const rename = (p: Conn, name: string) => {
+    p.ws.send(JSON.stringify({ t: "setIdentity", name, colorId: 0, avatarId: "🐱" }));
+    return p.next(); // roomState: the flush ran before this broadcast
+  };
+
+  it("spends no deleteAlarm() write when no coalesced push is pending", async () => {
+    const { code, screen, p1 } = await setupInGameRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+
+    // A stub, not a pass-through spy: forwarding to the real deleteAlarm from a function made
+    // inside runInDurableObject crashes workerd (measured on miniflare 5.20260801).
+    let deletes = 0;
+    await runInDurableObject(stub, async (_instance, state) => {
+      (state.storage as unknown as { deleteAlarm: () => Promise<void> }).deleteAlarm = async () => { deletes++; };
+    });
+
+    await rename(p1, "Bepy2"); // immediate flush with no alarm armed
+    expect(deletes).toBe(0);
+
+    screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
+    await screen.next();
+    // The handler itself, not runDurableObjectAlarm(): that helper clears the alarm through this
+    // same deleteAlarm before calling it. A fired alarm has nothing left to cancel.
+    await runInDurableObject(stub, async (instance) => (instance as unknown as { alarm(): Promise<void> }).alarm());
+    expect(deletes).toBe(0);
+  });
+
+  it("still cancels a pending coalesced push when an immediate flush covers it", async () => {
+    const { code, screen, p1 } = await setupInGameRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+
+    screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
+    await screen.next(); // arms the alarm
+    await rename(p1, "Bepy2");
+    expect(await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm())).toBeNull();
   });
 
   it("keeps membership and game durable across an eviction, but drops an un-flushed pending push", async () => {

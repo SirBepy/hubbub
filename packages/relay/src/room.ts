@@ -148,6 +148,13 @@ export class Room {
     return JSON.parse(JSON.stringify(this.data));
   }
 
+  /** The live state, uncopied, for a store that copies on write (Durable Object storage.put()
+   * structured-clones synchronously). Never mutate it or hold it past that call: use snapshot()
+   * for a value of your own. */
+  storageValue(): Readonly<RoomSnapshot> {
+    return this.data;
+  }
+
   /** Connections currently attached (sent attachScreen or joinRoom) - the caller's socket set
    * for "to: all" should be exactly these ids, never every raw-connected socket. */
   connIds(): string[] {

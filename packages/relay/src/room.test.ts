@@ -227,6 +227,13 @@ describe("Room", () => {
     });
   });
 
+  it("hands storage the live state uncopied, matching what snapshot() would copy", async () => {
+    const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+    await room.handleMessage("c1", join("Ann"), 0);
+    expect(room.storageValue()).toBe(room.storageValue()); // no per-write JSON round trip
+    expect(structuredClone(room.storageValue())).toEqual(room.snapshot());
+  });
+
   it("survives a JSON round trip through snapshot()/fromSnapshot() with identical behaviour", async () => {
     const catalog = fakeCatalog();
     const tokens = fakeTokens();

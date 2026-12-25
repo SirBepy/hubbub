@@ -14,7 +14,9 @@ const logger = createLogger("info", (line) => console.log(line));
 
 // gameStatePush is a best-effort cache (design spec), so it buffers behind an alarm rather than
 // costing a write per message. Membership, host, mode, config and cursor still flush immediately.
-const GAME_STATE_COALESCE_MS = 1_000;
+// 5s, not 1s: the free plan's daily write quota is the binding limit, and a longer window only
+// widens what an eviction can lose, which is the best-effort replay cache a rejoiner gets.
+export const GAME_STATE_COALESCE_MS = 5_000;
 // Pure forwards: handleMessage never touches this.data for these.
 const NO_PERSIST_TYPES = new Set(["action", "rtcSignal"]);
 
@@ -45,7 +47,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   async create(code: string): Promise<boolean> {
     if (await this.ctx.storage.get<RoomSnapshot>("room")) return false;
     const room = Room.create(code, catalog, tokens, logger);
-    await this.ctx.storage.put("room", room.snapshot());
+    await this.persist(room);
     return true;
   }
 
@@ -130,12 +132,21 @@ export class RoomDO extends DurableObject<WorkerEnv> {
    * has only one alarm slot; a future idle-cleanup alarm must share this same slot, not add one. */
   async alarm(): Promise<void> {
     const room = await this.getRoom();
-    if (room) await this.flush(room);
+    // The firing alarm is already spent, so there is nothing for flush() to cancel.
+    if (room) await this.persist(room);
   }
 
+  /** Writes the room and cancels any coalesced push still waiting, since this write covers it. */
   private async flush(room: Room): Promise<void> {
-    await this.ctx.storage.put("room", room.snapshot());
-    await this.ctx.storage.deleteAlarm();
+    await this.persist(room);
+    // deleteAlarm() is a storage write op even with no alarm set; getAlarm() is only a read.
+    if ((await this.ctx.storage.getAlarm()) !== null) await this.ctx.storage.deleteAlarm();
+  }
+
+  private async persist(room: Room): Promise<void> {
+    // storage.put() structured-clones the value itself, so handing it the live state skips the
+    // JSON round trip snapshot() would add on every write.
+    await this.ctx.storage.put("room", room.storageValue());
   }
 
   /** Resolves each Outbound's symbolic destination against the sockets hibernation actually woke
