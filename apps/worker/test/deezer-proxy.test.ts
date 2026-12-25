@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { SELF, reset } from "cloudflare:test";
+import { SELF, env, reset } from "cloudflare:test";
 
 // SELF.fetch runs the worker in the same isolate as this test file (per cloudflare:test docs),
 // so stubbing the global fetch here also intercepts the worker's own upstream fetch() call.
@@ -24,6 +24,22 @@ describe("Deezer proxy", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     const body = (await res.json()) as { data: { title: string }[] };
     expect(body.data[0].title).toBe("Bohemian Rhapsody");
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves a cached lookup even to an IP that is over its Deezer budget", async () => {
+    const upstream = vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", upstream);
+    const ip = "7.7.7.7";
+    const get = (q: string) => SELF.fetch(`http://worker.local/proxy/deezer/search?q=${q}`, { headers: { "CF-Connecting-IP": ip } });
+
+    expect((await get("cached-hit")).status).toBe(200); // miss: fetched upstream, then cached
+    const limiter = env.RATE_LIMITER.getByName(`ip:${ip}`);
+    while (!(await limiter.checkDeezer())) { /* exhaust this IP's budget */ }
+
+    // The cache answers before the limiter is ever asked; an uncached lookup still hits the limit.
+    expect((await get("cached-hit")).status).toBe(200);
+    expect((await get("fresh-miss")).status).toBe(429);
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 

@@ -51,6 +51,14 @@ function deezerPathFromUrl(pathname: string): string | null {
 }
 
 async function handleDeezerProxy(request: Request, env: WorkerEnv, path: string): Promise<Response> {
+  // Cache API keyed on the incoming (already-allowlisted) URL - Deezer metadata is effectively
+  // static, so this avoids re-hitting the third party for repeat lookups (e.g. shared charts).
+  // Checked before the limiter: the limit protects Deezer, which a hit never reaches, and the
+  // limiter call is itself a billed Durable Object request.
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
   const limiter = env.RATE_LIMITER.getByName(`ip:${clientIp(request)}`);
   if (await limiter.checkDeezer()) {
     return new Response(JSON.stringify({ message: RATE_LIMIT_MESSAGE }), {
@@ -58,12 +66,6 @@ async function handleDeezerProxy(request: Request, env: WorkerEnv, path: string)
       headers: { "content-type": "application/json", ...CORS_HEADERS },
     });
   }
-
-  // Cache API keyed on the incoming (already-allowlisted) URL - Deezer metadata is effectively
-  // static, so this avoids re-hitting the third party for repeat lookups (e.g. shared charts).
-  const cache = caches.default;
-  const cached = await cache.match(request);
-  if (cached) return cached;
 
   const upstream = new URL(`${DEEZER_ORIGIN}/${path}`);
   upstream.search = new URL(request.url).search;
