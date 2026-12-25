@@ -7,11 +7,12 @@ const RELOADED_KEY = "hubbub:role-chunk-reloaded";
  * throws instead of reloading forever. */
 export function loadRole<T>(
   load: () => Promise<T>,
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = sessionStorage,
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   reload: () => void = () => location.reload(),
 ): Promise<T> {
   // A storage that throws must never turn a chunk that loaded into a failure, nor hide the real
-  // load error; without the flag the safe default is "already reloaded", so no loop.
+  // load error; without the flag the safe default is "already reloaded", so no loop. Merely
+  // reading `sessionStorage` throws where storage is blocked, so it is resolved inside the guard.
   const attempt = <R>(fn: () => R, fallback: R): R => {
     try {
       return fn();
@@ -19,14 +20,15 @@ export function loadRole<T>(
       return fallback;
     }
   };
+  const store = () => storage ?? sessionStorage;
   return load().then(
     (mod) => {
-      attempt(() => storage.removeItem(RELOADED_KEY), undefined);
+      attempt(() => store().removeItem(RELOADED_KEY), undefined);
       return mod;
     },
     (err) => {
-      if (attempt(() => storage.getItem(RELOADED_KEY), "1")) throw err;
-      if (!attempt(() => (storage.setItem(RELOADED_KEY, "1"), true), false)) throw err;
+      if (attempt(() => store().getItem(RELOADED_KEY), "1")) throw err;
+      if (!attempt(() => (store().setItem(RELOADED_KEY, "1"), true), false)) throw err;
       reload();
       // Never settles: the page is going away, and rejecting would flash React's error path first.
       return new Promise<T>(() => {});

@@ -29,6 +29,22 @@ describe("loadRole", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("still resolves a loaded chunk when merely reading sessionStorage throws", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    try {
+      await expect(loadRole(() => Promise.resolve("mod"), undefined, vi.fn())).resolves.toBe("mod");
+    } finally {
+      if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+      else delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    }
+  });
+
   it("re-arms the reload after a later success", async () => {
     const storage = memoryStorage();
     const reload = vi.fn();
