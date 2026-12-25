@@ -102,9 +102,15 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
 
     // Registers the steady-state handlers a screen needs for the room's entire lifetime,
     // whether this connection was a fresh createRoomHttp or a resumed reattach.
-    function wire(t: WebRtcClientTransport) {
-      return t.onMessage((msg) => {
+    function wire(t: WebRtcClientTransport, knownToken?: string) {
+      // A dropped socket reopens as a stranger to the relay; the token puts it back as this
+      // room's screen instead of the TV sitting on a lobby nobody can reach. A reattach already
+      // holds it, so a drop before roomCreated arrives still has one to present.
+      let screenToken = knownToken;
+      const offReconnect = t.onReconnect(() => t.send({ t: "attachScreen", token: screenToken }));
+      const offMessage = t.onMessage((msg) => {
         if (msg.t === "roomCreated") {
+          screenToken = msg.screenToken;
           setCode(msg.code);
           if (msg.screenToken) saveScreenSession(sessionStorage, { code: msg.code, token: msg.screenToken });
           QRCode.toDataURL(`${CONTROLLER_URL}/?room=${msg.code}`).then(setQr);
@@ -154,6 +160,10 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           setSetupError(msg.message ?? "This game couldn't start.");
         }
       });
+      return () => {
+        offMessage();
+        offReconnect();
+      };
     }
 
     // A reload's saved room+token reattaches instead of creating a new room. Any failure
@@ -167,7 +177,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         return false; // unknown/dead room 404s the WS handshake itself
       }
       if (cancelled) { t.close(); return true; }
-      const permanentOff = wire(t);
+      const permanentOff = wire(t, stored.token);
       const accepted = await new Promise<boolean>((resolve) => {
         const stopWaiting = t.onMessage((msg) => {
           if (msg.t === "roomCreated") { stopWaiting(); resolve(true); }

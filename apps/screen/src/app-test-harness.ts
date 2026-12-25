@@ -4,6 +4,8 @@ type Handler = (msg: any) => void;
 
 export class FakeTransport {
   private handlers: Handler[] = [];
+  private reconnectHandlers: (() => void)[] = [];
+  sent: any[] = [];
   async connect() {}
   onMessage(fn: Handler) {
     this.handlers.push(fn);
@@ -11,10 +13,22 @@ export class FakeTransport {
       this.handlers = this.handlers.filter((h) => h !== fn);
     };
   }
-  send() {}
+  onReconnect(fn: () => void) {
+    this.reconnectHandlers.push(fn);
+    return () => {
+      this.reconnectHandlers = this.reconnectHandlers.filter((h) => h !== fn);
+    };
+  }
+  send(msg: any) {
+    this.sent.push(msg);
+  }
   close() {}
   emit(msg: any) {
     for (const h of this.handlers) h(msg);
+  }
+  /** The socket dropped and reopened: the relay now sees a new, unattached connection. */
+  reconnect() {
+    for (const h of this.reconnectHandlers) h();
   }
 }
 

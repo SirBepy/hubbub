@@ -11,9 +11,25 @@ export interface ClientTransport {
   connect(): Promise<void>;
   send(msg: ClientMessage): void;
   onMessage(handler: (msg: ServerMessage) => void): () => void; // returns unsubscribe
+  /** Fires each time the live socket drops, including one that will be reopened. */
   onClose(handler: () => void): () => void;
+  /** Fires once a dropped socket is open again. The relay sees a brand-new connection, so this
+   * is where a client re-presents its token (joinRoom / attachScreen) to reclaim its slot. */
+  onReconnect(handler: () => void): () => void;
   close(): void;
 }
+
+export interface ReconnectOptions {
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  /** A retry still CONNECTING after this long is abandoned for the next one. A phone that just
+   * switched networks can sit on a SYN for a minute, and Windows takes ~2s per refused port. */
+  attemptTimeoutMs?: number;
+}
+
+// First retry is quick (a WiFi blip is usually over in well under a second); the cap keeps a
+// phone whose room is gone from spending the relay's per-IP join budget (20/min) on retries.
+const DEFAULT_RECONNECT = { baseDelayMs: 500, maxDelayMs: 8_000, attemptTimeoutMs: 5_000 };
 
 // Uses the global WHATWG WebSocket, so this module bundles cleanly for the browser with no
 // Node-only deps. Node only exposes it globally from 22, which is why the test polyfills it
@@ -22,25 +38,83 @@ export class WebSocketClientTransport implements ClientTransport {
   private ws?: WebSocket;
   private messageHandlers = new Set<(msg: ServerMessage) => void>();
   private closeHandlers = new Set<() => void>();
+  private reconnectHandlers = new Set<() => void>();
+  private readonly reconnect: Required<ReconnectOptions> | null;
+  private closedByCaller = false;
+  private attempt = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private url: string) {}
+  constructor(private url: string, opts: { reconnect?: ReconnectOptions | false } = {}) {
+    this.reconnect = opts.reconnect === false ? null : { ...DEFAULT_RECONNECT, ...opts.reconnect };
+  }
 
+  /** Resolves on the first open and rejects if that first attempt fails: an unknown room code
+   * fails the handshake itself, and retrying that would only spin. Only a socket that has opened
+   * once is reopened after a drop. */
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(this.url);
-      this.ws = ws;
+      const ws = this.open();
       ws.addEventListener("open", () => resolve());
       ws.addEventListener("error", (e) => reject(e));
-      ws.addEventListener("close", () => this.closeHandlers.forEach((h) => h()));
-      ws.addEventListener("message", (ev: MessageEvent) => {
-        const msg = parseServerMessage(String(ev.data));
-        this.messageHandlers.forEach((h) => h(msg));
-      });
     });
   }
 
+  private open(): WebSocket {
+    const ws = new WebSocket(this.url);
+    this.ws = ws;
+    let opened = false;
+    ws.addEventListener("open", () => {
+      opened = true;
+      if (this.attempt > 0) this.reconnectHandlers.forEach((h) => h());
+    });
+    let down = false;
+    const onDown = () => {
+      if (this.ws !== ws || down) return;
+      down = true;
+      if (opened) this.closeHandlers.forEach((h) => h());
+      // A retry that never opened keeps backing off; the very first attempt is connect()'s to report.
+      if (!this.closedByCaller && this.reconnect && (opened || this.attempt > 0)) this.scheduleRetry(this.reconnect);
+    };
+    ws.addEventListener("close", onDown);
+    // Node's built-in (undici) WebSocket fires only `error` for a refused connection and stays
+    // CONNECTING, with no `close` ever following. A browser fires both; `down` dedupes them.
+    ws.addEventListener("error", () => {
+      if (!opened) onDown();
+    });
+    ws.addEventListener("message", (ev: MessageEvent) => {
+      // Backoff resets on the relay's first reply, not on open: a server that accepts and then
+      // drops every socket would otherwise be redialled, and rejoined, several times a second.
+      this.attempt = 0;
+      const msg = parseServerMessage(String(ev.data));
+      this.messageHandlers.forEach((h) => h(msg));
+    });
+    return ws;
+  }
+
+  private scheduleRetry(cfg: Required<ReconnectOptions>): void {
+    const exp = Math.min(cfg.maxDelayMs, cfg.baseDelayMs * 2 ** this.attempt);
+    this.attempt++;
+    // Jitter spreads a whole room's phones out after a shared outage (one relay restart drops
+    // them all at once), so they don't land on the per-IP join limiter in the same instant.
+    const delay = exp / 2 + Math.random() * (exp / 2);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.closedByCaller) return;
+      const ws = this.open();
+      // close() on a CONNECTING socket fires its close event, which schedules the next retry.
+      const giveUp = setTimeout(() => {
+        if (ws.readyState === WebSocket.CONNECTING) ws.close();
+      }, cfg.attemptTimeoutMs);
+      ws.addEventListener("open", () => clearTimeout(giveUp));
+      ws.addEventListener("close", () => clearTimeout(giveUp));
+    }, delay);
+  }
+
+  /** Dropped while no socket is open (mid-reconnect): a browser WebSocket throws on a send while
+   * CONNECTING, and a message for a connection the relay has not seen yet has nowhere to go. */
   send(msg: ClientMessage): void {
-    this.ws?.send(JSON.stringify(msg));
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify(msg));
   }
 
   onMessage(handler: (msg: ServerMessage) => void): () => void {
@@ -53,7 +127,15 @@ export class WebSocketClientTransport implements ClientTransport {
     return () => this.closeHandlers.delete(handler);
   }
 
+  onReconnect(handler: () => void): () => void {
+    this.reconnectHandlers.add(handler);
+    return () => this.reconnectHandlers.delete(handler);
+  }
+
   close(): void {
+    this.closedByCaller = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.ws?.close();
   }
 }

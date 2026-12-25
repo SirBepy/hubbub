@@ -1,5 +1,5 @@
 import type { ClientMessage, ServerMessage } from "./messages.js";
-import type { ClientTransport } from "./transport.js";
+import type { ClientTransport, ReconnectOptions } from "./transport.js";
 import { WebSocketClientTransport } from "./transport.js";
 import { classifyConnectionTier, type ConnectionTier, type StatsEntryLike } from "./ice-classify.js";
 import { DEFAULT_STUN_URL } from "./constants.js";
@@ -109,6 +109,13 @@ class PeerLink {
 
   close(): void {
     if (this.pingTimer) clearInterval(this.pingTimer);
+    // Its onclose fires asynchronously, after a replacement link may already have reported a
+    // tier; detached first so this dead link cannot overwrite that with "relay".
+    if (this.channel) {
+      this.channel.onopen = null;
+      this.channel.onclose = null;
+      this.channel.onmessage = null;
+    }
     this.channel?.close();
     this.pc.close();
   }
@@ -185,9 +192,9 @@ export class WebRtcClientTransport implements ClientTransport {
   constructor(
     url: string,
     private readonly role: TransportRole,
-    opts: { stunUrl?: string; onTierChange?: (state: TierState) => void } = {},
+    opts: { stunUrl?: string; onTierChange?: (state: TierState) => void; reconnect?: ReconnectOptions | false } = {},
   ) {
-    this.ws = new WebSocketClientTransport(url);
+    this.ws = new WebSocketClientTransport(url, { reconnect: opts.reconnect });
     this.stunUrl = opts.stunUrl ?? DEFAULT_STUN_URL;
     this.onTierChange = opts.onTierChange ?? (() => {});
   }
@@ -213,6 +220,10 @@ export class WebRtcClientTransport implements ClientTransport {
     return this.ws.onClose(handler);
   }
 
+  onReconnect(handler: () => void): () => void {
+    return this.ws.onReconnect(handler);
+  }
+
   close(): void {
     this.wsUnsubMessage();
     this.controllerLink?.close();
@@ -230,11 +241,15 @@ export class WebRtcClientTransport implements ClientTransport {
       void this.handleRtcSignal(msg);
       return; // signalling never reaches game/SDK code
     }
-    if (msg.t === "joined" && this.role === "controller" && !this.controllerLink) {
+    if (msg.t === "joined" && this.role === "controller") {
       // Safe to start only once the relay has this connId's playerId registered (design
       // constraint 4) - "joined" is proof of that, since Room only replies after joinRoom.
       // Never let a WebRTC failure (no RTCPeerConnection, STUN unreachable, etc.) break the
       // base WS flow - this.dispatch(msg) below must always still run.
+      // A second "joined" is a rejoin after a dropped socket: the screen replaces its link for
+      // this player on the new offer, so the old one is dead either way.
+      this.controllerLink?.close();
+      this.controllerLink = null;
       try {
         this.startAsController();
       } catch {
@@ -267,8 +282,15 @@ export class WebRtcClientTransport implements ClientTransport {
     }
     const playerId = msg.fromPlayerId;
     if (!playerId) return;
+    let link = this.screenLinks.get(playerId);
     try {
-      let link = this.screenLinks.get(playerId);
+      // An offer only ever opens a session: from a player who already has a link it means that
+      // phone reloaded or rejoined with a new peer connection, and the old pc cannot answer it.
+      if (link && msg.data.kind === "offer") {
+        link.close();
+        this.screenLinks.delete(playerId);
+        link = undefined;
+      }
       if (!link) {
         link = new PeerLink(
           this.stunUrl,
@@ -282,7 +304,12 @@ export class WebRtcClientTransport implements ClientTransport {
       await link.handleSignal(msg.data);
     } catch {
       /* this one controller stays on the WebSocket - other peers/links are unaffected */
-      this.screenLinks.delete(playerId);
+      // Only if it is still this player's link: a newer offer may have replaced it mid-await, and
+      // the old, closed pc throwing must not take the new link down with it.
+      if (link && this.screenLinks.get(playerId) === link) {
+        link.close();
+        this.screenLinks.delete(playerId);
+      }
     }
   }
 }

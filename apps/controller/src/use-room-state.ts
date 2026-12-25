@@ -36,6 +36,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   // Read instead of `room.mode` because the onMessage handler below is registered once inside
   // join() and closes over state frozen at that first render - same reason gameIdRef exists.
   const roomModeRef = useRef<RoomState["mode"] | null>(null);
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
 
   async function join() {
     if (!identity) return;
@@ -89,14 +91,28 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         // join - surface it back into the config remote instead of ejecting to the join screen.
         if (msg.code === "setup_failed") {
           setConfigError(msg.message);
+        } else if (msg.code === "replaced") {
+          // Another tab or device took this slot with the same token. Left open, this transport
+          // would rejoin on its next drop and take the slot back; its peer link could still act.
+          // The stored token stays: it is the other tab's now too.
+          t.close();
+          setError(msg.message);
+          setStatus("error");
         } else {
           setError(msg.message);
           setStatus("error");
         }
       }
     });
-    const token = localStorage.getItem(`hubbub:token:${code}`) ?? undefined;
-    t.send({ t: "joinRoom", name: identity.name, colorId: identity.colorId, avatarId: identity.avatarId, token });
+    // The relay sees a reconnected socket as a stranger until it presents the slot's token again.
+    // Identity read through a ref: a rename since join() must not be reverted by the rejoin.
+    const sendJoin = () => {
+      const id = identityRef.current ?? identity;
+      const token = localStorage.getItem(`hubbub:token:${code}`) ?? undefined;
+      t.send({ t: "joinRoom", name: id.name, colorId: id.colorId, avatarId: id.avatarId, token });
+    };
+    t.onReconnect(sendJoin);
+    sendJoin();
   }
 
   // A code that arrives already chosen (apps/web's join screen, or a scanned TV QR's ?room=)
