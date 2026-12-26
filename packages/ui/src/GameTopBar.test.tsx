@@ -35,6 +35,21 @@ describe("GameTopBar chip motion", () => {
   });
 });
 
+describe("GameTopBar with a full room", () => {
+  it("narrows the chips rather than pushing the first players (the host) off the left edge", () => {
+    const many = Array.from({ length: 20 }, (_, i) => player(`p${i}`, `P${i}`));
+    render(<GameTopBar title="Game" roomCode="ABCD" hostLabel="HUBBUB" players={many} />);
+    const slot = screen.getByText("P0").parentElement!.parentElement as HTMLElement;
+    expect(slot.style.flexShrink).toBe("1");
+    expect(slot.style.minWidth).toBe("calc(var(--u)*1.6)");
+    // Past the narrowest chip, overflow clips the newest arrivals at the end, never the start:
+    // the row starts at the left and only the first chip's auto margin pushes it right.
+    expect(slot.style.marginLeft).toBe("auto");
+    expect(screen.getByText("P1").parentElement!.parentElement!.style.marginLeft).toBe("");
+    expect((slot.parentElement as HTMLElement).style.justifyContent).toBe("");
+  });
+});
+
 describe("GameTopBar chip size", () => {
   it("sizes each avatar off --u so a 4K TV scales it with the bar", () => {
     render(<GameTopBar title="Game" roomCode="ABCD" hostLabel="HUBBUB" players={[player("a", "Ann")]} />);

@@ -72,17 +72,33 @@ export function GameTopBar({ title, roomCode, hostLabel, children, players }: Ga
         style={{
           display: "flex",
           alignItems: "flex-start",
-          justifyContent: "flex-end",
+          // Player chips right-align through the first chip's auto margin (below); anything else
+          // passed as children keeps the plain right alignment.
+          justifyContent: players ? undefined : "flex-end",
           gap: "calc(var(--u)*.6)",
           minWidth: 0,
           overflow: "hidden",
         }}
       >
         {players
-          ? players.map((p) => (
+          ? players.map((p, i) => (
               // Keyed by player id, so the deal-in plays only for a chip that newly joins. The deal
               // holds its end opacity, so the connected dimming lives on an inner element.
-              <div key={p.id} className="hb-anim-deal" style={{ flex: "none", width: "calc(var(--u)*3.5)" }}>
+              // Chips shrink from 3.5u so a 20-player room still fits its bar; names ellipsize.
+              // The first chip's auto margin right-aligns the row while it fits and drops to 0 once
+              // it overflows, so the end is clipped, never the start where the host sits (works
+              // where `justify-content: safe flex-end` is unsupported, e.g. older TV browsers).
+              <div
+                key={p.id}
+                className="hb-anim-deal"
+                style={{
+                  flexGrow: 0,
+                  flexShrink: 1,
+                  flexBasis: "calc(var(--u)*3.5)",
+                  minWidth: "calc(var(--u)*1.6)",
+                  marginLeft: i === 0 ? "auto" : undefined,
+                }}
+              >
               <div
                 style={{
                   textAlign: "center",
