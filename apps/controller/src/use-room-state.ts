@@ -17,7 +17,8 @@ export type RoomState = {
   config: RoomConfig | null;
   showDebugGames?: boolean;
 };
-export type GameSlot = { gameId: string; state: any };
+/** `private` is this phone's own privateState entry; no other phone ever receives it. */
+export type GameSlot = { gameId: string; state: any; private?: unknown };
 
 /** Owns the room connection: the transport, the reducer-style handling of every server-pushed
  * message (roomState/gameState/gameFailure/error), and the join/leave actions that drive it. */
@@ -105,7 +106,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           gameIdRef.current = msg.gameId;
           setGameResult(null);
         }
-        setGame({ gameId: msg.gameId, state: msg.state });
+        setGame({ gameId: msg.gameId, state: msg.state, private: msg.private });
       } else if (msg.t === "gameFailure") {
         setFailedGameId(msg.gameId);
       } else if (msg.t === "error") {

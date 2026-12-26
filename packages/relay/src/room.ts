@@ -65,6 +65,8 @@ export interface SaveMark {
 interface LastGameState {
   gameId: string;
   state: unknown;
+  /** playerId -> what only that player's phone may see. Absent for a game with no private state. */
+  private?: Record<string, unknown>;
 }
 
 /** Every field here must be JSON-safe: a Durable Object using WebSocket Hibernation is evicted
@@ -105,6 +107,14 @@ export function timingSafeEqual(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/** The gameState one connection may receive: the shared state plus only its own private entry. */
+function gameStateFor(cached: LastGameState, playerId: string | undefined): ServerMessage {
+  const mine = playerId !== undefined && cached.private && Object.hasOwn(cached.private, playerId) ? cached.private[playerId] : undefined;
+  return mine === undefined
+    ? { t: "gameState", gameId: cached.gameId, state: cached.state }
+    : { t: "gameState", gameId: cached.gameId, state: cached.state, private: mine };
 }
 
 function defaultConfigValues(schema: RelaySettingsField[]): Record<string, string> {
@@ -309,7 +319,7 @@ export class Room {
       ];
       const cached = this.data.lastGameState;
       if (this.data.mode === "in-game" && cached) {
-        out.push({ to: "conn", connId, msg: { t: "gameState", gameId: cached.gameId, state: cached.state } });
+        out.push({ to: "conn", connId, msg: gameStateFor(cached, result.playerId) });
       }
       return out;
     }
@@ -459,16 +469,26 @@ export class Room {
       // The sdk bridge caps state leaving a sandbox frame, but the relay cannot trust the socket
       // to have gone through it: an over-cap blob would be persisted, replayed to every joiner
       // and could fail the Durable Object's per-value storage limit.
-      const bytes = jsonByteLength(msg.state);
+      // The private map is persisted and replayed beside the state, so it shares the one cap.
+      const bytes = jsonByteLength(msg.private ? { state: msg.state, private: msg.private } : msg.state);
       if (bytes === null || bytes > MAX_STATE_BYTES) {
         this.info(`dropped oversized state push gameId=${msg.gameId} bytes=${bytes ?? "unserializable"}`);
         return [];
       }
-      this.data.lastGameState = { gameId: msg.gameId, state: msg.state };
+      const pushed: LastGameState = msg.private
+        ? { gameId: msg.gameId, state: msg.state, private: msg.private }
+        : { gameId: msg.gameId, state: msg.state };
+      this.data.lastGameState = pushed;
       // Noisy path: a real-time game pushes state at tickRateHz, so this stays off by default
       // (state itself is never logged - only relay knows a push happened, never its shape).
       this.debug(() => `state pushed gameId=${msg.gameId}`);
-      return [{ to: "all", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
+      if (!pushed.private) return [{ to: "all", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
+      // One message per connection, so no socket ever carries another player's private entry.
+      return Object.entries(this.data.connections).map(([id, info]): Outbound => ({
+        to: "conn",
+        connId: id,
+        msg: gameStateFor(pushed, info.role === "controller" ? info.playerId : undefined),
+      }));
     }
 
     // Same trust boundary as gameStatePush: only the room's own screen, only for the game in play.

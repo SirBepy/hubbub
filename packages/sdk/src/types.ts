@@ -77,8 +77,9 @@ export interface ActionContext {
   now: number;
 }
 
-/** `Public` is the shape phones receive (see `publicState`); it defaults to the full state. */
-export interface GameLogic<State, Action, Public = State> {
+/** `Public` is the shape phones receive (see `publicState`); it defaults to the full state.
+ * `Private` is what one phone alone receives (see `privateState`). */
+export interface GameLogic<State, Action, Public = State, Private = unknown> {
   meta: GameMeta;
   actionSchema: ZodType<Action>;
   /** Awaited by the server before init when present - e.g. a Node-side fetch. Raw, client-supplied options. */
@@ -98,4 +99,9 @@ export interface GameLogic<State, Action, Public = State> {
    * state itself. Omit it and phones get the whole state. `result()` is also run on this shape
    * inside a phone's frame, so it must keep whatever `result()` reads. */
   publicState?(state: State): Public;
+  /** What only `playerId`'s phone may see: their own secret entries, feedback meant for them
+   * alone. The relay routes each player's entry to that player's connection and nobody else's,
+   * so unlike `publicState` nothing here can be read off another phone. Called for every seated
+   * player on every push; return undefined for a player with nothing private. */
+  privateState?(state: State, playerId: string): Private | undefined;
 }

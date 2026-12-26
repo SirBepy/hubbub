@@ -197,6 +197,43 @@ describe("Room", () => {
     expect(room.snapshot().lastGameState).toEqual({ gameId: "counter", state: { x: 1 } });
   });
 
+  describe("private game state", () => {
+    async function inGameWithTwo() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const ann = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined").playerId as string;
+      const bo = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined").playerId as string;
+      await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      return { room, ann, bo };
+    }
+
+    it("hands each phone only its own private entry and the screen none", async () => {
+      const { room, ann, bo } = await inGameWithTwo();
+      const out = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 }, private: { [ann]: ["volcano"], [bo]: ["gnome"] } }, 0);
+      expect(out.some((o) => o.to === "all")).toBe(false);
+      expect(findConn(out, "c1", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["volcano"] });
+      expect(findConn(out, "c2", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["gnome"] });
+      expect(findConn(out, "s", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 } });
+      for (const o of out) expect(JSON.stringify(o.to === "conn" && o.connId === "c1" ? o.msg : null)).not.toContain("gnome");
+    });
+
+    it("replays a reconnecting player's own private entry with the cached state", async () => {
+      const { room, ann, bo } = await inGameWithTwo();
+      await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 }, private: { [ann]: ["volcano"], [bo]: ["gnome"] } }, 0);
+      const annToken = (room.snapshot().players[ann] as { token: string }).token;
+      room.handleDisconnect("c1");
+      const back = await room.handleMessage("c3", join("Ann", annToken), 0);
+      expect(findConn(back, "c3", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["volcano"] });
+    });
+
+    it("counts the private map toward the state size cap", async () => {
+      const { room, ann } = await inGameWithTwo();
+      const big = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 }, private: { [ann]: "x".repeat(MAX_STATE_BYTES) } }, 0);
+      expect(big).toEqual([]);
+      expect(room.snapshot().lastGameState).toBeNull();
+    });
+  });
+
   describe("sandboxed game failure", () => {
     async function inGame() {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());

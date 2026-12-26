@@ -74,7 +74,8 @@ export const ShellToFrameSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("action"), playerId: z.string(), action: z.unknown(), now: z.number() }),
   z.object({ t: z.literal("playersChanged"), players: z.array(DisplayPlayerSchema) }),
   z.object({ t: z.literal("timeout"), now: z.number() }),
-  z.object({ t: z.literal("state"), state: z.unknown(), playerId: z.string() }),
+  // private: this phone's own privateState entry; optional so a frame never given one still parses.
+  z.object({ t: z.literal("state"), state: z.unknown(), playerId: z.string(), private: z.unknown().optional() }),
   // Controller-role only: whether this phone is the host, which gates usePlatform()'s actions.
   z.object({ t: z.literal("platform"), isHost: z.boolean() }),
   // TV-only mute and volume state, forwarded to both roles: a controller-role frame never plays a
@@ -94,7 +95,9 @@ export type ShellToFrame = z.infer<typeof ShellToFrameSchema>;
 /** Frame -> shell. Everything here is untrusted input authored by the game. */
 export const FrameToShellSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
-  z.object({ t: z.literal("state"), state: z.unknown() }),
+  // private: playerId -> that player's privateState entry. The shell pushes it to the relay,
+  // which hands each phone its own entry only.
+  z.object({ t: z.literal("state"), state: z.unknown(), private: z.record(z.unknown()).optional() }),
   // Nullable, never optional: a game clearing its deadline must be distinguishable from a
   // malformed message that dropped the field.
   z.object({ t: z.literal("deadline"), at: z.number().nullable() }),

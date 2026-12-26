@@ -23,6 +23,16 @@ describe("createStateCoalescer", () => {
     expect(sent).toEqual([["g", 1], ["g", 3]]);
   });
 
+  it("keeps each held state paired with the private map it came with", () => {
+    const sent: unknown[][] = [];
+    const c = createStateCoalescer((...args) => sent.push(args), 30);
+    c.push("g", 1, { p1: "a" });
+    c.push("g", 2, { p1: "b" });
+    c.push("g", 3, { p1: "c" });
+    vi.advanceTimersByTime(30);
+    expect(sent).toEqual([["g", 1, { p1: "a" }], ["g", 3, { p1: "c" }]]);
+  });
+
   it("caps a sustained 60fps stream near one push per window", () => {
     const { sent, c } = setup();
     for (let i = 0; i < 60; i++) {

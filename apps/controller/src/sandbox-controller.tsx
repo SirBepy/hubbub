@@ -9,6 +9,7 @@ import { SANDBOX_URL } from "./config";
 export function SandboxController({
   gameId,
   state,
+  privateState,
   playerId,
   players,
   transport,
@@ -18,6 +19,7 @@ export function SandboxController({
 }: {
   gameId: string;
   state: any;
+  privateState?: unknown;
   playerId: string;
   players: Player[];
   transport: WebRtcClientTransport;
@@ -29,8 +31,8 @@ export function SandboxController({
 
   // The frame holds the view, so a new state has to be handed across rather than re-rendered.
   useEffect(() => {
-    bridgeRef.current?.send({ t: "state", state, playerId });
-  }, [state, playerId]);
+    bridgeRef.current?.send({ t: "state", state, playerId, private: privateState });
+  }, [state, privateState, playerId]);
 
   useEffect(() => {
     bridgeRef.current?.send({ t: "platform", isHost });
@@ -56,7 +58,7 @@ export function SandboxController({
         bridgeRef.current = bridge;
         bridge.send({ t: "playersChanged", players });
         bridge.send({ t: "platform", isHost });
-        bridge.send({ t: "state", state, playerId });
+        bridge.send({ t: "state", state, playerId, private: privateState });
       }}
       onMessage={(msg) => {
         // The phone is a dumb controller: the only things it sends upward are an

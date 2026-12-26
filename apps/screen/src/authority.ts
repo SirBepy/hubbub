@@ -11,7 +11,8 @@ export interface ScreenAuthority {
 
 export interface AuthorityCallbacks {
   /** The state to push to the relay: the game's publicState projection, never the full state. */
-  onState(gameId: string, state: unknown): void;
+  /** `priv` is the playerId -> privateState map, routed by the relay to each player alone. */
+  onState(gameId: string, state: unknown, priv?: Record<string, unknown>): void;
   /** The full state, for a driver whose TV view renders in this page (the dev loader only; the
    * sandbox frame renders from its own copy). */
   onLocalState?(gameId: string, state: unknown): void;

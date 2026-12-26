@@ -26,7 +26,7 @@ export function createSandboxScreenAuthority(cb: AuthorityCallbacks): SandboxScr
 
   function callbacksFor(id: string) {
     return {
-      onState: (state: unknown) => cb.onState(id, state),
+      onState: (state: unknown, priv?: Record<string, unknown>) => cb.onState(id, state, priv),
       onResult: cb.onResult,
       onError: cb.onFailure,
     };

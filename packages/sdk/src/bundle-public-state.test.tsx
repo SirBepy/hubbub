@@ -52,6 +52,29 @@ describe("defineGameBundle publicState", () => {
     frame.close();
   });
 
+  it("posts each seated player's privateState entry beside the projection", async () => {
+    const withPrivate = { ...logic, privateState: (s: Full, id: string) => (id === "p1" ? { secret: s.answer } : undefined) };
+    const frame = wire("screen", { logic: withPrivate, Screen: () => null, Controller: () => null });
+    frame.send({ t: "launch", players: [...PLAYERS, { ...PLAYERS[0]!, id: "p2", name: "Bo" }], setupData: null, now: 0 });
+    await vi.waitFor(() => expect(frame.posted.some((m) => m.t === "state")).toBe(true));
+    const msg = frame.posted.find((m) => m.t === "state") as { state: unknown; private?: unknown };
+    expect(msg.state).toEqual({ guesses: 0 });
+    // p2 has nothing private, so it gets no key at all rather than an undefined one.
+    expect(msg.private).toEqual({ p1: { secret: 42 } });
+    frame.close();
+  });
+
+  it("a controller frame hands its own private entry to the view", async () => {
+    const frame = wire("controller", {
+      logic,
+      Screen: () => null,
+      Controller: ({ state, privateState }) => <span>{`${state.guesses}:${(privateState as { secret?: number } | undefined)?.secret ?? "-"}`}</span>,
+    });
+    frame.send({ t: "state", state: { guesses: 3 }, playerId: "p1", private: { secret: 7 } });
+    await vi.waitFor(() => expect(frame.root.textContent).toBe("3:7"));
+    frame.close();
+  });
+
   it("a controller frame renders the state the relay echoed", async () => {
     const frame = wire("controller", {
       logic,

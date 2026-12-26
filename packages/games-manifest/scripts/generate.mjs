@@ -163,6 +163,7 @@ import type { GameRegistry } from "@hubbub/sdk";
 export type ScreenComponent = ComponentType<{ state: any; players: Player[] }>;
 export type ControllerComponent = ComponentType<{
   state: any;
+  privateState?: any;
   playerId: string;
   players: Player[];
   send: (a: any) => void;

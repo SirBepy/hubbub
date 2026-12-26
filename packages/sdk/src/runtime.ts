@@ -5,6 +5,21 @@ export function publicStateOf(logic: Pick<GameLogic<any, any, unknown>, "publicS
   return logic.publicState ? logic.publicState(state) : state;
 }
 
+/** Each seated player's private entry, or undefined when the game keeps nothing private. */
+export function privateStatesOf(
+  logic: Pick<GameLogic<any, any, unknown, unknown>, "privateState">,
+  state: unknown,
+  playerIds: string[],
+): Record<string, unknown> | undefined {
+  if (!logic.privateState) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const id of playerIds) {
+    const entry = logic.privateState(state, id);
+    if (entry !== undefined) out[id] = entry;
+  }
+  return out;
+}
+
 export class GameInstance<State, Action> {
   private state: State;
   // Deadline last surfaced by nextDeadline() for a game with no onTimeout hook. A hookless

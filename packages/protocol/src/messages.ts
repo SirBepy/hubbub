@@ -97,7 +97,9 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   // gameAction. Server checks the sender is that room's screen socket before rebroadcasting.
   // state is capped (MAX_STATE_BYTES) by the relay itself, which drops an over-cap push rather
   // than rejecting the message: a bad_message reply would count toward closing the TV's socket.
-  z.object({ t: z.literal("gameStatePush"), gameId: ClientId, state: z.unknown() }),
+  // private: what only one phone may see (a player's own secret words), keyed by playerId. The
+  // relay hands each controller its own entry and nobody else's, never the whole map.
+  z.object({ t: z.literal("gameStatePush"), gameId: ClientId, state: z.unknown(), private: z.record(ClientId, z.unknown()).optional() }),
   // Screen -> Server, two beats. `reportGameFailure` only announces, leaving mode "in-game" so the
   // host cannot relaunch into the room's own error overlay; `returnFromFailure` follows once the
   // overlay has been read and is the beat that actually returns the room to the lobby.
@@ -138,7 +140,8 @@ export const ServerMessageSchema = z.discriminatedUnion("t", [
     inputLegend: InputLegendSchema.optional(),
     showDebugGames: z.boolean().optional(),
   }),
-  z.object({ t: z.literal("gameState"), gameId: z.string(), state: z.unknown() }),
+  // private: this connection's own entry from the push's private map; absent for the screen.
+  z.object({ t: z.literal("gameState"), gameId: z.string(), state: z.unknown(), private: z.unknown().optional() }),
   // Server -> screen only: setup() already ran server-side; the screen calls init() itself
   // with this setupData (screen-authority, Phase B - see the design spec's "Authority" section).
   z.object({

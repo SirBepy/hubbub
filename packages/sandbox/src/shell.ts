@@ -136,7 +136,8 @@ export function connectSandbox(opts: BridgeOptions): SandboxBridge {
 }
 
 export interface SandboxAuthorityCallbacks {
-  onState(state: unknown): void;
+  /** `priv` is the frame's playerId -> privateState map, already inside the size cap. */
+  onState(state: unknown, priv?: Record<string, unknown>): void;
   onResult(result: GameResult | null): void;
   onError(reason: string): void;
 }
@@ -202,11 +203,12 @@ export function createSandboxAuthority(bridge: SandboxBridge, cb: SandboxAuthori
     },
     handle(msg) {
       if (msg.t === "state") {
-        if (!stateWithinCap(msg.state)) {
+        // The relay caps state and private map together, so the frame's view of the cap must too.
+        if (!stateWithinCap(msg.private ? { state: msg.state, private: msg.private } : msg.state)) {
           cb.onError("The game's state grew past the platform limit.");
           return;
         }
-        cb.onState(msg.state);
+        cb.onState(msg.state, msg.private);
       } else if (msg.t === "deadline") {
         schedule(msg.at);
       } else if (msg.t === "result") {

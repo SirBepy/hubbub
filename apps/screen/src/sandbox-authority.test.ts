@@ -43,7 +43,16 @@ describe("createSandboxScreenAuthority", () => {
     authority.attach(fakeBridge());
     authority.launch("tap-race", players, null, 0);
     authority.handle({ t: "state", state: { n: 1 } });
-    expect(cb.onState).toHaveBeenCalledWith("tap-race", { n: 1 });
+    expect(cb.onState).toHaveBeenCalledWith("tap-race", { n: 1 }, undefined);
+  });
+
+  it("passes the frame's private map on with its state", () => {
+    const cb = callbacks();
+    const authority = createSandboxScreenAuthority(cb);
+    authority.attach(fakeBridge());
+    authority.launch("whose-word", players, null, 0);
+    authority.handle({ t: "state", state: { n: 1 }, private: { p1: ["volcano"] } });
+    expect(cb.onState).toHaveBeenCalledWith("whose-word", { n: 1 }, { p1: ["volcano"] });
   });
 
   // A rematch keeps the room in-game, so no reset() runs, but the end-of-round screen has

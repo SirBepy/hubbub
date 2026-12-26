@@ -13,6 +13,7 @@ export const DEV_LOADER_CONTROLLER_SENTINEL = "hubbub-dev-loader-controller-c0ff
 export default function DirectControllerView({
   gameId,
   state,
+  privateState,
   playerId,
   players,
   transport,
@@ -21,6 +22,7 @@ export default function DirectControllerView({
 }: {
   gameId: string;
   state: unknown;
+  privateState?: unknown;
   playerId: string;
   players: Player[];
   transport: WebRtcClientTransport;
@@ -36,7 +38,7 @@ export default function DirectControllerView({
   const Controller = loaded.Controller;
   return (
     <PlatformProvider isHost={isHost} onAction={(action) => transport.send({ t: action })}>
-      <Controller state={state} playerId={playerId} players={players} send={createActionSender<any>(transport)} />
+      <Controller state={state} privateState={privateState} playerId={playerId} players={players} send={createActionSender<any>(transport)} />
     </PlatformProvider>
   );
 }

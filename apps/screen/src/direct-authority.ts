@@ -1,4 +1,4 @@
-import { createGameAuthority, publicStateOf, type GameLogic } from "@hubbub/sdk";
+import { createGameAuthority, privateStatesOf, publicStateOf, type DisplayPlayer, type GameLogic } from "@hubbub/sdk";
 import { loadGameScreen } from "./game";
 import type { AuthorityCallbacks, ScreenAuthority } from "./authority";
 
@@ -12,17 +12,23 @@ export const DEV_LOADER_SENTINEL = "hubbub-dev-loader-c0ffee";
 export function createDirectAuthority(cb: AuthorityCallbacks): ScreenAuthority {
   let logic: GameLogic<unknown, unknown> | null = null;
   let gameId: string | null = null;
+  let seated: DisplayPlayer[] = [];
 
   const inner = createGameAuthority((state) => {
     if (!gameId) return;
     cb.onLocalState?.(gameId, state);
-    cb.onState(gameId, logic ? publicStateOf(logic, state) : state);
+    cb.onState(
+      gameId,
+      logic ? publicStateOf(logic, state) : state,
+      logic ? privateStatesOf(logic, state, seated.map((p) => p.id)) : undefined,
+    );
     cb.onResult(logic?.result?.(state) ?? null);
   });
 
   return {
     launch(id, players, setupData, now) {
       gameId = id;
+      seated = players;
       logic = null;
       const loading = loadGameScreen(id);
       if (!loading) {
@@ -37,7 +43,10 @@ export function createDirectAuthority(cb: AuthorityCallbacks): ScreenAuthority {
         .catch(() => cb.onFailure("This game could not be loaded."));
     },
     action: (playerId, payload, now) => inner.action(playerId, payload, now),
-    playersChanged: (players) => inner.playersChanged(players),
+    playersChanged: (players) => {
+      seated = players;
+      inner.playersChanged(players);
+    },
     reset: () => {
       inner.reset();
       logic = null;

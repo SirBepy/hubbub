@@ -231,6 +231,7 @@ function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string;
                     <LazyDirectControllerView
                       gameId={live.gameId}
                       state={live.state}
+                      privateState={live.private}
                       playerId={playerId}
                       players={room.players}
                       transport={transportRef.current}
@@ -242,6 +243,7 @@ function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string;
                   <SandboxController
                     gameId={live.gameId}
                     state={live.state}
+                    privateState={live.private}
                     playerId={playerId}
                     players={room.players}
                     transport={transportRef.current}

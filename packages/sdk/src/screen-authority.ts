@@ -36,7 +36,7 @@ export const STATE_PUSH_INTERVAL_MS = 33;
 
 export interface StateCoalescer {
   /** Sends at once when no window is open or the game changed; otherwise holds it, latest wins. */
-  push(gameId: string, state: unknown): void;
+  push(gameId: string, state: unknown, priv?: Record<string, unknown>): void;
   /** Sends the held state now. For the moments a phone must not wait: a result just landed. */
   flush(): void;
   /** Drops the held state: its game is over or superseded, so nobody should receive it. */
@@ -47,22 +47,24 @@ export interface StateCoalescer {
  * tick) collapses to one push per window carrying the newest state; a lone move in a turn-based
  * game goes out immediately, so they pay no added latency. */
 export function createStateCoalescer(
-  send: (gameId: string, state: unknown) => void,
+  send: (gameId: string, state: unknown, priv?: Record<string, unknown>) => void,
   intervalMs = STATE_PUSH_INTERVAL_MS,
 ): StateCoalescer {
-  let held: { gameId: string; state: unknown } | null = null;
+  // The private map travels with the state it was derived from, so a held push never pairs a
+  // new state with an old player's private entry.
+  let held: { gameId: string; state: unknown; priv?: Record<string, unknown> } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let sentGameId: string | null = null;
 
-  function sendNow(gameId: string, state: unknown) {
+  function sendNow(gameId: string, state: unknown, priv?: Record<string, unknown>) {
     sentGameId = gameId;
-    send(gameId, state);
+    send(gameId, state, priv);
     timer = setTimeout(() => {
       timer = null;
       if (!held) return;
       const next = held;
       held = null;
-      sendNow(next.gameId, next.state);
+      sendNow(next.gameId, next.state, next.priv);
     }, intervalMs);
   }
 
@@ -73,14 +75,14 @@ export function createStateCoalescer(
   }
 
   return {
-    push(gameId, state) {
+    push(gameId, state, priv) {
       if (gameId !== sentGameId) {
         cancel();
-        sendNow(gameId, state);
+        sendNow(gameId, state, priv);
       } else if (timer === null) {
-        sendNow(gameId, state);
+        sendNow(gameId, state, priv);
       } else {
-        held = { gameId, state };
+        held = { gameId, state, priv };
       }
     },
     flush() {
@@ -88,7 +90,7 @@ export function createStateCoalescer(
       const next = held;
       held = null;
       if (timer !== null) { clearTimeout(timer); timer = null; }
-      sendNow(next.gameId, next.state);
+      sendNow(next.gameId, next.state, next.priv);
     },
     cancel,
   };

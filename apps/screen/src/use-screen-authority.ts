@@ -86,7 +86,9 @@ export function useScreenAuthority(
     };
     reportFailureRef.current = onFailure;
 
-    const pushes = createStateCoalescer((gameId, state) => transportRef.current?.send({ t: "gameStatePush", gameId, state }));
+    const pushes = createStateCoalescer((gameId, state, priv) =>
+      transportRef.current?.send(priv ? { t: "gameStatePush", gameId, state, private: priv } : { t: "gameStatePush", gameId, state }),
+    );
     pushesRef.current = pushes;
     const driverCallbacks = {
       onState: pushes.push,
