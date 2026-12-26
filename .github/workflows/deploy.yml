@@ -111,6 +111,11 @@ jobs:
         env:
           VITE_SANDBOX_URL: ${{ env.SANDBOX_URL }}
 
+      # Without the sandbox origin the shell's CSP frames nothing, so no game would load.
+      - name: Assert the shell CSP frames the real sandbox origin
+        working-directory: hubbub
+        run: grep -F "frame-src ${SANDBOX_URL}" apps/web/dist/_headers
+
       # Before the main worker: the shell would otherwise go live pointing at an origin that
       # does not exist yet.
       - name: Deploy sandbox worker

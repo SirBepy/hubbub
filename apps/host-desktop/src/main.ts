@@ -1,6 +1,7 @@
 import { app, BrowserWindow, powerSaveBlocker } from "electron";
 import { join } from "node:path";
 import { startHost, type RunningHost } from "./host.js";
+import { installWindowGuards } from "./window-guards.js";
 
 let host: RunningHost | undefined;
 
@@ -33,6 +34,7 @@ async function createWindow() {
     },
   });
 
+  installWindowGuards(win.webContents, win.webContents.session, host.screenUrl);
   // This window is the TV. The page's own Wake Lock request depends on Chromium granting it inside
   // Electron, so the display is also held awake natively for as long as the app runs.
   powerSaveBlocker.start("prevent-display-sleep");

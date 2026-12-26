@@ -65,3 +65,24 @@ export const FRAME_DOC_HEADERS: Record<string, string> = {
   "Content-Type": "text/html; charset=utf-8",
   ...FRAME_SECURITY_HEADERS,
 };
+
+/** The shell (the TV and phone app) embeds untrusted game frames and keeps reconnect and screen
+ * tokens in storage, so it pins where scripts come from, what it may frame and who may frame it.
+ * Deliberately no `default-src`: connect, img, media, font and style stay open, because what the
+ * shell loads there (the relay socket, STUN, emoji and avatar images) has not been checked in a
+ * live cloud round, and a too-tight one breaks joining outright. */
+export function shellCsp(o: { frameOrigins: readonly string[] }): string {
+  return [
+    "script-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    `frame-src ${o.frameOrigins.length ? o.frameOrigins.join(" ") : "'none'"}`,
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export const SHELL_SECURITY_HEADERS: Record<string, string> = {
+  ...FRAME_SECURITY_HEADERS,
+  // frame-ancestors' fallback for browsers that predate it.
+  "X-Frame-Options": "DENY",
+};

@@ -93,6 +93,20 @@ describe("startHost", () => {
 
   // Every production-built screen and controller runs games only inside the sandbox origin's
   // frame, so a host without one plays nothing at all.
+  // Both shells embed untrusted game frames and hold reconnect tokens; the controller is served
+  // to the whole LAN.
+  it("serves the screen and controller with the shell's CSP and nosniff", async () => {
+    for (const url of [host.screenUrl, host.controllerUrl.replace(host.lanIp, "127.0.0.1")]) {
+      const res = await fetch(`${url}/`);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      const csp = res.headers.get("content-security-policy") ?? "";
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("frame-ancestors 'none'");
+      // Phones reach the sandbox on whatever host they used for the controller, at its port.
+      expect(csp.split("; ")).toContain(`frame-src http://*:${new URL(host.sandboxUrl).port}`);
+    }
+  });
+
   describe("sandbox origin", () => {
     it("is its own origin, distinct from the screen's", () => {
       expect(host.sandboxUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);

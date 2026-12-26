@@ -1,6 +1,6 @@
 import { createServer as createWsServer } from "@hubbub/server";
 import { SANDBOX_GAME_LOGICS } from "@hubbub/games-manifest";
-import { FRAME_SECURITY_HEADERS, frameCsp } from "@hubbub/sandbox/csp";
+import { FRAME_SECURITY_HEADERS, SHELL_SECURITY_HEADERS, frameCsp, shellCsp } from "@hubbub/sandbox/csp";
 import type { GameRegistry } from "@hubbub/sdk";
 import { getLanIp } from "./lan.js";
 import { startStaticServer } from "./static-server.js";
@@ -44,16 +44,22 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
   let controller: Static | undefined;
   let screen: Static | undefined;
   let sandbox: Static | undefined;
+  // Both shells embed untrusted game frames and hold reconnect tokens, and the controller is
+  // served to the whole LAN. Shared by reference: the CSP names the sandbox's port, known only
+  // once it listens below, and the static server spreads this object on every response.
+  const shellHeaders: Record<string, string> = { ...SHELL_SECURITY_HEADERS };
   try {
     controller = await startStaticServer(
       opts.controllerDir,
       opts.controllerPort ?? 7780,
       "0.0.0.0",
+      shellHeaders,
     );
     screen = await startStaticServer(
       opts.screenDir,
       opts.screenPort ?? 7781,
       "127.0.0.1",
+      shellHeaders,
     );
     // Same policy the cloud sandbox origin ships in its _headers (apps/sandbox/build-assets.ts),
     // with both shells as frame ancestors: the TV loads from loopback, phones from the LAN IP.
@@ -65,6 +71,9 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
         shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://${lanIp}:${controller.port}`],
       }),
     });
+    // Any host at the sandbox's port: a phone frames it on whatever address it used to reach the
+    // controller (apps/controller/src/config.ts), which need not be the LAN IP this host picked.
+    shellHeaders["content-security-policy"] = shellCsp({ frameOrigins: [`http://*:${sandbox.port}`] });
   } catch (err) {
     await ws.close();
     await controller?.close();
