@@ -21,6 +21,8 @@ async function copyText(text: string): Promise<boolean> {
   area.style.opacity = "0";
   document.body.appendChild(area);
   area.select();
+  // iOS Safari ignores select() on a readonly field; an explicit range is what it copies.
+  area.setSelectionRange(0, text.length);
   try {
     return typeof document.execCommand === "function" && document.execCommand("copy");
   } catch {
