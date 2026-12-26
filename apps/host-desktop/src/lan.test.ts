@@ -26,4 +26,35 @@ describe("getLanIp", () => {
     });
     expect(ip).toBe("127.0.0.1");
   });
+
+  const v4 = (address: string) => ({ family: "IPv4", internal: false, address }) as any;
+
+  it("prefers a Wi-Fi 192.168 address over a virtual adapter listed before it", () => {
+    const ip = getLanIp({
+      "vEthernet (WSL (Hyper-V firewall))": [v4("172.24.160.1")],
+      "Wi-Fi": [v4("192.168.1.23")],
+    });
+    expect(ip).toBe("192.168.1.23");
+  });
+
+  it("prefers a real 172.16/12 network over a virtual adapter's 192.168 address", () => {
+    const ip = getLanIp({
+      "VirtualBox Host-Only Network": [v4("192.168.56.1")],
+      Ethernet: [v4("172.20.4.9")],
+    });
+    expect(ip).toBe("172.20.4.9");
+  });
+
+  it("never picks a 169.254 link-local address while any other address exists", () => {
+    const ip = getLanIp({ Ethernet: [v4("169.254.10.2")], "vEthernet (Default Switch)": [v4("172.29.0.1")] });
+    expect(ip).toBe("172.29.0.1");
+  });
+
+  it("falls back to 127.0.0.1 when only link-local addresses exist", () => {
+    expect(getLanIp({ Ethernet: [v4("169.254.10.2")] })).toBe("127.0.0.1");
+  });
+
+  it("uses an explicit override when one is given", () => {
+    expect(getLanIp({ "Wi-Fi": [v4("192.168.1.23")] }, "10.1.2.3")).toBe("10.1.2.3");
+  });
 });

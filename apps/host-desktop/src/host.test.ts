@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer as createNetServer } from "node:net";
 import { WebSocket } from "ws";
 import { ROOM_CODE_LENGTH, createRoomHttp, roomSocketUrl } from "@hubbub/protocol";
 import { startHost, type RunningHost } from "./host.js";
@@ -54,6 +55,23 @@ afterAll(async () => {
   await rm(screenDir, { recursive: true, force: true });
   await rm(controllerDir, { recursive: true, force: true });
   await rm(sandboxDir, { recursive: true, force: true });
+});
+
+describe("startHost on a taken relay port", () => {
+  // A second copy of the portable exe, or a dev relay already running, holds 7787.
+  it("rejects with the port in the error instead of crashing the main process", async () => {
+    const blocker = createNetServer();
+    // No host, same as the relay itself, so the two really contend for one socket.
+    await new Promise<void>((r) => blocker.listen(0, () => r()));
+    const port = (blocker.address() as { port: number }).port;
+    try {
+      await expect(
+        startHost({ screenDir, controllerDir, sandboxDir, wsPort: port, controllerPort: 0, screenPort: 0, sandboxPort: 0 }),
+      ).rejects.toThrow(String(port));
+    } finally {
+      await new Promise<void>((r) => blocker.close(() => r()));
+    }
+  });
 });
 
 describe("startHost", () => {

@@ -38,6 +38,12 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
   // Both the screen and the controller ship as production builds, which run every game in the
   // sandbox frame; a core game with no bundle would be listed and then fail to load.
   const ws = createWsServer(opts.wsPort ?? 7787, opts.games ?? SANDBOX_GAME_LOGICS);
+  try {
+    await ws.listening;
+  } catch (err) {
+    await ws.close();
+    throw err;
+  }
   const wsPort = (ws.server.address() as { port: number }).port;
 
   type Static = Awaited<ReturnType<typeof startStaticServer>>;

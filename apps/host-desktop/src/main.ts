@@ -1,9 +1,10 @@
-import { app, BrowserWindow, powerSaveBlocker } from "electron";
+import { app, BrowserWindow, dialog, powerSaveBlocker } from "electron";
 import { join } from "node:path";
 import { startHost, type RunningHost } from "./host.js";
 import { installWindowGuards } from "./window-guards.js";
 
 let host: RunningHost | undefined;
+let win: BrowserWindow | undefined;
 
 async function createWindow() {
   const base = app.isPackaged ? process.resourcesPath : join(__dirname, "..");
@@ -14,7 +15,7 @@ async function createWindow() {
     sandboxDir: join(base, "static", "sandbox"),
   });
 
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1280,
     height: 800,
     backgroundColor: "#111111",
@@ -41,13 +42,33 @@ async function createWindow() {
   await win.loadURL(host.screenUrl + "/");
 }
 
-app.whenReady().then(createWindow).catch((err) => {
-  console.error("Failed to start Hubbub host:", err);
+// A second copy would find every port taken by the first. Double-clicking the portable exe again
+// should bring the running TV window back instead.
+if (!app.requestSingleInstanceLock()) {
   app.quit();
-});
+} else {
+  app.on("second-instance", () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
 
-app.on("window-all-closed", async () => {
-  await host?.close();
-  host = undefined;
-  if (process.platform !== "darwin") app.quit();
-});
+  app.whenReady().then(createWindow).catch(async (err: unknown) => {
+    // A packaged portable exe has no console, so without this it just vanishes.
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error("Failed to start Hubbub host:", err);
+    dialog.showErrorBox(
+      "Hubbub could not start",
+      `${reason}\n\nAnother program, or another copy of Hubbub, may be using that port. Close it and try again.`,
+    );
+    await host?.close();
+    app.quit();
+  });
+
+  app.on("window-all-closed", async () => {
+    await host?.close();
+    host = undefined;
+    win = undefined;
+    if (process.platform !== "darwin") app.quit();
+  });
+}

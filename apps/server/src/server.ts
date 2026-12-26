@@ -149,6 +149,18 @@ export function createServer(
     }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
+  // A taken port arrives as an "error" event after listen() returns; with no listener it is an
+  // uncaught exception, which inside the desktop host ends the Electron main process. Callers that
+  // must know the port is really theirs await `listening`; the catch below only stops an
+  // unawaited rejection from crashing the process the same way.
+  const listening = new Promise<void>((resolve, reject) => {
+    http.once("listening", () => resolve());
+    http.once("error", (err: NodeJS.ErrnoException) =>
+      reject(new Error(`Hubbub relay could not listen on port ${port}: ${err.code ?? err.message}`)),
+    );
+  });
+  listening.catch(() => {});
+  http.on("error", (err) => logger.info(`http server error: ${err.message}`));
   http.listen(port);
 
   wss.on("error", (err) => logger.info(`ws server error: ${err.message}`));
@@ -184,6 +196,7 @@ export function createServer(
 
   return {
     server: http,
+    listening,
     close: () => new Promise<void>((resolve) => {
       wss.clients.forEach((c) => c.terminate());
       wss.close();
