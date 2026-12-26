@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>False Light - style guide</title>
+<!-- Design doc only. The game bundles these via @fontsource and @phosphor-icons/react: no CDN at runtime. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Black&family=Archivo+Narrow:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<style>
+:root {
+  /* Reused from @hubbub/ui (packages/ui/src/styles.css) */
+  --ink-amber: #e4b33c;
+  --ink-amber-highlight: #f7cf63;
+  --ink-red: #c4452f;
+  --text-primary: #f2ead9;
+  --text-secondary: rgba(242, 234, 217, 0.72);
+  /* Platform's 0.42 fails AA on this colder, lighter water; raised for the game */
+  --text-muted: rgba(242, 234, 217, 0.6);
+  --divider: rgba(242, 234, 217, 0.12);
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 14px; --radius-pill: 999px;
+  --font-ui: "Archivo", system-ui, sans-serif;
+  --font-display: "Archivo Black", var(--font-ui);
+
+  /* False Light's own world: a night coast, read like a chart */
+  --fl-font-chart: "Archivo Narrow", var(--font-ui);
+  --fl-sea-0: #060a11;
+  --fl-sea-1: #0b1220;
+  --fl-sea-2: #131d2e;
+  --fl-sea-3: #1d2a40;
+  --fl-contour: rgba(150, 185, 225, 0.075);
+  --fl-lamp: var(--ink-amber);
+  --fl-lamp-hot: var(--ink-amber-highlight);
+  --fl-wisp: #7fd3bd;          /* matched in lightness to --fl-lamp (anti-peek parity) */
+  --fl-wisp-deep: #2c6f62;
+  --fl-lamp-deep: #7a5a17;
+  --fl-flag-blue: #1f4f9c;
+  --fl-flag-red: var(--ink-red);
+  --fl-flag-white: var(--text-primary);
+  --fl-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --fl-t-tap: 140ms;
+  --fl-t-struct: 300ms;
+  --fl-t-hold: 1200ms;
+  --fl-t-turn: 240ms;
+  --fl-t-hide: 120ms;
+  --fl-t-sweep: 900ms;
+}
+* { box-sizing: border-box; }
+html { background: var(--fl-sea-0); color-scheme: dark; }
+body { margin: 0; color: var(--text-primary); font-family: var(--font-ui); background: var(--fl-sea-0); }
+::selection { background: var(--fl-lamp); color: var(--fl-sea-0); }
+:focus-visible { outline: 2px solid var(--fl-lamp); outline-offset: 2px; }
+
+/* Chart contours: the world's texture, depth lines instead of the platform's felt dots */
+.contours {
+  background-color: var(--fl-sea-1);
+  background-image:
+    repeating-radial-gradient(circle at 18% 120%, transparent 0 22px, var(--fl-contour) 22px 23px),
+    repeating-radial-gradient(circle at 92% -30%, transparent 0 30px, var(--fl-contour) 30px 31px);
+}
+
+main { max-width: 1240px; margin: 0 auto; padding: 56px 32px 96px; }
+section { margin-top: 88px; }
+h1, h2, h3 { margin: 0; font-weight: 400; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 30px; letter-spacing: -0.01em; margin-bottom: 10px; }
+h3 { font-family: var(--fl-font-chart); font-weight: 700; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 12px; }
+p { margin: 0; line-height: 1.55; color: var(--text-secondary); max-width: 68ch; }
+.lede { font-size: 17px; }
+.grid { display: grid; gap: 24px; }
+.chart-label { font-family: var(--fl-font-chart); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Masthead ---------- */
+.mast { position: relative; border-radius: 20px; overflow: hidden; padding: 64px 56px 56px; min-height: 340px; display: grid; align-content: end; }
+.mast .beam {
+  position: absolute; left: 72%; top: calc(46% - 110px); width: 900px; height: 220px; transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgba(247, 207, 99, 0.30), rgba(247, 207, 99, 0) 80%);
+  clip-path: polygon(0 47%, 100% 0, 100% 100%, 0 53%);
+  transform: rotate(186deg); pointer-events: none;
+}
+.mast .tower { position: absolute; left: calc(72% - 26px); top: calc(46% - 30px); font-size: 60px; color: var(--fl-lamp); }
+.mast h1 { font-family: var(--font-display); font-size: 104px; line-height: 0.9; letter-spacing: -0.03em; }
+.mast h1 .false { color: var(--fl-wisp); }
+.mast p { margin-top: 18px; font-size: 18px; color: var(--text-secondary); }
+.mast .meta { margin-top: 26px; display: flex; gap: 22px; font-size: 13px; color: var(--text-muted); }
+
+/* ---------- Palette ---------- */
+.swatches { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+.sw { border-radius: var(--radius-lg); overflow: hidden; background: var(--fl-sea-2); border: 1px solid var(--divider); }
+.sw .chip { height: 86px; }
+.sw .info { padding: 12px 14px 14px; }
+.sw .name { font-weight: 700; font-size: 14px; }
+.sw .hex { font-family: var(--fl-font-chart); font-size: 13px; color: var(--text-muted); margin-top: 2px; letter-spacing: 0.04em; }
+.sw .job { font-size: 13px; color: var(--text-secondary); margin-top: 6px; line-height: 1.4; }
+
+/* ---------- Type ---------- */
+.type-row { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: baseline; padding: 18px 0; border-top: 1px solid var(--divider); }
+.type-row .spec { font-family: var(--fl-font-chart); font-size: 13px; color: var(--text-muted); letter-spacing: 0.04em; line-height: 1.5; }
+
+/* ---------- Phone ---------- */
+.phones { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); align-items: start; }
+.phone {
+  width: 330px; height: 680px; margin: 0 auto; border-radius: 40px; padding: 14px;
+  background: #02040a; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.screen { position: relative; height: 100%; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; padding: 22px 18px 18px; }
+.me { display: flex; align-items: center; gap: 12px; }
+.av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fl-sea-3); font-size: 24px; flex: none; }
+.me .who { font-weight: 700; font-size: 17px; }
+.me .seat { font-size: 12px; color: var(--text-muted); }
+.phase-card { margin-top: 18px; flex: 1; border-radius: 20px; background: var(--fl-sea-2); border: 1px solid var(--divider); padding: 18px; display: flex; flex-direction: column; }
+.phase-card .title { font-family: var(--font-display); font-size: 22px; line-height: 1.1; }
+.phase-card .sub { margin-top: 6px; font-size: 14px; color: var(--text-secondary); }
+
+/* Hold-to-reveal: the phone's one glow */
+.hold-zone { margin-top: 16px; display: grid; justify-items: center; gap: 8px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.hold {
+  position: relative; width: 104px; height: 104px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  background: var(--fl-sea-3); color: var(--text-primary); display: grid; place-items: center;
+  transition: transform var(--fl-t-tap) var(--fl-ease);
+  -webkit-touch-callout: none;
+}
+.hold::before { /* glow on its own layer: static shadow, only opacity moves */
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  box-shadow: 0 0 28px 4px rgba(247, 207, 99, 0.45); opacity: 0; transition: opacity var(--fl-t-struct) ease;
+}
+.hold.holding { transform: scale(0.96); }
+.hold.holding::before { opacity: 1; }
+.hold i { font-size: 34px; }
+.hold svg { position: absolute; inset: -8px; width: 120px; height: 120px; transform: rotate(-90deg); pointer-events: none; }
+.hold .track { fill: none; stroke: rgba(242, 234, 217, 0.12); stroke-width: 5; }
+.hold .ring { fill: none; stroke: var(--fl-lamp-hot); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 339.3; stroke-dashoffset: 339.3; transition: stroke-dashoffset 150ms ease; }
+.hold.holding .ring { stroke-dashoffset: 0; transition: stroke-dashoffset var(--fl-t-hold) linear; }
+@media (hover: hover) { .hold:hover { background: #24334d; } }
+.hold-label { font-size: 13px; color: var(--text-muted); }
+
+/* Role card: identical size, layout and luminance for every role */
+.role {
+  position: absolute; inset: 82px 18px 166px; border-radius: 20px; padding: 20px 18px; display: flex; flex-direction: column;
+  background: var(--fl-sea-2); border: 1px solid var(--divider);
+  opacity: 0; transform: translateY(8px) scale(0.97); pointer-events: none;
+  transition: opacity var(--fl-t-hide) ease, transform var(--fl-t-hide) var(--fl-ease);
+}
+.role.on { opacity: 1; transform: none; transition: opacity var(--fl-t-turn) ease, transform var(--fl-t-turn) var(--fl-ease); }
+.role[data-team="keeper"] { --tint: var(--fl-lamp); background: linear-gradient(180deg, rgba(228, 179, 60, 0.10), rgba(228, 179, 60, 0.03)), var(--fl-sea-2); }
+.role[data-team="wrecker"] { --tint: var(--fl-wisp); background: linear-gradient(180deg, rgba(127, 211, 189, 0.10), rgba(127, 211, 189, 0.03)), var(--fl-sea-2); }
+.role .icon { font-size: 54px; color: var(--tint); }
+.role .rname { font-family: var(--font-display); font-size: 34px; line-height: 1; margin-top: 10px; }
+.role .rline { margin-top: 8px; font-size: 15px; color: var(--text-secondary); }
+.strip-wrap { margin-top: auto; }
+.strip-cap { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; min-height: 16px; }
+.strip { position: relative; display: flex; justify-content: space-between; padding: 10px 4px 22px; border-radius: 14px; background: rgba(0, 0, 0, 0.22); overflow: hidden; }
+.mate { position: relative; display: grid; justify-items: center; transition: transform var(--fl-t-struct) var(--fl-ease); }
+.mate .av { width: 36px; height: 36px; font-size: 19px; }
+.mate .tag { position: absolute; top: 40px; font-family: var(--fl-font-chart); font-weight: 700; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fl-wisp); opacity: 0; transition: opacity 200ms ease; white-space: nowrap; }
+.mate.lit { transform: scale(1.25); }
+.mate.known .tag { opacity: 1; }
+.strip .sweep {
+  position: absolute; top: 0; bottom: 0; width: 70px; left: -70px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(247, 207, 99, 0), rgba(247, 207, 99, 0.22), rgba(247, 207, 99, 0));
+}
+.strip .sweep.go { animation: sweep var(--fl-t-sweep) linear both; }
+@keyframes sweep { to { transform: translateX(calc(330px + 70px)); } }
+
+.demo-controls { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 14px; color: var(--text-secondary); }
+select { font: inherit; color: var(--text-primary); background: var(--fl-sea-2); border: 1px solid var(--divider); border-radius: var(--radius-md); padding: 8px 10px; }
+.caption { text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 14px; max-width: none; }
+
+/* ---------- Vote flags ---------- */
+.flags { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; margin-top: 16px; }
+.flagbtn { border: 0; border-radius: 16px; background: var(--fl-sea-3); padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 12px; cursor: pointer; color: var(--text-primary); font: inherit; transition: transform var(--fl-t-tap) var(--fl-ease), opacity var(--fl-t-tap) ease, background var(--fl-t-tap) ease; }
+.flagbtn:active { transform: scale(0.97); }
+.flagbtn .flag { flex: 1; border-radius: 6px; }
+.flagbtn .lbl { font-family: var(--font-display); font-size: 26px; }
+.flagbtn .hint { font-size: 12px; color: var(--text-muted); margin-top: -10px; }
+.flags.chosen .flagbtn { opacity: 0.45; }
+.flags.chosen .flagbtn.sel { opacity: 1; background: #2a3b58; transform: translateY(-4px); }
+.flag-c { background: linear-gradient(180deg, var(--fl-flag-blue) 0 16.6%, var(--fl-flag-white) 16.6% 33.3%, var(--fl-flag-red) 33.3% 66.6%, var(--fl-flag-white) 66.6% 83.3%, var(--fl-flag-blue) 83.3%); }
+.flag-n { background: conic-gradient(var(--fl-flag-blue) 25%, var(--fl-flag-white) 0 50%, var(--fl-flag-blue) 0 75%, var(--fl-flag-white) 0) 0 0 / 50% 50%; }
+
+/* ---------- Lamp cards ---------- */
+.lamps { display: flex; gap: 28px; flex-wrap: wrap; align-items: end; }
+.lamp {
+  width: 150px; aspect-ratio: 5 / 7; border-radius: 14px; position: relative; overflow: hidden; display: grid; place-items: center; align-content: center; gap: 10px;
+  background: var(--fl-sea-2); border: 1px solid var(--divider);
+}
+.lamp i { font-size: 58px; }
+.lamp .lname { font-family: var(--fl-font-chart); font-weight: 700; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; }
+.lamp.true { background: radial-gradient(circle at 50% 38%, rgba(228, 179, 60, 0.20), transparent 60%), var(--fl-sea-2); border-color: rgba(228, 179, 60, 0.35); }
+.lamp.true i, .lamp.true .lname { color: var(--fl-lamp); }
+.lamp.false { background: radial-gradient(circle at 50% 38%, rgba(127, 211, 189, 0.18), transparent 60%), var(--fl-sea-2); border-color: rgba(127, 211, 189, 0.32); }
+.lamp.false i, .lamp.false .lname { color: var(--fl-wisp); }
+.lamp.back { background-color: var(--fl-sea-3);
+  background-image: repeating-radial-gradient(circle at 50% 50%, transparent 0 9px, rgba(150, 185, 225, 0.12) 9px 10px); }
+.lamp.back i { font-size: 34px; color: var(--text-muted); }
+.lamp.pick { transform: translateY(-10px); box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45); }
+.lamp .x { position: absolute; top: 8px; right: 8px; font-family: var(--fl-font-chart); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--fl-sea-0); color: var(--text-secondary); padding: 3px 7px; border-radius: var(--radius-pill); }
+
+/* ---------- TV board ---------- */
+.tv { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; container-type: inline-size; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+.tv-in { position: absolute; inset: 0; --u: calc(100cqw / 101); padding: calc(var(--u) * 2) calc(var(--u) * 3); display: grid; grid-template-rows: auto auto 1fr auto; }
+.tv .contours { position: absolute; inset: 0; }
+.tv-in > * { position: relative; }
+.log { display: flex; gap: calc(var(--u) * 0.8); }
+.log .g { display: flex; align-items: center; gap: calc(var(--u) * 0.5); padding: calc(var(--u) * 0.45) calc(var(--u) * 0.8); border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.3); font-size: calc(var(--u) * 0.95); color: var(--text-secondary); white-space: nowrap; }
+.log .g i { font-size: calc(var(--u) * 1.1); }
+.log .g .t { color: var(--fl-lamp); } .log .g .f { color: var(--fl-wisp); } .log .g .x { color: var(--text-muted); }
+.headline { margin-top: calc(var(--u) * 2.2); font-family: var(--font-display); font-size: calc(var(--u) * 3.6); line-height: 1; letter-spacing: -0.01em; }
+.headline .soft { color: var(--text-muted); }
+.headline-sub { margin-top: calc(var(--u) * 0.7); font-size: calc(var(--u) * 1.4); color: var(--text-secondary); }
+.tv .tracks { align-self: center; }
+.tracks { display: grid; grid-template-columns: 5fr auto 6fr; gap: calc(var(--u) * 2.2); align-items: center; margin-top: calc(var(--u) * 1.2); }
+.track h4 { margin: 0 0 calc(var(--u) * 0.6); font-family: var(--fl-font-chart); font-weight: 700; font-size: calc(var(--u) * 1.15); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); display: flex; justify-content: space-between; }
+.track h4 .num { color: var(--text-muted); }
+.slots { display: grid; gap: calc(var(--u) * 0.6); }
+.slots.five { grid-template-columns: repeat(5, 1fr); } .slots.six { grid-template-columns: repeat(6, 1fr); }
+.slot { aspect-ratio: 5 / 7; border-radius: calc(var(--u) * 0.7); border: 2px dashed rgba(242, 234, 217, 0.16); display: grid; place-items: center; align-content: center; gap: calc(var(--u) * 0.3); color: var(--text-muted); text-align: center; }
+.slot i { font-size: calc(var(--u) * 2); }
+.slot .pw { font-family: var(--fl-font-chart); font-weight: 600; font-size: calc(var(--u) * 0.8); letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.1; }
+.slot.lit { border-style: solid; }
+.slot.lit.t { background: radial-gradient(circle at 50% 40%, rgba(228, 179, 60, 0.18), transparent 65%), var(--fl-sea-2); border-color: rgba(228, 179, 60, 0.4); color: var(--fl-lamp); }
+.slot.lit.f { background: radial-gradient(circle at 50% 40%, rgba(127, 211, 189, 0.16), transparent 65%), var(--fl-sea-2); border-color: rgba(127, 211, 189, 0.35); color: var(--fl-wisp); }
+.slot.lit i { font-size: calc(var(--u) * 2.8); }
+.slot.newest { position: relative; }
+.slot.newest::before { content: ""; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 0 calc(var(--u) * 2) calc(var(--u) * 0.2) rgba(127, 211, 189, 0.45); animation: glow-in 600ms ease both; }
+@keyframes glow-in { from { opacity: 0; } }
+.slot.win { border-color: rgba(127, 211, 189, 0.3); color: var(--fl-wisp); }
+.fog { display: grid; justify-items: center; gap: calc(var(--u) * 0.6); }
+.fog .lab { font-family: var(--fl-font-chart); font-weight: 700; font-size: calc(var(--u) * 1); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); }
+.fog .pip { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); border-radius: 50%; border: 2px solid rgba(242, 234, 217, 0.3); }
+.fog .pip.on { background: rgba(242, 234, 217, 0.75); border-color: transparent; }
+.fog i { font-size: calc(var(--u) * 1.8); color: var(--text-muted); }
+.deck { font-size: calc(var(--u) * 0.9); color: var(--text-muted); text-align: center; line-height: 1.4; }
+.seats { display: flex; justify-content: space-between; align-items: end; padding-top: calc(var(--u) * 1); }
+.seat { display: grid; justify-items: center; gap: calc(var(--u) * 0.35); width: calc(var(--u) * 9); position: relative; }
+.seat .av { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.4); background: var(--fl-sea-3); }
+.seat .nm { font-weight: 700; font-size: calc(var(--u) * 1.4); }
+.seat .badge { position: absolute; top: calc(var(--u) * -0.6); right: calc(var(--u) * 1.6); width: calc(var(--u) * 1.9); height: calc(var(--u) * 1.9); border-radius: 50%; display: grid; place-items: center; font-size: calc(var(--u) * 1.1); background: var(--fl-sea-0); border: 2px solid var(--fl-lamp); color: var(--fl-lamp); }
+.seat .voted { font-family: var(--fl-font-chart); font-weight: 600; font-size: calc(var(--u) * 0.85); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.seat .voted.in { color: var(--text-primary); }
+.seat.adrift { opacity: 0.4; }
+.seat.adrift .av { background: transparent; border: 2px dashed rgba(242, 234, 217, 0.4); filter: grayscale(1); }
+.scale-note { margin-top: 12px; font-size: 13px; color: var(--text-muted); max-width: none; }
+
+/* ---------- Powers + motion tables ---------- */
+.powers { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.power { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: var(--radius-lg); background: var(--fl-sea-2); border: 1px solid var(--divider); }
+.power i { font-size: 30px; color: var(--fl-wisp); flex: none; }
+.power .pn { font-weight: 700; }
+.power .pd { font-size: 13px; color: var(--text-secondary); margin-top: 3px; line-height: 1.4; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--divider); vertical-align: top; }
+th { font-family: var(--fl-font-chart); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; color: var(--text-muted); }
+td { color: var(--text-secondary); }
+td:first-child { color: var(--text-primary); font-weight: 600; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .role, .role.on, .mate, .flagbtn { transition-property: opacity !important; }
+  .mate.lit { transform: none; }
+  .strip .sweep.go { animation: none; }
+}
+@media (max-width: 720px) {
+  .mast { padding: 40px 24px; } .mast h1 { font-size: 64px; }
+  .type-row { grid-template-columns: 1fr; gap: 6px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="mast contours">
+  <div class="beam"></div>
+  <i class="ph-fill ph-lighthouse tower" aria-hidden="true"></i>
+  <h1>False<br><span class="false">Light</span></h1>
+  <p class="lede">Keepers tend the lighthouses. Wreckers, and the Wisp who leads them, want the fleet on the rocks. Nobody knows who is who.</p>
+  <div class="meta"><span>Hubbub game, 5-10 players</span><span>Working name</span><span>Style guide v1, 2026-12-26</span></div>
+</header>
+
+<section>
+  <h2>A night coast, read like a chart</h2>
+  <p class="lede">The platform is felt and kraft on a table. False Light is the sea at night: deep ink water, depth contours for texture, one warm lamp colour and one cold false-light colour. Text, radii and amber are inherited from <code>@hubbub/ui</code>; the ground, the contours, the wisp and the signal flags are this game's own.</p>
+  <div class="grid swatches" style="margin-top:28px">
+    <div class="sw"><div class="chip" style="background:var(--fl-sea-0)"></div><div class="info"><div class="name">Sea 0</div><div class="hex">#060A11</div><div class="job">Page ground, card text on lamps</div></div></div>
+    <div class="sw"><div class="chip contours"></div><div class="info"><div class="name">Sea 1 + contours</div><div class="hex">#0B1220</div><div class="job">TV board and phone ground</div></div></div>
+    <div class="sw"><div class="chip" style="background:var(--fl-sea-2)"></div><div class="info"><div class="name">Sea 2</div><div class="hex">#131D2E</div><div class="job">Cards, phase panels</div></div></div>
+    <div class="sw"><div class="chip" style="background:var(--fl-sea-3)"></div><div class="info"><div class="name">Sea 3</div><div class="hex">#1D2A40</div><div class="job">Buttons, avatar discs, card backs</div></div></div>
+    <div class="sw"><div class="chip" style="background:var(--fl-lamp)"></div><div class="info"><div class="name">Lamp</div><div class="hex">#E4B33C = --ink-amber</div><div class="job">True Lamps, Keepers, the hold ring</div></div></div>
+    <div class="sw"><div class="chip" style="background:var(--fl-wisp)"></div><div class="info"><div class="name">Wisp</div><div class="hex">#7FD3BD</div><div class="job">False Lamps, Wreckers. Same lightness as Lamp</div></div></div>
+    <div class="sw"><div class="chip" style="background:linear-gradient(90deg,var(--fl-flag-blue) 0 33%,var(--fl-flag-white) 0 66%,var(--fl-flag-red) 0)"></div><div class="info"><div class="name">Signal flags</div><div class="hex">#1F4F9C / #F2EAD9 / #C4452F</div><div class="job">Vote flags only, never chrome</div></div></div>
+    <div class="sw"><div class="chip" style="background:var(--text-primary)"></div><div class="info"><div class="name">Text</div><div class="hex">#F2EAD9 = --text-primary</div><div class="job">Warm white on cold water, never pure white</div></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Type: the platform's voice, a chart's labels</h2>
+  <p class="lede">Archivo Black and Archivo come from the platform. Archivo Narrow, the same family cut condensed, is the game's own: every label set in caps the way a chart names its lights.</p>
+  <div style="margin-top:28px">
+    <div class="type-row"><div class="spec">Display, Archivo Black<br>TV 3u = 57px at 1080p</div><div style="font-family:var(--font-display);font-size:57px;line-height:1">Mara is choosing</div></div>
+    <div class="type-row"><div class="spec">Chart label, Archivo Narrow 700<br>caps, +0.1em, TV 1.15u = 22px</div><div class="chart-label" style="font-size:22px;font-weight:700;letter-spacing:.1em;color:var(--text-secondary)">The Rocks <span style="color:var(--text-muted)">3 / 6</span></div></div>
+    <div class="type-row"><div class="spec">Name, Archivo 700<br>TV 1.4u = 27px, phone 17px</div><div style="font-weight:700;font-size:27px">Teodora</div></div>
+    <div class="type-row"><div class="spec">Body, Archivo 400<br>phone 15px</div><div style="font-size:15px;color:var(--text-secondary)">Wreck the fleet. Protect the Wisp.</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Your role stays hidden until you hold</h2>
+  <p class="lede">At rest every phone looks the same: your character, your name, a round button. Hold it for 1.2 seconds and the ring fills; let go and it is gone. Every role gets the same card, the same brightness and the same beam sweep, so a neighbour glancing over learns nothing. Wreckers see the beam light up their team-mates as it passes.</p>
+  <div class="grid phones" style="margin-top:32px">
+    <div>
+      <div class="demo-controls"><label for="roleSel">Try it as</label>
+        <select id="roleSel">
+          <option value="keeper">Keeper (7 players)</option>
+          <option value="wrecker" selected>Wrecker (7 players)</option>
+          <option value="wisp56">Wisp (6 players)</option>
+          <option value="wisp710">Wisp (7 players)</option>
+        </select>
+      </div>
+      <div class="phone"><div class="screen contours">
+        <div class="me"><div class="av">🦊</div><div><div class="who">Juno</div><div class="seat">Seat 3 of 7</div></div></div>
+        <div class="phase-card"><div class="title">Mara is choosing a Lamplighter</div><div class="sub">Talk it out. You will vote next.</div></div>
+        <div class="role" id="role" aria-live="polite">
+          <i class="icon ph-fill" id="rIcon"></i>
+          <div class="rname" id="rName"></div>
+          <div class="rline" id="rLine"></div>
+          <div class="strip-wrap"><div class="strip-cap" id="rCap"></div><div class="strip" id="strip"><div class="sweep" id="sweep"></div></div></div>
+        </div>
+        <div class="hold-zone">
+          <button class="hold" id="hold" aria-label="Hold to check your role">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="54"/><circle class="ring" cx="60" cy="60" r="54"/></svg>
+            <i class="ph ph-eye-closed" id="holdIcon" aria-hidden="true"></i>
+          </button>
+          <div class="hold-label" id="holdLabel">Hold to check your role</div>
+        </div>
+      </div></div>
+      <p class="caption">Interactive: press and hold the button. Release early and the ring drains back.</p>
+    </div>
+    <div>
+      <div class="demo-controls" style="visibility:hidden"><select><option>-</option></select></div>
+      <div class="phone"><div class="screen contours">
+        <div class="me"><div class="av">🦊</div><div><div class="who">Juno</div><div class="seat">Seat 3 of 7</div></div></div>
+        <div class="phase-card" style="flex:1">
+          <div class="title">Mara and Teo?</div><div class="sub">Harbourmaster and Lamplighter. Raise a flag.</div>
+          <div class="flags" id="flags">
+            <button class="flagbtn" data-v="aye"><span class="flag flag-c"></span><span class="lbl">Aye</span><span class="hint">Flag C</span></button>
+            <button class="flagbtn" data-v="nay"><span class="flag flag-n"></span><span class="lbl">Nay</span><span class="hint">Flag N</span></button>
+          </div>
+        </div>
+        <div class="hold-zone">
+          <button class="hold" aria-label="Hold to check your role" tabindex="-1"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="54"/><circle class="ring" cx="60" cy="60" r="54"/></svg><i class="ph ph-eye-closed" aria-hidden="true"></i></button>
+          <div class="hold-label">Hold to check your role</div>
+        </div>
+      </div></div>
+      <p class="caption">Vote flags are the real signal flags for yes (C) and no (N). Tap to choose; you can switch until the last vote lands.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Lamps</h2>
+  <p class="lede">Six True, eleven False. Faces show only on the phone of whoever holds them; the TV only ever sees backs until a lamp is lit. Icon and word always carry the meaning, colour only supports it.</p>
+  <div class="lamps" style="margin-top:28px">
+    <div class="lamp true"><i class="ph-fill ph-lighthouse"></i><span class="lname">True lamp</span></div>
+    <div class="lamp false"><i class="ph-fill ph-fire-simple"></i><span class="lname">False lamp</span></div>
+    <div class="lamp back"><i class="ph ph-lighthouse"></i></div>
+    <div style="width:24px"></div>
+    <div class="lamp false" style="width:110px"><i class="ph-fill ph-fire-simple" style="font-size:40px"></i><span class="lname" style="font-size:12px">False lamp</span></div>
+    <div class="lamp true pick" style="width:110px"><span class="x">Discard</span><i class="ph-fill ph-lighthouse" style="font-size:40px"></i><span class="lname" style="font-size:12px">True lamp</span></div>
+    <div class="lamp false" style="width:110px"><i class="ph-fill ph-fire-simple" style="font-size:40px"></i><span class="lname" style="font-size:12px">False lamp</span></div>
+  </div>
+  <p class="caption" style="text-align:left">Right: the Harbourmaster's draft on the phone, one lamp lifted to discard.</p>
+</section>
+
+<section>
+  <h2>The harbour board</h2>
+  <p class="lede">The TV during a vote. Two tracks, the fog between them, the government log along the top, the seat ring along the bottom. One glow per screen: the newest lit lamp. Every size is a multiple of the platform's fluid unit <code>--u</code>.</p>
+  <div class="tv" style="margin-top:28px"><div class="contours"></div><div class="tv-in">
+    <div class="log">
+      <span class="g">Rafa <i class="ph ph-key"></i> Juno <span class="t"><i class="ph-fill ph-lighthouse"></i></span></span>
+      <span class="g">Ines <i class="ph ph-key"></i> Teo <span class="f"><i class="ph-fill ph-fire-simple"></i></span></span>
+      <span class="g">Juno <i class="ph ph-key"></i> Kit <span class="x">Nay 3-4</span></span>
+      <span class="g">Kit <i class="ph ph-key"></i> Ines <span class="f"><i class="ph-fill ph-fire-simple"></i></span></span>
+      <span class="g">Pia <i class="ph ph-key"></i> Rafa <span class="f"><i class="ph-fill ph-fire-simple"></i></span></span>
+    </div>
+    <div><div class="headline">Mara <span class="soft">and</span> Teo?</div>
+    <div class="headline-sub">Harbourmaster Mara wants Teo as Lamplighter. Raise your flags. 4 of 6 in.</div></div>
+    <div class="tracks">
+      <div class="track"><h4>The Tower <span class="num">1 / 5</span></h4>
+        <div class="slots five">
+          <div class="slot lit t"><i class="ph-fill ph-lighthouse"></i></div>
+          <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+          <div class="slot"><i class="ph ph-anchor"></i><span class="pw">Safe<br>harbour</span></div>
+        </div></div>
+      <div class="fog"><i class="ph ph-cloud-fog"></i><span class="lab">Fog</span><span class="pip on"></span><span class="pip"></span><span class="pip"></span>
+        <div class="deck num">9 left<br>5 spent</div></div>
+      <div class="track"><h4>The Rocks <span class="num">3 / 6</span></h4>
+        <div class="slots six">
+          <div class="slot lit f"><i class="ph-fill ph-fire-simple"></i></div>
+          <div class="slot lit f"><i class="ph-fill ph-fire-simple"></i></div>
+          <div class="slot lit f newest"><i class="ph-fill ph-fire-simple"></i></div>
+          <div class="slot"><i class="ph ph-boat"></i><span class="pw">Set<br>adrift</span></div>
+          <div class="slot"><i class="ph ph-boat"></i><span class="pw">Adrift +<br>douse</span></div>
+          <div class="slot win"><i class="ph ph-waves"></i><span class="pw">Wreck</span></div>
+        </div></div>
+    </div>
+    <div class="seats">
+      <div class="seat"><span class="badge"><i class="ph-fill ph-key"></i></span><div class="av">🦉</div><div class="nm">Mara</div><div class="voted in">Voted</div></div>
+      <div class="seat"><span class="badge" style="border-color:var(--text-secondary);color:var(--text-secondary)"><i class="ph-fill ph-lightbulb"></i></span><div class="av">🐙</div><div class="nm">Teo</div><div class="voted in">Voted</div></div>
+      <div class="seat"><div class="av">🦊</div><div class="nm">Juno</div><div class="voted">...</div></div>
+      <div class="seat"><div class="av">🐢</div><div class="nm">Kit</div><div class="voted in">Voted</div></div>
+      <div class="seat"><div class="av">🦀</div><div class="nm">Ines</div><div class="voted">...</div></div>
+      <div class="seat"><div class="av">🐳</div><div class="nm">Rafa</div><div class="voted in">Voted</div></div>
+      <div class="seat adrift"><div class="av">🦭</div><div class="nm">Pia</div><div class="voted">Adrift</div></div>
+    </div>
+  </div></div>
+  <p class="scale-note num">Scale proof: --u = 19px at 1920x1080. Headline 3u = 57px, names 1.4u = 27px, lamp slots 5.6u wide, smallest text (power labels) 0.8u = 15px, all readable at 3 m. Characters are the platform's avatars (emoji stand-ins here).</p>
+</section>
+
+<section>
+  <h2>Powers</h2>
+  <p class="lede">Printed on their Rocks slot before they fire, announced on the TV when they do. Results go only to the Harbourmaster's phone.</p>
+  <div class="grid powers" style="margin-top:24px">
+    <div class="power"><i class="ph ph-binoculars"></i><div><div class="pn">Spyglass</div><div class="pd">See the next three lamps.</div></div></div>
+    <div class="power"><i class="ph ph-book-open"></i><div><div class="pn">Logbook</div><div class="pd">Read one player's team. Behind the same hold.</div></div></div>
+    <div class="power"><i class="ph ph-key"></i><div><div class="pn">Pass the Keys</div><div class="pd">Choose the next Harbourmaster.</div></div></div>
+    <div class="power"><i class="ph ph-boat"></i><div><div class="pn">Set Adrift</div><div class="pd">One player leaves the game. If it was the Wisp, Keepers win.</div></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Motion</h2>
+  <p class="lede">Platform easing, platform pace. The hold is the only linear motion, because it is a countdown.</p>
+  <table style="margin-top:20px">
+    <tr><th>Moment</th><th>Duration</th><th>How</th></tr>
+    <tr><td>Hold ring fills</td><td class="num">1200ms linear</td><td>Release early: drains back in 150ms, nothing shown</td></tr>
+    <tr><td>Role card turns up</td><td class="num">240ms</td><td>Rise and settle from 0.97, opacity</td></tr>
+    <tr><td>Role card hides</td><td class="num">120ms</td><td>On release, blur, app switch or finger sliding off</td></tr>
+    <tr><td>Team sweep</td><td class="num">900ms</td><td>Beam crosses the strip; a team-mate scales to 1.25 and back as it passes. Same for every role</td></tr>
+    <tr><td>Flag tap</td><td class="num">140ms</td><td>Chosen flag lifts 4px, the other dims</td></tr>
+    <tr><td>Vote reveal (TV)</td><td class="num">300ms</td><td>Every flag flips up together under its character</td></tr>
+    <tr><td>Lamp lit (TV)</td><td class="num">300ms + 600ms glow</td><td>Card lands in its slot; the glow fades in on its own layer and moves to the next lamp lit</td></tr>
+  </table>
+</section>
+
+</main>
+<script>
+(() => {
+  const ROLES = {
+    keeper:  { team: "keeper",  icon: "ph-lighthouse",  name: "Keeper",  line: "Keep the true lights burning.", others: 6, mates: {}, cap: "You know only yourself." },
+    wrecker: { team: "wrecker", icon: "ph-fire-simple", name: "Wrecker", line: "Wreck the fleet. Protect the Wisp.", others: 6, mates: { 1: "Wrecker", 4: "Wisp" }, cap: "Your crew of wreckers:" },
+    wisp56:  { team: "wrecker", icon: "ph-ghost",       name: "The Wisp", line: "Get chosen as Lamplighter once three false lamps burn.", others: 5, mates: { 2: "Wrecker" }, cap: "Your wrecker:" },
+    wisp710: { team: "wrecker", icon: "ph-ghost",       name: "The Wisp", line: "Your wreckers know you. You do not know them.", others: 6, mates: {}, cap: "You know only yourself." },
+  };
+  const CREW = [["🦉", "Mara"], ["🐙", "Teo"], ["🐢", "Kit"], ["🦀", "Ines"], ["🐳", "Rafa"], ["🦭", "Pia"]];
+  const $ = (id) => document.getElementById(id);
+  const role = $("role"), hold = $("hold"), strip = $("strip"), sweep = $("sweep"), sel = $("roleSel");
+  let timer = null, revealed = false, sweepTimers = [];
+
+  function build() {
+    const r = ROLES[sel.value];
+    role.dataset.team = r.team;
+    $("rIcon").className = "icon ph-fill " + r.icon;
+    $("rName").textContent = r.name;
+    $("rLine").textContent = r.line;
+    $("rCap").textContent = "";
+    strip.querySelectorAll(".mate").forEach((m) => m.remove());
+    CREW.slice(0, r.others).forEach(([e, n], i) => {
+      const m = document.createElement("div");
+      m.className = "mate";
+      m.innerHTML = '<div class="av">' + e + '</div><span class="tag">' + (r.mates[i] || "") + "</span>";
+      m.title = n;
+      strip.insertBefore(m, sweep);
+    });
+  }
+  function clearSweep() {
+    sweepTimers.forEach(clearTimeout); sweepTimers = [];
+    sweep.classList.remove("go");
+    strip.querySelectorAll(".mate").forEach((m) => m.classList.remove("lit", "known"));
+  }
+  function reveal() {
+    revealed = true;
+    role.classList.add("on");
+    $("holdLabel").textContent = "Let go to hide";
+    $("holdIcon").className = "ph ph-eye";
+    if (navigator.vibrate) navigator.vibrate(10);
+    const r = ROLES[sel.value], mates = [...strip.querySelectorAll(".mate")], dur = 900;
+    sweepTimers.push(setTimeout(() => {
+      void sweep.offsetWidth; sweep.classList.add("go");
+      mates.forEach((m, i) => {
+        if (!r.mates[i]) return;
+        const at = dur * (m.offsetLeft + m.offsetWidth / 2 + 70) / (strip.offsetWidth + 70);
+        sweepTimers.push(setTimeout(() => m.classList.add("lit", "known"), at));
+        sweepTimers.push(setTimeout(() => m.classList.remove("lit"), at + 300));
+      });
+      sweepTimers.push(setTimeout(() => { $("rCap").textContent = r.cap; }, dur));
+    }, 240));
+  }
+  function end() {
+    clearTimeout(timer); timer = null;
+    hold.classList.remove("holding");
+    if (revealed) { revealed = false; role.classList.remove("on"); clearSweep(); $("rCap").textContent = ""; }
+    $("holdLabel").textContent = "Hold to check your role";
+    $("holdIcon").className = "ph ph-eye-closed";
+  }
+  hold.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    hold.setPointerCapture(e.pointerId);
+    hold.classList.add("holding");
+    timer = setTimeout(reveal, 1200);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => hold.addEventListener(t, end));
+  hold.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !timer && !revealed) { e.preventDefault(); hold.classList.add("holding"); timer = setTimeout(reveal, 1200); } });
+  hold.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") end(); });
+  hold.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("blur", end);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
+  sel.addEventListener("change", () => { end(); build(); });
+  build();
+
+  const flags = $("flags");
+  flags.addEventListener("click", (e) => {
+    const b = e.target.closest(".flagbtn"); if (!b) return;
+    flags.classList.add("chosen");
+    flags.querySelectorAll(".flagbtn").forEach((x) => x.classList.toggle("sel", x === b));
+  });
+})();
+</script>
+</body>
+</html>
