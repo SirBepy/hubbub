@@ -31,6 +31,7 @@ import { loadShowDebugGames, saveShowDebugGames } from "./debug-games-pref";
 
 const HOST_LABEL = formatHostLabel(CONTROLLER_URL);
 const tvStorage = () => localStorage;
+const tabStorage = () => sessionStorage;
 
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
@@ -131,7 +132,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         if (msg.t === "roomCreated") {
           screenToken = msg.screenToken;
           setCode(msg.code);
-          if (msg.screenToken) saveScreenSession(sessionStorage, { code: msg.code, token: msg.screenToken });
+          if (msg.screenToken) saveScreenSession(tabStorage, { code: msg.code, token: msg.screenToken });
           QRCode.toDataURL(`${CONTROLLER_URL}/?room=${msg.code}`).then(setQr);
         } else if (msg.t === "roomState") {
           if (msg.mode !== "configuring") setSetupError(null);
@@ -238,11 +239,11 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     }
 
     async function start() {
-      const stored = loadScreenSession(sessionStorage);
+      const stored = loadScreenSession(tabStorage);
       if (stored) {
         if (await tryReattach(stored)) return;
         if (cancelled) return;
-        clearScreenSession(sessionStorage);
+        clearScreenSession(tabStorage);
       }
       await createFresh();
     }

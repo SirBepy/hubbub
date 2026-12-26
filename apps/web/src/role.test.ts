@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decideInitialRole, getRoomCodeFromSearch } from "./role.js";
+import { decideInitialRole, getRoomCodeFromSearch, getStoredRoleOverride, setStoredRoleOverride } from "./role.js";
 
 describe("getRoomCodeFromSearch", () => {
   it("reads ?room= off a search string", () => {
@@ -30,5 +30,17 @@ describe("decideInitialRole", () => {
   it("defaults to screen for a mouse-driven wide viewport", () => {
     const role = decideInitialRole({ roomCode: "", storedOverride: null, coarsePointer: false, viewportWidth: 1920 });
     expect(role).toBe("screen");
+  });
+});
+
+describe("stored role override", () => {
+  // This file runs in node, where `sessionStorage` does not exist at all: the same throw a
+  // storage-blocking browser gives on first touch, which App reads inside its initial state.
+  it("reads as no override instead of throwing when storage is unavailable", () => {
+    expect(getStoredRoleOverride()).toBeNull();
+  });
+
+  it("switching role still works when the override cannot be saved", () => {
+    expect(() => setStoredRoleOverride("screen")).not.toThrow();
   });
 });

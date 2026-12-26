@@ -1,4 +1,5 @@
 import type { Identity } from "@hubbub/protocol";
+import { localStore, safeSet } from "@hubbub/ui";
 export type { Identity };
 
 const KEY = "hubbub:identity";
@@ -14,6 +15,7 @@ export function loadIdentity(): Identity | null {
   } catch { return null; }
 }
 
+/** An unwritable storage keeps the identity for this visit only; the next visit asks again. */
 export function saveIdentity(id: Identity): void {
-  localStorage.setItem(KEY, JSON.stringify(id));
+  safeSet(localStore, KEY, JSON.stringify(id));
 }

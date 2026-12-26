@@ -1,5 +1,8 @@
-// Pure functions over an injected Storage (mirrors config-resolve.ts's DI style) so they're
-// testable without jsdom. App.tsx wires the real `sessionStorage` in.
+import { safeGet, safeRemove, safeSet, type StorageGetter } from "@hubbub/ui";
+
+// Pure functions over an injected storage getter (mirrors config-resolve.ts's DI style) so they're
+// testable without jsdom. App.tsx wires the real `sessionStorage` in. A storage that throws reads
+// as "no session" and writes nothing, so the TV still creates a room, it just cannot reattach.
 const KEY = "hubbub:screen";
 
 export interface ScreenSession {
@@ -7,8 +10,8 @@ export interface ScreenSession {
   token: string;
 }
 
-export function loadScreenSession(storage: Storage): ScreenSession | null {
-  const raw = storage.getItem(KEY);
+export function loadScreenSession(storage: StorageGetter): ScreenSession | null {
+  const raw = safeGet(storage, KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -19,10 +22,10 @@ export function loadScreenSession(storage: Storage): ScreenSession | null {
   return null;
 }
 
-export function saveScreenSession(storage: Storage, session: ScreenSession): void {
-  storage.setItem(KEY, JSON.stringify(session));
+export function saveScreenSession(storage: StorageGetter, session: ScreenSession): void {
+  safeSet(storage, KEY, JSON.stringify(session));
 }
 
-export function clearScreenSession(storage: Storage): void {
-  storage.removeItem(KEY);
+export function clearScreenSession(storage: StorageGetter): void {
+  safeRemove(storage, KEY);
 }

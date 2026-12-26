@@ -83,4 +83,30 @@ describe("useRoomState reconnect", () => {
     expect(result.current.status).toBe("error");
     expect(localStorage.getItem("hubbub:token:ABCD")).toBe("tok-1");
   });
+
+  it("still joins, takes its slot and leaves when storage throws", async () => {
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    const spies = [
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked),
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked),
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(blocked),
+    ];
+    try {
+      const { useRoomState } = await import("./use-room-state");
+      const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+      await act(async () => {
+        await result.current.join();
+      });
+      const t = harness.last!;
+      expect(t.sent).toEqual([{ t: "joinRoom", name: "Ann", colorId: 1, avatarId: "bear", token: undefined }]);
+      act(() => t.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+      await waitFor(() => expect(result.current.status).toBe("in"));
+      expect(() => act(() => result.current.leaveRoom())).not.toThrow();
+      expect(result.current.status).toBe("idle");
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
 });

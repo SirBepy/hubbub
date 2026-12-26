@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { roomSocketUrl, type Suggestion, type Player, type GameSummary, type RoomConfig } from "@hubbub/protocol";
 import { WebRtcClientTransport, type TierState } from "@hubbub/protocol/webrtc";
 import type { GameResult } from "@hubbub/sdk";
-import { transitionView } from "@hubbub/ui";
+import { localStore, safeGet, safeRemove, safeSet, transitionView } from "@hubbub/ui";
 import type { Identity } from "./identity";
 import { SERVER_URL, STUN_URL } from "./config";
 
@@ -59,7 +59,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     }
     t.onMessage((msg) => {
       if (msg.t === "joined") {
-        localStorage.setItem(`hubbub:token:${code}`, msg.token);
+        // Unstorable means no reclaim after a reload, never a failed join.
+        safeSet(localStore, `hubbub:token:${code}`, msg.token);
         setPlayerId(msg.playerId);
         // Join succeeding is a real page swap (join screen -> lobby), not a roster tick.
         transitionView(() => setStatus("in"));
@@ -109,7 +110,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     // Identity read through a ref: a rename since join() must not be reverted by the rejoin.
     const sendJoin = () => {
       const id = identityRef.current ?? identity;
-      const token = localStorage.getItem(`hubbub:token:${code}`) ?? undefined;
+      const token = safeGet(localStore, `hubbub:token:${code}`) ?? undefined;
       t.send({ t: "joinRoom", name: id.name, colorId: id.colorId, avatarId: id.avatarId, token });
     };
     t.onReconnect(sendJoin);
@@ -129,7 +130,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   // a future join doesn't try to reclaim this slot.
   function leaveRoom() {
     transportRef.current?.close();
-    localStorage.removeItem(`hubbub:token:${code}`);
+    safeRemove(localStore, `hubbub:token:${code}`);
     setStatus("idle");
     setRoom(null);
     setGame(null);
