@@ -11,6 +11,7 @@ import {
   JOIN_FAILS_PER_CODE,
   JOIN_LIMIT_PER_IP,
   RATE_LIMIT_MESSAGE,
+  ROOM_CREATE_LIMIT_PER_IP,
   createLogger,
   limiterIpKey,
   roomCodeFromPath,
@@ -71,7 +72,7 @@ export function createServer(
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   // Separate counters for POST /api/rooms vs the /room/:code upgrade: a screen's own room
   // creation must not eat into the budget the join-flood limiter guards.
-  const ipLimitedCreate = createLimiter(rateLimit.perIp ?? JOIN_LIMIT_PER_IP);
+  const ipLimitedCreate = createLimiter(rateLimit.perIp ?? ROOM_CREATE_LIMIT_PER_IP);
   const ipLimitedJoin = createLimiter(rateLimit.perIp ?? JOIN_LIMIT_PER_IP);
   const codeLimited = createLimiter(rateLimit.perCode ?? JOIN_FAILS_PER_CODE);
   const trustProxy = rateLimit.trustProxy ?? (process.env.TRUST_PROXY === "cloudflare" ? "cloudflare" : undefined);

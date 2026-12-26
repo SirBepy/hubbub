@@ -5,6 +5,7 @@ export {
   JOIN_FAILS_PER_CODE,
   JOIN_LIMIT_PER_IP,
   RATE_LIMIT_MESSAGE,
+  ROOM_CREATE_LIMIT_PER_IP,
   limiterIpKey,
   roomCodeFromPath,
 } from "./http-gate.js";

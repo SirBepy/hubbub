@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { WebSocket } from "ws";
-import { ROOM_CODE_LENGTH, createRoomHttp, roomSocketUrl } from "@hubbub/protocol";
+import { ROOM_CODE_LENGTH, ROOM_MAX_PLAYERS, createRoomHttp, roomSocketUrl } from "@hubbub/protocol";
 import { noopLogger } from "@hubbub/relay";
 import { createServer } from "./server.js";
 
@@ -57,6 +57,20 @@ describe("join rate limiting", () => {
     expect(attempts.slice(0, 3).every((r) => r.ok)).toBe(true);
     expect(attempts[3]).toEqual({ ok: false, status: 429 });
   });
+
+  it("lets a whole room join from one IP at the default limits, as phones behind one home router do", async () => {
+    handle = createServer(0, {}, {}, noopLogger);
+    const port = (handle.server.address() as { port: number }).port;
+    const base = `ws://127.0.0.1:${port}`;
+    const code = await createRoomHttp(base);
+    const screen = await open(roomSocketUrl(base, code));
+    screen.send(JSON.stringify({ t: "attachScreen" }));
+    await nextOf(screen, "roomCreated");
+    const attempts: JoinAttempt[] = [];
+    for (let i = 0; i < ROOM_MAX_PLAYERS; i++) attempts.push(await attemptJoin(base, code, `p${i}`));
+    expect(attempts.filter((r) => !r.ok)).toEqual([]);
+    screen.close();
+  }, 20_000);
 
   it("throttles repeated fails against one code without blocking a fresh valid join", async () => {
     handle = createServer(0, {}, { perCode: { max: 2, windowMs: 60_000 }, perIp: { max: 100, windowMs: 60_000 } }, noopLogger);

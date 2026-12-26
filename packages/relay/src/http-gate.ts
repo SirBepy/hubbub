@@ -1,11 +1,15 @@
 // The HTTP edge both relays put in front of a room: apps/server (Node, LAN and the desktop host)
 // and apps/worker (Cloudflare). Runtime-agnostic, so neither app keeps its own copy.
-import { isRoomCode } from "@hubbub/protocol";
+import { ROOM_MAX_PLAYERS, isRoomCode } from "@hubbub/protocol";
 import type { RateLimitConfig } from "@hubbub/protocol/rate-limit";
 
 // Real thresholds (design spec "Room codes and abuse"): room creations and join attempts per
 // client IP, and failed joins per room code.
-export const JOIN_LIMIT_PER_IP: RateLimitConfig = { max: 20, windowMs: 60_000 };
+export const ROOM_CREATE_LIMIT_PER_IP: RateLimitConfig = { max: 20, windowMs: 60_000 };
+// A party's phones share their home router's one public IP, so a join budget smaller than a room
+// refuses the last arrivals (20 phones + the TV hit 20/min on 2026-12-26). Three rooms' worth
+// covers a full room plus every phone rejoining twice after a WiFi drop inside one minute.
+export const JOIN_LIMIT_PER_IP: RateLimitConfig = { max: 3 * ROOM_MAX_PLAYERS, windowMs: 60_000 };
 export const JOIN_FAILS_PER_CODE: RateLimitConfig = { max: 10, windowMs: 60_000 };
 export const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
 
