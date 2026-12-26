@@ -82,9 +82,12 @@ jobs:
           private-key: ${{ secrets.HUBBUB_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
 
-      # The token is handed to each clone alone and stripped from its origin right after, as in
-      # deploy.yml, so no later step (game installs, gradle) can read it back.
-      - name: Check out and install linked games
+      # The token lives in this clone-only step and is stripped from each origin right after, as
+      # in deploy.yml, so no later step (game installs and their lifecycle scripts, gradle) can
+      # read it. A game that cannot be cloned (a repo not pushed yet, or one the App cannot read)
+      # is skipped with a warning: the games manifest omits any game absent on disk, so the APK
+      # still builds, just without that game's settings screen.
+      - name: Check out linked games
         if: steps.app.outputs.present == 'true'
         working-directory: hubbub
         env:
@@ -93,14 +96,26 @@ jobs:
           GAME_REF: ${{ inputs.game-ref || 'main' }}
         run: |
           games=$(node -e "const p=require('./packages/games-manifest/package.json');const all=Object.assign({},p.dependencies,p.optionalDependencies,p.devDependencies);console.log(Object.values(all).filter(v=>typeof v==='string'&&v.startsWith('link:')).map(v=>v.split('/').pop()).join(' '))")
+          echo "LINKED_GAMES=$games" >> "$GITHUB_ENV"
           for g in $games; do
-            echo "::group::$g"
-            git clone --depth 1 --branch "${GAME_REF}" "https://x-access-token:${GAMES_TOKEN}@github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"
-            git -C "${GITHUB_WORKSPACE}/${g}" remote set-url origin "https://github.com/${OWNER}/${g}.git"
-            if [ -f "${GITHUB_WORKSPACE}/${g}/pnpm-lock.yaml" ]; then
-              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install --frozen-lockfile
+            if git clone --depth 1 --branch "${GAME_REF}" "https://x-access-token:${GAMES_TOKEN}@github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"; then
+              git -C "${GITHUB_WORKSPACE}/${g}" remote set-url origin "https://github.com/${OWNER}/${g}.git"
             else
-              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install
+              echo "::warning::${g} could not be cloned at ${GAME_REF}; the APK ships without it"
+            fi
+          done
+
+      - name: Install linked games
+        if: steps.app.outputs.present == 'true'
+        run: |
+          for g in $LINKED_GAMES; do
+            d="${GITHUB_WORKSPACE}/${g}"
+            [ -d "$d" ] || continue
+            echo "::group::$g"
+            if [ -f "$d/pnpm-lock.yaml" ]; then
+              pnpm --dir "$d" install --frozen-lockfile
+            else
+              pnpm --dir "$d" install
             fi
             echo "::endgroup::"
           done

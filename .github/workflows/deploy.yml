@@ -62,9 +62,10 @@ jobs:
       # own deps resolve from its own node_modules, hence the per-game install. Frozen when the
       # game commits its lockfile, as every game repo now does (same rule as
       # .github/actions/setup): this job later holds the Cloudflare token, so it must not resolve
-      # fresh transitive versions. The App token is given to each clone alone, never written to git
-      # config, so no later step (game installs and builds, wrangler) can read it back.
-      - name: Check out and install linked games
+      # fresh transitive versions. The App token lives in the clone-only step and is never written to
+      # git config, so no later step (game installs and their lifecycle scripts, builds, wrangler)
+      # can read it back.
+      - name: Check out linked games
         working-directory: hubbub
         env:
           GAMES_TOKEN: ${{ steps.games-token.outputs.token }}
@@ -76,10 +77,15 @@ jobs:
           echo "linked games: $games"
           echo "LINKED_GAMES=$games" >> "$GITHUB_ENV"
           for g in $games; do
-            echo "::group::$g"
             git clone --depth 1 --branch "${GAME_REF}" "https://x-access-token:${GAMES_TOKEN}@github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"
             # The clone stored the tokened URL as origin; drop it so nothing later reads it.
             git -C "${GITHUB_WORKSPACE}/${g}" remote set-url origin "https://github.com/${OWNER}/${g}.git"
+          done
+
+      - name: Install linked games
+        run: |
+          for g in $LINKED_GAMES; do
+            echo "::group::$g"
             if [ -f "${GITHUB_WORKSPACE}/${g}/pnpm-lock.yaml" ]; then
               pnpm --dir "${GITHUB_WORKSPACE}/${g}" install --frozen-lockfile
             else
