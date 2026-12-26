@@ -12,6 +12,8 @@ export default defineConfig({
     // (root "test" script), so it stays excluded here.
     // Root vitest bumped 2.x -> ^4.1.0 on 2026-08-19 (todo 57, cleared critical
     // GHSA-5xrq-8626-4rwp) to match apps/worker's own vitest-pool-workers peer range.
-    exclude: ["**/node_modules/**", "**/dist/**", "apps/worker/**"],
+    // .claude/worktrees holds whole checkouts of other Conductor subs; without this a root run
+    // collects every copy of every test.
+    exclude: ["**/node_modules/**", "**/dist/**", "apps/worker/**", ".claude/**"],
   },
 });
