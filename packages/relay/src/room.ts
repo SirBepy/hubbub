@@ -1,5 +1,5 @@
 import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, jsonByteLength, type Identity } from "@hubbub/protocol";
-import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
+import { ACTION_LIMIT, hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { noopLogger, type RelayLogger } from "./log.js";
 import type {
   ClientMessage,
@@ -11,10 +11,6 @@ import type {
   TokenSource,
 } from "./types.js";
 
-// A tickRateHz real-time game's screen loop runs at 60fps (CLAUDE.md's "60fps loop"), so 60/sec
-// is the fastest plausible legitimate per-frame action rate. 120 over 1s doubles that ceiling -
-// room for a stray double-send in one frame, nowhere near a flood (thousands/sec).
-const ACTION_LIMIT: RateLimitConfig = { max: 120, windowMs: 1_000 };
 // Same 60fps ceiling as ACTION_LIMIT; generous headroom for the taps/signaling limits below.
 const GAME_STATE_PUSH_LIMIT: RateLimitConfig = { max: 120, windowMs: 1_000 };
 const UI_ACTION_LIMIT: RateLimitConfig = { max: 20, windowMs: 1_000 };

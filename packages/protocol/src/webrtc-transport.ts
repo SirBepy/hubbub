@@ -3,6 +3,8 @@ import type { ClientTransport, ReconnectOptions } from "./transport.js";
 import { WebSocketClientTransport } from "./transport.js";
 import { classifyConnectionTier, type ConnectionTier, type StatsEntryLike } from "./ice-classify.js";
 import { DEFAULT_STUN_URL } from "./constants.js";
+import { MAX_MESSAGE_BYTES } from "./limits.js";
+import { ACTION_LIMIT, KeyedLimiter, OFFER_LIMIT, type RateLimitConfig } from "./rate-limit.js";
 
 export type TransportRole = "screen" | "controller";
 
@@ -42,6 +44,9 @@ export function trySendOverChannel(sendFn: () => void): boolean {
 }
 
 const PING_INTERVAL_MS = 2000;
+// The far side pings every PING_INTERVAL_MS; this leaves room for a reconnect overlap and stops a
+// phone from making the screen answer pings as fast as it can send them.
+const PING_LIMIT: RateLimitConfig = { max: 10, windowMs: PING_INTERVAL_MS };
 
 /** One WebRTC peer connection: a controller has exactly one (to the screen); the screen has one
  * per connected controller, keyed by playerId. Not unit-tested - it touches RTCPeerConnection,
@@ -59,6 +64,8 @@ class PeerLink {
     private readonly onSignal: (data: RtcSignalData) => void,
     private readonly onAction: (payload: unknown) => void,
     private readonly onTierChange: (state: TierState) => void,
+    /** Says whether one more inbound message of this kind is inside the peer's budget. */
+    private readonly admit: (kind: "action" | "ping") => boolean = () => true,
   ) {
     this.pc = new RTCPeerConnection({ iceServers: stunUrl ? [{ urls: stunUrl }] : [] });
     this.pc.onicecandidate = (ev) => {
@@ -133,15 +140,21 @@ class PeerLink {
       this.onTierChange(this.tierState);
     };
     channel.onmessage = (ev: MessageEvent) => {
+      // Same cap the relay puts on a WebSocket frame; checked on the raw string so a huge
+      // payload is never parsed on the TV's main thread. String length counts UTF-16 units, at
+      // most the UTF-8 byte count, so this never drops what the relay would accept.
+      if (typeof ev.data !== "string" || ev.data.length > MAX_MESSAGE_BYTES) return;
       let wire: ChannelWire;
       try {
-        wire = JSON.parse(String(ev.data));
+        wire = JSON.parse(ev.data);
       } catch {
         return;
       }
-      if (wire.k === "action") this.onAction(wire.payload);
-      else if (wire.k === "ping") channel.send(JSON.stringify({ k: "pong", id: wire.id } satisfies ChannelWire));
-      else if (wire.k === "pong") this.resolvePong(wire.id);
+      if (wire?.k === "action") {
+        if (this.admit("action")) this.onAction(wire.payload);
+      } else if (wire?.k === "ping") {
+        if (this.admit("ping")) channel.send(JSON.stringify({ k: "pong", id: wire.id } satisfies ChannelWire));
+      } else if (wire?.k === "pong") this.resolvePong(wire.id);
     };
   }
 
@@ -187,6 +200,12 @@ export class WebRtcClientTransport implements ClientTransport {
   // controller: one link, to the screen. screen: one link per controller, keyed by playerId.
   private controllerLink: PeerLink | null = null;
   private readonly screenLinks = new Map<string, PeerLink>();
+  // Screen only, keyed by playerId and kept on the transport rather than the link, so a fresh
+  // offer (a new link) does not hand a flooding phone a fresh budget. A WS-relayed action is
+  // limited by the relay; one over the DataChannel never touches the relay, so it is limited here.
+  private readonly actionLimiter = new KeyedLimiter(ACTION_LIMIT);
+  private readonly pingLimiter = new KeyedLimiter(PING_LIMIT);
+  private readonly offerLimiter = new KeyedLimiter(OFFER_LIMIT);
   private wsUnsubMessage: () => void = () => {};
 
   constructor(
@@ -229,6 +248,9 @@ export class WebRtcClientTransport implements ClientTransport {
     this.controllerLink?.close();
     for (const link of this.screenLinks.values()) link.close();
     this.screenLinks.clear();
+    this.actionLimiter.clear();
+    this.pingLimiter.clear();
+    this.offerLimiter.clear();
     this.ws.close();
   }
 
@@ -282,6 +304,9 @@ export class WebRtcClientTransport implements ClientTransport {
     }
     const playerId = msg.fromPlayerId;
     if (!playerId) return;
+    // Each accepted offer tears down a peer connection and builds another: past the budget the
+    // phone keeps whatever link it has, and a dropped one stays on the WebSocket.
+    if (msg.data.kind === "offer" && !this.offerLimiter.allow(playerId, Date.now())) return;
     let link = this.screenLinks.get(playerId);
     try {
       // An offer only ever opens a session: from a player who already has a link it means that
@@ -298,6 +323,7 @@ export class WebRtcClientTransport implements ClientTransport {
           // now stamped on arrival at the screen (design blocker #4), same as a WS-relayed action.
           (payload) => this.dispatch({ t: "gameAction", playerId, payload, now: Date.now() }),
           (state) => this.onTierChange(state),
+          (kind) => (kind === "action" ? this.actionLimiter : this.pingLimiter).allow(playerId, Date.now()),
         );
         this.screenLinks.set(playerId, link);
       }
