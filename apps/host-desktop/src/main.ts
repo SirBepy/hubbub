@@ -5,6 +5,7 @@ import { installWindowGuards } from "./window-guards.js";
 
 let host: RunningHost | undefined;
 let win: BrowserWindow | undefined;
+let awake: number | undefined;
 
 async function createWindow() {
   const base = app.isPackaged ? process.resourcesPath : join(__dirname, "..");
@@ -39,7 +40,7 @@ async function createWindow() {
   // This window is the TV. Its own Wake Lock request depends on Chromium granting it inside
   // Electron (and the permission guard has no named permission for it), so the display is also
   // held awake natively while the window is open.
-  powerSaveBlocker.start("prevent-display-sleep");
+  awake = powerSaveBlocker.start("prevent-display-sleep");
   await win.loadURL(host.screenUrl + "/");
 }
 
@@ -67,6 +68,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("window-all-closed", async () => {
+    // macOS keeps the app running with no window, where nothing needs the display awake.
+    if (awake !== undefined) powerSaveBlocker.stop(awake);
+    awake = undefined;
     await host?.close();
     host = undefined;
     win = undefined;
