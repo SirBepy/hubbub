@@ -41,6 +41,13 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   // coordination the way per-IP limiting does (see RateLimiterDO). In-memory only, like
   // apps/server's equivalent counter.
   private codeFails: number[] = [];
+  // Whether a coalescing alarm is set, so a 60/s push stream does not read storage per message.
+  // Undefined until this wake has asked storage once: the alarm outlives an eviction, this does not.
+  private alarmSet: boolean | undefined;
+  // connId per socket, so routing skips a deserializeAttachment() per socket per message. Keyed by
+  // the socket itself and filled from getWebSockets(), which stays the only source of which
+  // sockets are live (design constraint 3); a miss just deserializes again.
+  private connIdOf = new WeakMap<WebSocket, string>();
 
   /** Idempotent reservation: false means this code was already taken (the HTTP handler's signal
    * to retry with a fresh code), true means this DO now holds a freshly created room. */
@@ -94,7 +101,8 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const room = await this.getRoom();
     if (!room) return;
-    const { connId } = ws.deserializeAttachment() as ConnAttachment;
+    const connId = this.connIdFor(ws);
+    if (!connId) return;
     // Same cap as the Node relay's maxPayload, checked before any decode or parse work.
     const size = typeof message === "string" ? message.length : message.byteLength;
     if (size > MAX_MESSAGE_BYTES) {
@@ -118,8 +126,9 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     if (pushed && !pushed.state) {
       // Throttle, not debounce: leaving a pending alarm alone keeps a steady stream flushing.
       // A push the room rejected (not the screen, wrong game) leaves nothing to write.
-      if (pushed.gameState && !(await this.ctx.storage.getAlarm())) {
+      if (pushed.gameState && !(await this.hasAlarm())) {
         await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
+        this.alarmSet = true;
       }
     } else if (closing || !NO_PERSIST_TYPES.has(msg.t)) {
       await this.flushBestEffort(room);
@@ -130,7 +139,8 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const room = await this.getRoom();
     if (!room) return;
-    const { connId } = ws.deserializeAttachment() as ConnAttachment;
+    const connId = this.connIdFor(ws);
+    if (!connId) return;
     const outbound = room.handleDisconnect(connId);
     await this.flushBestEffort(room);
     this.route(room, outbound);
@@ -144,6 +154,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
    * eviction before it runs loses the unflushed push: that blob is best-effort by design. A DO
    * has only one alarm slot; a future idle-cleanup alarm must share this same slot, not add one. */
   async alarm(): Promise<void> {
+    this.alarmSet = false;
     const room = await this.getRoom();
     // The firing alarm is already spent, so there is nothing for flush() to cancel.
     if (room?.unsavedChanges().gameState) await this.persist(room);
@@ -153,7 +164,15 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   private async flush(room: Room): Promise<void> {
     await this.persist(room);
     // deleteAlarm() is a storage write op even with no alarm set; getAlarm() is only a read.
-    if ((await this.ctx.storage.getAlarm()) !== null) await this.ctx.storage.deleteAlarm();
+    if (await this.hasAlarm()) {
+      await this.ctx.storage.deleteAlarm();
+      this.alarmSet = false;
+    }
+  }
+
+  private async hasAlarm(): Promise<boolean> {
+    if (this.alarmSet === undefined) this.alarmSet = (await this.ctx.storage.getAlarm()) !== null;
+    return this.alarmSet;
   }
 
   /** Storage is the replay cache for a DO that gets evicted, while the in-memory room is what the
@@ -179,14 +198,23 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     room.markSaved(mark);
   }
 
+  private connIdFor(ws: WebSocket): string | undefined {
+    let connId = this.connIdOf.get(ws);
+    if (connId === undefined) {
+      connId = (ws.deserializeAttachment() as ConnAttachment | null)?.connId;
+      if (connId) this.connIdOf.set(ws, connId);
+    }
+    return connId;
+  }
+
   /** Resolves each Outbound's symbolic destination against the sockets hibernation actually woke
    * with (ctx.getWebSockets()) - never an in-memory connId->socket map, which eviction would
    * silently empty (design constraint 3). */
   private route(room: Room, outbound: Outbound[]): void {
     const byConnId = new Map<string, WebSocket>();
     for (const ws of this.ctx.getWebSockets()) {
-      const att = ws.deserializeAttachment() as ConnAttachment | null;
-      if (att?.connId) byConnId.set(att.connId, ws);
+      const connId = this.connIdFor(ws);
+      if (connId) byConnId.set(connId, ws);
     }
     for (const o of outbound) {
       if (o.to === "close") {

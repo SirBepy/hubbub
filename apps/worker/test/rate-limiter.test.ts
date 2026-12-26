@@ -53,7 +53,8 @@ describe("room upgrade gate", () => {
     }
     expect((await upgradeFrom(code(20), "2001:db8:1:2:ffff:ffff:ffff:ffff")).status).toBe(429);
     expect((await upgradeFrom(code(21), "2001:db8:1:3::1")).status).toBe(404);
-  });
+    // 22 cold Durable Objects in a row: about 5s when the suite runs two files at once.
+  }, 20_000);
 
   it("rejects a malformed code with 404 before the per-IP limiter or any room is touched", async () => {
     for (let i = 0; i < 25; i++) {

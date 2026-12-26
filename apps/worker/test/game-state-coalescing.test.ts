@@ -81,6 +81,54 @@ describe("gameStatePush write coalescing", () => {
     expect(alarmAt! - before).toBeGreaterThanOrEqual(GAME_STATE_COALESCE_MS);
   });
 
+  // A tickRateHz game pushes 60 times a second; each storage read there is pure overhead.
+  it("reads the alarm from storage at most once for a stream of pushes", async () => {
+    const { code, screen } = await setupInGameRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+
+    let reads = 0;
+    await runInDurableObject(stub, async (_instance, state) => {
+      const storage = state.storage as unknown as { getAlarm: (...args: unknown[]) => Promise<number | null> };
+      const real = storage.getAlarm.bind(storage);
+      vi.spyOn(storage, "getAlarm").mockImplementation((...args: unknown[]) => {
+        reads++;
+        return real(...args);
+      });
+    });
+
+    for (let i = 0; i < 20; i++) {
+      screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: i } }));
+      await screen.next();
+    }
+    expect(reads).toBeLessThanOrEqual(1);
+    expect(await runDurableObjectAlarm(stub)).toBe(true); // still armed despite the skipped reads
+  });
+
+  it("does not deserialize every socket's attachment again for each routed message", async () => {
+    const { code, screen } = await setupInGameRoom();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+    screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 0 } }));
+    await screen.next(); // first route after the reload fills the cache
+
+    let reads = 0;
+    await runInDurableObject(stub, async (_instance, state) => {
+      for (const ws of state.getWebSockets()) {
+        const real = ws.deserializeAttachment.bind(ws);
+        vi.spyOn(ws, "deserializeAttachment").mockImplementation(() => {
+          reads++;
+          return real();
+        });
+      }
+    });
+
+    for (let i = 1; i <= 10; i++) {
+      screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: i } }));
+      await screen.next();
+    }
+    // Before: 3 sockets x 10 pushes = 30.
+    expect(reads).toBe(0);
+  });
+
   const rename = (p: Conn, name: string) => {
     p.ws.send(JSON.stringify({ t: "setIdentity", name, colorId: 0, avatarId: "🐱" }));
     return p.next(); // roomState: the flush ran before this broadcast
