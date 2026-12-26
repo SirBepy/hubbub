@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { sfx } from "@hubbub/sdk/sfx";
 import { colorHex, IdentityCard, hexToRgba, useInjectedStyles } from "@hubbub/ui";
 import type { DisplayPlayer as Player } from "@hubbub/sdk";
 import type { Cell, TTTState } from "./logic.js";
 import { tttLogic } from "./logic.js";
+import { winLineGeometry } from "./win-line.js";
 
 export type TTTScreenProps = { state: TTTState; players: Player[] };
 
@@ -28,12 +29,18 @@ const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 const DROP_MS = 180;
 const WIN_TINT_MS = 160;
 const WIN_TINT_STAGGER_MS = 90;
+const WIN_BAR_MS = 300;
+const WIN_MARK_PULSE_MS = 220;
 const BANNER_MS = 280;
-// Fanfare lands as the banner does: the tint stagger's worst case (two gaps) plus its own
-// fade, then the banner's own rise.
-const WIN_FANFARE_DELAY_MS = 2 * WIN_TINT_STAGGER_MS + WIN_TINT_MS + BANNER_MS;
+const STATUS_FADE_MS = 150;
+// The bar sweeps once the winning mark has landed; the marks pulse as it finishes.
+const WIN_BAR_DELAY_MS = DROP_MS;
+const WIN_MARK_PULSE_DELAY_MS = WIN_BAR_DELAY_MS + WIN_BAR_MS;
+// Fanfare lands as the bar completes.
+const WIN_FANFARE_DELAY_MS = WIN_BAR_DELAY_MS + WIN_BAR_MS;
 
 const MOTION_STYLE_ID = "ttt-screen-motion";
+// Reduced motion keeps the state changes but swaps every move for a short opacity fade.
 const MOTION_CSS = `
 @keyframes ttt-drop-in {
   from { transform: scale(1.5); opacity: 0; }
@@ -43,14 +50,31 @@ const MOTION_CSS = `
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes ttt-win-bar {
+  from { transform: translateY(-50%) rotate(var(--ttt-bar-angle)) scaleX(0); }
+  to { transform: translateY(-50%) rotate(var(--ttt-bar-angle)) scaleX(1); }
+}
+@keyframes ttt-win-mark {
+  from { transform: scale(1.1); }
+  to { transform: scale(1); }
+}
 @keyframes ttt-banner-in {
   from { transform: translateY(calc(var(--u) * 0.5)); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes ttt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ttt-drop-in,
-  .ttt-win-tint,
   .ttt-banner-in {
+    animation: ttt-fade-in 140ms ease-out both !important;
+  }
+  .ttt-win-bar {
+    animation: ttt-fade-in 140ms ease-out both !important;
+  }
+  .ttt-win-mark {
     animation: none !important;
   }
 }
@@ -63,14 +87,17 @@ export function TTTScreen({ state, players }: TTTScreenProps) {
   const xPlayer = players.find((p) => state.assignments[p.id] === "X") ?? null;
   const oPlayer = players.find((p) => state.assignments[p.id] === "O") ?? null;
   const winLine = state.winner && state.winner !== "draw" ? winningCells(state.board) : [];
+  const winGeometry = winLine.length ? winLineGeometry(winLine) : null;
   const winTint = state.winner === "X" ? xColor : state.winner === "O" ? oColor : null;
 
   // Diffed against the previous board (not derived from a truthy cell, which never reverts to
   // null) so only the just-placed mark animates - a spectator joining mid-game must not see
   // every existing mark replay its drop.
+  // A layout effect, so the class is on the mark before its first paint: a passive effect let
+  // the mark paint once unanimated and then restart the pop from opacity 0.
   const prevBoardRef = useRef<Cell[]>(state.board);
   const [lastPlaced, setLastPlaced] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = prevBoardRef.current;
     const placedAt = state.board.findIndex((cell, i) => cell !== null && prev[i] === null);
     if (placedAt !== -1) {
@@ -132,6 +159,7 @@ export function TTTScreen({ state, players }: TTTScreenProps) {
             transition: "border-color 240ms ease-out",
           }}
         >
+          <div style={{ position: "relative" }}>
           <div
             style={{
               display: "grid",
@@ -160,40 +188,78 @@ export function TTTScreen({ state, players }: TTTScreenProps) {
                       style={{
                         position: "absolute",
                         inset: 0,
-                        background: hexToRgba(winTint, 0.12),
+                        background: hexToRgba(winTint, 0.2),
                         animation: `ttt-win-tint ${WIN_TINT_MS}ms ${EASE_OUT} ${winOrder * WIN_TINT_STAGGER_MS}ms both`,
                       }}
                     />
                   ) : null}
                   {cell ? (
                     <span
-                      className={i === lastPlaced ? "ttt-drop-in" : undefined}
+                      className={winOrder !== -1 ? "ttt-win-mark" : undefined}
                       style={{
                         position: "relative",
                         zIndex: 1,
-                        font: "700 96px/1 var(--font-display)",
-                        color: cell === "X" ? xColor : oColor,
-                        animation: i === lastPlaced ? `ttt-drop-in ${DROP_MS}ms ${EASE_OUT}` : undefined,
+                        display: "inline-flex",
+                        animation:
+                          winOrder !== -1
+                            ? `ttt-win-mark ${WIN_MARK_PULSE_MS}ms ${EASE_OUT} ${WIN_MARK_PULSE_DELAY_MS}ms both`
+                            : undefined,
                       }}
                     >
-                      {cell}
+                      <span
+                        className={i === lastPlaced ? "ttt-drop-in" : undefined}
+                        style={{
+                          font: "700 96px/1 var(--font-display)",
+                          color: cell === "X" ? xColor : oColor,
+                          animation: i === lastPlaced ? `ttt-drop-in ${DROP_MS}ms ${EASE_OUT}` : undefined,
+                        }}
+                      >
+                        {cell}
+                      </span>
                     </span>
                   ) : null}
                 </div>
               );
             })}
           </div>
+          {winGeometry && winTint ? (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 2 }}>
+              <div
+                className="ttt-win-bar"
+                data-testid="ttt-win-bar"
+                style={
+                  {
+                    position: "absolute",
+                    left: `${winGeometry.left}%`,
+                    top: `${winGeometry.top}%`,
+                    width: `${winGeometry.width}%`,
+                    height: "calc(var(--u) * 0.7)",
+                    borderRadius: 999,
+                    background: winTint,
+                    opacity: 0.6,
+                    transformOrigin: "0 50%",
+                    "--ttt-bar-angle": `${winGeometry.angle}deg`,
+                    transform: `translateY(-50%) rotate(${winGeometry.angle}deg)`,
+                    animation: `ttt-win-bar ${WIN_BAR_MS}ms ${EASE_OUT} ${WIN_BAR_DELAY_MS}ms both`,
+                  } as CSSProperties
+                }
+              />
+            </div>
+          ) : null}
+          </div>
         </div>
         <IdentityCard mark="O" roleColor={oColor} player={oPlayer} glowing={!state.winner && state.turn === "O"} />
       </div>
       <div
-        key={state.winner ? "result" : "playing"}
+        key={state.winner ? "result" : `turn-${state.turn}`}
         className={state.winner ? "ttt-banner-in" : undefined}
         style={{
           font: "500 22px var(--font-ui)",
           letterSpacing: "0.12em",
           color: "var(--text-muted)",
-          animation: state.winner ? `ttt-banner-in ${BANNER_MS}ms ${EASE_OUT}` : undefined,
+          animation: state.winner
+            ? `ttt-banner-in ${BANNER_MS}ms ${EASE_OUT}`
+            : `ttt-fade-in ${STATUS_FADE_MS}ms ease-out`,
         }}
       >
         {statusText}
