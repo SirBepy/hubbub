@@ -28,7 +28,7 @@ export const SETUP_TIMEOUT_MS = 20_000;
 const HOST_ACTION_LIMIT: RateLimitConfig = UI_ACTION_LIMIT;
 const HOST_GATED_TYPES = new Set<ClientMessage["t"]>([
   "lobbyNav", "lobbyFocus", "lobbyConfirm", "returnToLobby", "transferHost", "rematch", "inputLegend",
-  "setShowDebugGames", "configStart", "configCursor", "configAdjust", "configSet", "configConfirm", "configCancel",
+  "setShowDebugGames", "configStart", "configSet", "configConfirm", "configCancel",
 ]);
 // A dropped message is cheap, but each one still arrived and, on Cloudflare, was billed. A
 // connection that keeps hitting its budgets is a flood, not a fast player: past this many drops
