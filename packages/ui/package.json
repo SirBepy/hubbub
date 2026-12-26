@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./motion": "./src/motion.ts"
   },
   "scripts": { "typecheck": "tsc --noEmit" },
   "dependencies": {

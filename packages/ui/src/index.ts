@@ -65,6 +65,6 @@ export type { ConnectionBadgeProps } from "./ConnectionBadge";
 export { hostLabelFontScale } from "./host-label-scale";
 
 export { transitionView } from "./transition";
-export { vibrate, prefersReducedMotion, useInjectedStyles } from "./motion";
+export { vibrate, prefersReducedMotion, useInjectedStyles, usePrefersReducedMotion, useDocumentVisible, useSettled, useCountUp } from "./motion";
 
 export { TVSettings, type SettingsToggle } from "./TVSettings";

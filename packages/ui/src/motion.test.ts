@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
-import { prefersReducedMotion, useInjectedStyles, vibrate } from "./motion";
+import { act, renderHook } from "@testing-library/react";
+import { prefersReducedMotion, useCountUp, useInjectedStyles, useSettled, vibrate } from "./motion";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,5 +46,46 @@ describe("useInjectedStyles", () => {
       ["motion-a", ".a{}"],
       ["motion-b", ".b{}"],
     ]);
+  });
+});
+
+describe("useCountUp", () => {
+  afterEach(() => vi.useRealTimers());
+  const fakeClock = () => vi.useFakeTimers({ toFake: ["Date", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] });
+
+  it("counts a growing total up from the old one, never back through 0", () => {
+    fakeClock();
+    const { result, rerender } = renderHook(({ to }) => useCountUp(to, 400), { initialProps: { to: 100 } });
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current).toBe(100);
+
+    rerender({ to: 150 });
+    const seen: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      act(() => vi.advanceTimersByTime(16));
+      seen.push(result.current);
+    }
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(100);
+    expect(seen.at(-1)).toBe(150);
+  });
+
+  it("jumps straight to the target under reduced motion", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const { result } = renderHook(() => useCountUp(80, 400));
+    expect(result.current).toBe(80);
+  });
+});
+
+describe("useSettled", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("flips true after the delay and resets when the key changes", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ k }) => useSettled(k, 200), { initialProps: { k: 1 } });
+    expect(result.current).toBe(false);
+    act(() => vi.advanceTimersByTime(200));
+    expect(result.current).toBe(true);
+    rerender({ k: 2 });
+    expect(result.current).toBe(false);
   });
 });
