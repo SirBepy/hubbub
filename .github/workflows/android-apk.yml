@@ -1,0 +1,267 @@
+name: android-apk
+
+# Builds the Capacitor-wrapped phone controller (apps/controller-android) into an installable APK,
+# boots it on an emulator to prove it reaches the join screen, then publishes it. docs/android.md
+# covers the signing secrets and why the project is laid out the way it is.
+on:
+  push:
+    branches: [develop, main]
+    tags: ["v*"]
+    paths:
+      - "apps/controller/**"
+      - "apps/web/**"
+      - "apps/controller-android/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+    inputs:
+      game-ref:
+        description: "Branch to take each game from (main = released, develop = current work)"
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+# Two runs racing would both rewrite the latest-android release.
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+env:
+  APK_NAME: hubbub-controller.apk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.apk.outputs.signed }}
+      version-name: ${{ steps.version.outputs.name }}
+    steps:
+      # Same sibling layout as deploy.yml: games-manifest links to ../../../hubbub-game-*, and each
+      # game links back to ../hubbub/packages/*, so the platform must sit in a dir named "hubbub".
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: hubbub
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          package_json_file: hubbub/package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: hubbub/pnpm-lock.yaml
+
+      # Capacitor 8's Android library compiles with Java 21; 17 fails at compileJava.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            hubbub/apps/controller-android/android/**/*.gradle*
+            hubbub/apps/controller-android/android/gradle/wrapper/gradle-wrapper.properties
+
+      # The phone's host-only settings screen reads every game's settings schema from the bundled
+      # games manifest, and three games live in private repos. Without them the APK still builds
+      # and plays (game views load from the sandbox origin), but those three games would show an
+      # empty settings screen. A run without the App secrets (a fork) builds the core games only.
+      - name: Check for the games App
+        id: app
+        env:
+          APP_ID: ${{ secrets.HUBBUB_APP_ID }}
+        run: echo "present=$([ -n "$APP_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        if: steps.app.outputs.present == 'true'
+        id: games-token
+        with:
+          app-id: ${{ secrets.HUBBUB_APP_ID }}
+          private-key: ${{ secrets.HUBBUB_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      # The token is handed to each clone alone and stripped from its origin right after, as in
+      # deploy.yml, so no later step (game installs, gradle) can read it back.
+      - name: Check out and install linked games
+        if: steps.app.outputs.present == 'true'
+        working-directory: hubbub
+        env:
+          GAMES_TOKEN: ${{ steps.games-token.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+          GAME_REF: ${{ inputs.game-ref || 'main' }}
+        run: |
+          games=$(node -e "const p=require('./packages/games-manifest/package.json');const all=Object.assign({},p.dependencies,p.optionalDependencies,p.devDependencies);console.log(Object.values(all).filter(v=>typeof v==='string'&&v.startsWith('link:')).map(v=>v.split('/').pop()).join(' '))")
+          for g in $games; do
+            echo "::group::$g"
+            git clone --depth 1 --branch "${GAME_REF}" "https://x-access-token:${GAMES_TOKEN}@github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"
+            git -C "${GITHUB_WORKSPACE}/${g}" remote set-url origin "https://github.com/${OWNER}/${g}.git"
+            if [ -f "${GITHUB_WORKSPACE}/${g}/pnpm-lock.yaml" ]; then
+              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install --frozen-lockfile
+            else
+              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install
+            fi
+            echo "::endgroup::"
+          done
+
+      - name: Install platform deps
+        working-directory: hubbub
+        run: pnpm install --frozen-lockfile
+
+      # The APK carries the same production web bundle the cloud serves; it detects the native
+      # shell at runtime, so no Android-only build flag exists.
+      - name: Build the web bundle
+        working-directory: hubbub
+        run: pnpm --filter @hubbub/web build
+
+      - name: Install Capacitor
+        working-directory: hubbub/apps/controller-android
+        run: npm ci
+
+      - name: Copy the bundle into the Android project
+        working-directory: hubbub/apps/controller-android
+        run: npx cap sync android
+
+      - name: Version
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then name="${GITHUB_REF_NAME#v}"; else name="0.1.${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      # Without the release keystore the debug build is the fallback. Its key is the runner's
+      # auto-generated debug keystore, cached under a fixed key so every run signs with the same
+      # one and a sideloaded APK updates in place instead of demanding an uninstall.
+      - name: Restore the debug keystore
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.android/debug.keystore
+          key: hubbub-android-debug-keystore-v1
+
+      - name: Build the APK
+        id: apk
+        working-directory: hubbub/apps/controller-android/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          HUBBUB_VERSION_CODE: ${{ github.run_number }}
+          HUBBUB_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            # RUNNER_TEMP is wiped after the job, and the file never enters the workspace.
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/hubbub-release.jks"
+            # Pasted secrets can carry line breaks, which base64 -d rejects.
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$ANDROID_KEYSTORE_PATH"
+            bash ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
+            rm -f "$ANDROID_KEYSTORE_PATH"
+            echo "signed=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release keystore secrets: publishing a debug-signed APK (see docs/android.md)."
+            bash ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$APK_NAME"
+            echo "signed=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The fingerprint is what the ANDROID_CERT_SHA256 repo variable needs for App Links.
+      - name: Report the signing certificate
+        env:
+          SIGNED: ${{ steps.apk.outputs.signed }}
+        run: |
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          fp=$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP/$APK_NAME" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          {
+            echo "### Android controller APK"
+            echo "- Signed with: **${SIGNED}** key"
+            echo "- Certificate SHA-256: \`${fp}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hubbub-controller-apk
+          path: ${{ runner.temp }}/${{ env.APK_NAME }}
+          if-no-files-found: error
+
+  # Installs the built APK on a real emulator and asserts the WebView rendered the join screen,
+  # and that the join URL deep link opens the app. Nothing is published unless this passes.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: apps/controller-android/scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hubbub-controller-apk
+          path: apk
+
+      # Hosted Linux runners expose KVM but not to the runner user by default.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated
+          script: bash apps/controller-android/scripts/smoke.sh apk/${{ env.APK_NAME }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  release:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hubbub-controller-apk
+          path: apk
+
+      # One fixed URL for the phone: the tag is moved to this commit and the asset replaced, so
+      # .../releases/download/latest-android/hubbub-controller.apk always serves the newest build.
+      - name: Update the latest-android prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+          VERSION: ${{ needs.build.outputs.version-name }}
+        run: |
+          notes="Hubbub phone controller ${VERSION} (${SIGNED}-signed), built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}.
+
+          Open this page on the phone, tap ${APK_NAME}, and allow installs from the browser when Android asks."
+          if [ "$SIGNED" = "debug" ]; then
+            notes="${notes}
+
+          Debug-signed: no release keystore is configured yet (docs/android.md)."
+          fi
+          gh release delete latest-android --cleanup-tag --yes || true
+          gh release create latest-android "apk/${APK_NAME}" --prerelease --target "$GITHUB_SHA" \
+            --title "Android controller (latest)" --notes "$notes"
+
+      - name: Attach to the version release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "apk/${APK_NAME}" --clobber

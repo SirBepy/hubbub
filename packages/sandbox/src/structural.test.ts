@@ -9,7 +9,9 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BOOTSTRAP_MODULE = "packages/sandbox/src/shell.ts";
 const THIS_FILE = "packages/sandbox/src/structural.test.ts";
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "static", ".git", ".turbo", "coverage"]);
+// "android" is apps/controller-android's Capacitor project: after `cap sync` it holds a copy of
+// apps/web's built bundle (and Gradle's own copies of it), which are build output, not source.
+const SKIP_DIRS = new Set(["node_modules", "dist", "static", ".git", ".turbo", "coverage", "android"]);
 const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs)$/;
 const COMMENT_LINE = /^\s*(\/\/|\*|\/\*)/;
 

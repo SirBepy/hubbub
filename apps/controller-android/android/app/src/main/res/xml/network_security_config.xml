@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Local mode talks plain ws:// and http:// to a Hubbub host on the same Wi-Fi, at whatever
+     private address that machine has. A network security config can only list exact hostnames,
+     never an address range like 192.168.0.0/16, so cleartext cannot be scoped to "private LAN"
+     here. It is scoped in the web code instead: apps/controller/src/server-address.ts only ever
+     builds a ws:// or http:// URL for a private or .local host, and every public host gets wss://
+     and https://. The cloud (hubbub.sirbepy.dev) is pinned to TLS below regardless. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">sirbepy.dev</domain>
+    </domain-config>
+</network-security-config>

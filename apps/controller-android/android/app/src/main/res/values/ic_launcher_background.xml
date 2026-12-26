@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand lime from favicon.svg's tile; the dark is the app's surface-0 token. -->
+    <color name="ic_launcher_background">#A8E639</color>
+    <color name="hubbub_surface">#0A0A0E</color>
+</resources>

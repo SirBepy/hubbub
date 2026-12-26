@@ -1,4 +1,6 @@
 packages:
   - "apps/*"
+  # Capacitor Android wrap: npm-managed on purpose (own lockfile), see docs/android.md.
+  - "!apps/controller-android"
   - "packages/*"
   - "packages/games/*"
