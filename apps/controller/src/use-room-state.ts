@@ -78,8 +78,12 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
       setStatus("error");
       return;
     }
+    // Held in memory as well as stored: with storage blocked, a WiFi-blip rejoin on this same
+    // socket must still present the slot's token, or the player comes back as a stranger.
+    let heldToken: string | undefined;
     t.onMessage((msg) => {
       if (msg.t === "joined") {
+        heldToken = msg.token;
         // Unstorable means no reclaim after a reload, never a failed join.
         safeSet(localStore, `hubbub:token:${code}`, msg.token);
         setPlayerId(msg.playerId);
@@ -133,7 +137,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     // Identity read through a ref: a rename since join() must not be reverted by the rejoin.
     const sendJoin = () => {
       const id = identityRef.current ?? identity;
-      const token = safeGet(localStore, `hubbub:token:${code}`) ?? undefined;
+      const token = heldToken ?? safeGet(localStore, `hubbub:token:${code}`) ?? undefined;
       t.send({ t: "joinRoom", name: id.name, colorId: id.colorId, avatarId: id.avatarId, token });
     };
     t.onReconnect(sendJoin);
