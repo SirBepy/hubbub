@@ -8,7 +8,9 @@ import { ControllerEntry } from "../../web/src/controller-entry";
 // The live controller opens a real room connection; the stub only reports which code it was
 // handed. apps/web imports it as @hubbub/controller, whose main is ./App.
 vi.mock("./App", () => ({
-  App: ({ initialCode }: { initialCode?: string }) => <div data-testid="live">{initialCode}</div>,
+  App: ({ initialCode, initialIdentity }: { initialCode?: string; initialIdentity?: { name: string } }) => (
+    <div data-testid="live" data-identity={initialIdentity?.name ?? ""}>{initialCode}</div>
+  ),
 }));
 vi.mock("../../web/src/welcome", () => ({
   WelcomeScreen: ({ onContinue }: { onContinue: () => void }) => <button onClick={onContinue}>Continue</button>,
@@ -42,5 +44,18 @@ describe("ControllerEntry with a room code in the URL", () => {
     render(<ControllerEntry roomCode="not-a-code" onHostInstead={() => undefined} />);
     expect(screen.queryByTestId("live")).toBeNull();
     expect(screen.getByPlaceholderText("CODE")).toBeTruthy();
+  });
+});
+
+describe("ControllerEntry with storage the browser blocks", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("hands the identity it just collected to the live controller, which cannot re-read it", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    render(<ControllerEntry roomCode="K7QX" onHostInstead={() => undefined} />);
+    fireEvent.click(screen.getByText("Continue"));
+    fireEvent.click(screen.getByText("Save identity"));
+    expect(screen.getByTestId("live").getAttribute("data-identity")).toBe("Mira");
   });
 });

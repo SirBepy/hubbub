@@ -37,7 +37,7 @@ type PhoneView = "search" | "menu" | "share" | "howToPlay" | "about" | "passRemo
 
 /** The phone owns the gamepad: it is already the thing allowed to send rematch/returnToLobby,
  * so binding a pad here needs no new server authority. The TV only displays the legend. */
-export function App(props: { initialCode?: string } = {}) {
+export function App(props: { initialCode?: string; initialIdentity?: Identity } = {}) {
   return (
     <InputActionProvider>
       <ControllerApp {...props} />
@@ -45,8 +45,10 @@ export function App(props: { initialCode?: string } = {}) {
   );
 }
 
-function ControllerApp({ initialCode }: { initialCode?: string } = {}) {
-  const [identity, setIdentityState] = useState<Identity | null>(() => loadIdentity());
+function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string; initialIdentity?: Identity } = {}) {
+  // The web shell hands over the identity it just collected: with unwritable storage, re-reading
+  // it here would find nothing and ask the player for their name a second time.
+  const [identity, setIdentityState] = useState<Identity | null>(() => initialIdentity ?? loadIdentity());
   const [code, setCode] = useState((initialCode ?? roomFromUrl).toUpperCase());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [phoneView, setPhoneView] = useState<PhoneView>(null);

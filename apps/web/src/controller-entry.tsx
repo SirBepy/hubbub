@@ -22,7 +22,7 @@ export function ControllerEntry({ roomCode = "", onHostInstead }: { roomCode?: s
   const [joinCode, setJoinCode] = useState(urlCode);
 
   if (phase === "live") {
-    return <ControllerApp key="live" initialCode={joinCode} />;
+    return <ControllerApp key="live" initialCode={joinCode} initialIdentity={identity ?? undefined} />;
   }
 
   if (phase === "welcome") {
