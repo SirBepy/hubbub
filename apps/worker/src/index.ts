@@ -1,5 +1,6 @@
 import { newRoomCode } from "@hubbub/protocol/tokens";
 import { CORS_HEADERS, RATE_LIMIT_MESSAGE, limiterIpKey, roomCodeFromPath } from "@hubbub/relay";
+import { ASSET_LINKS_PATH, assetLinksResponse } from "./asset-links.js";
 import type { WorkerEnv } from "./env.js";
 
 export { RoomDO } from "./room-do.js";
@@ -59,6 +60,9 @@ export default {
       const code = roomCodeFromPath(url.pathname);
       if (!code) return new Response(null, { status: 404 });
       return handleRoomUpgrade(request, env, code);
+    }
+    if (url.pathname === ASSET_LINKS_PATH) {
+      return assetLinksResponse(env.ANDROID_CERT_SHA256);
     }
     // Single origin: everything else is apps/web's built static app (Workers Assets binding).
     return env.ASSETS.fetch(request);

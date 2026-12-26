@@ -1,7 +1,8 @@
 name: deploy
 
-# Manual only, and deliberately so: this is the one workflow holding a token that can read the
-# private game repos, and workflow_dispatch cannot be fired by a fork PR.
+# Manual only, and deliberately so: this workflow holds a token that can read the private game
+# repos, and workflow_dispatch cannot be fired by a fork PR. android-apk.yml holds the same
+# read-only token, on push and tag events, which a fork PR cannot fire either.
 on:
   workflow_dispatch:
     inputs:
@@ -149,9 +150,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # wrangler.jsonc serves its assets from ../web/dist, so the build above is what ships.
+      # ANDROID_CERT_SHA256 is a public repo variable, not a secret: the Android app's signing
+      # certificate fingerprint, served as /.well-known/assetlinks.json so join links open the
+      # app (docs/android.md). Colons are stripped because --var splits KEY:VALUE on a colon.
       - name: Deploy worker
-        run: pnpm --filter @hubbub/worker exec wrangler deploy
         working-directory: hubbub
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          args=()
+          fp=$(printf '%s' "$ANDROID_CERT_SHA256" | tr -d ': ')
+          if [ -n "$fp" ]; then args+=(--var "ANDROID_CERT_SHA256:$fp"); fi
+          pnpm --filter @hubbub/worker exec wrangler deploy "${args[@]}"
