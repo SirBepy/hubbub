@@ -21,7 +21,10 @@ ui_dump() {
 wait_for_text() {
   local pattern="$1" timeout="${2:-120}" end=$((SECONDS + ${2:-120}))
   while ((SECONDS < end)); do
-    if ui_dump | grep -Eq "$pattern"; then
+    # Captured first: under pipefail, grep -q quitting early can SIGPIPE ui_dump and fail a match.
+    local dump
+    dump=$(ui_dump)
+    if grep -Eq "$pattern" <<< "$dump"; then
       echo "ok: saw \"$pattern\""
       return 0
     fi

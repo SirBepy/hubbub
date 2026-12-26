@@ -130,8 +130,10 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       # Without the release keystore the debug build is the fallback. Its key is the runner's
-      # auto-generated debug keystore, cached under a fixed key so every run signs with the same
-      # one and a sideloaded APK updates in place instead of demanding an uninstall.
+      # auto-generated debug keystore, cached under a fixed key so successive runs reuse it and a
+      # sideloaded APK updates in place. That only holds while the cache does: GitHub scopes a cache
+      # to its branch (plus the default branch) and evicts it after 7 unused days, so a debug key
+      # can change and force one reinstall. The release key is the stable answer (docs/android.md).
       - name: Restore the debug keystore
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -149,7 +151,17 @@ jobs:
           HUBBUB_VERSION_CODE: ${{ github.run_number }}
           HUBBUB_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+          set_count=0
+          for v in "$ANDROID_KEYSTORE_BASE64" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD"; do
+            [ -n "$v" ] && set_count=$((set_count + 1))
+          done
+          # Some but not all set is a typo or a half-finished setup, not "no key yet": falling back
+          # would publish a debug APK over a release-signed one, which no installed phone accepts.
+          if [ "$set_count" -ne 0 ] && [ "$set_count" -ne 4 ]; then
+            echo "::error::Only ${set_count} of the 4 ANDROID_KEY* secrets are set (docs/android.md)."
+            exit 1
+          fi
+          if [ "$set_count" -eq 4 ]; then
             # RUNNER_TEMP is wiped after the job, and the file never enters the workspace.
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/hubbub-release.jks"
             # Pasted secrets can carry line breaks, which base64 -d rejects.
@@ -253,9 +265,16 @@ jobs:
 
           Debug-signed: no release keystore is configured yet (docs/android.md)."
           fi
-          gh release delete latest-android --cleanup-tag --yes || true
-          gh release create latest-android "apk/${APK_NAME}" --prerelease --target "$GITHUB_SHA" \
-            --title "Android controller (latest)" --notes "$notes"
+          # Updated in place, never deleted and recreated: a failure between the two would leave the
+          # phone's one fixed URL answering 404 until the next green run.
+          if gh release view latest-android > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest-android" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload latest-android "apk/${APK_NAME}" --clobber
+            gh release edit latest-android --prerelease --title "Android controller (latest)" --notes "$notes"
+          else
+            gh release create latest-android "apk/${APK_NAME}" --prerelease --target "$GITHUB_SHA" \
+              --title "Android controller (latest)" --notes "$notes"
+          fi
 
       - name: Attach to the version release
         if: github.ref_type == 'tag'
