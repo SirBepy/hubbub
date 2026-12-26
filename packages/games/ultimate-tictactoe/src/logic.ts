@@ -67,7 +67,11 @@ export const utttLogic: GameLogic<UTTTState, UTTTAction> = {
   }),
 
   onPlayersChanged: (state, players) => {
-    const assignments = { ...state.assignments };
+    // Same seat rule as Tic-Tac-Toe: a finished match keeps its seats for result(), and only a
+    // holder gone from the roster (a leave, not a drop) frees a mark for the next player.
+    if (state.winner) return state;
+    const present = new Set(players.map((p) => p.id));
+    const assignments = Object.fromEntries(Object.entries(state.assignments).filter(([id]) => present.has(id)));
     const taken = new Set(Object.values(assignments));
     for (const p of players) {
       if (assignments[p.id]) continue;

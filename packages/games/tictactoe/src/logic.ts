@@ -53,8 +53,13 @@ export const tttLogic: GameLogic<TTTState, TTTAction> = {
   }),
 
   onPlayersChanged: (state, players) => {
-    // Keep existing assignments; fill empty seats from the current roster.
-    const assignments = { ...state.assignments };
+    // A finished match keeps its seats: result() reads the winner's id out of them.
+    if (state.winner) return state;
+    // A seat is freed only when its holder is gone from the roster. A dropped phone stays listed
+    // (connected false) and keeps its mark for its reconnect token; a leave drops that token, so
+    // the same person returns as a new id and the old one must not block the mark forever.
+    const present = new Set(players.map((p) => p.id));
+    const assignments = Object.fromEntries(Object.entries(state.assignments).filter(([id]) => present.has(id)));
     const taken = new Set(Object.values(assignments));
     for (const p of players) {
       if (assignments[p.id]) continue;

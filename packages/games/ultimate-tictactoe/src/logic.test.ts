@@ -220,4 +220,21 @@ describe("ultimate tic-tac-toe logic", () => {
     s = { ...s, bigBoard: ["X", "O", "X", "O", "X", "O", "O", "X", "O"], winner: "draw" };
     expect(utttLogic.result!(s)).toEqual({ winnerId: null, isDraw: true });
   });
+
+  it("hands a departed player's mark to a spectator, who can then make that mark's move", () => {
+    let s = move(fresh(), "a", 4, 0);
+    s = move(s, "b", 0, 4);
+    s = utttLogic.onPlayersChanged!(s, [{ id: "b", name: "Bo" }, { id: "c", name: "Cy" }]);
+    expect(s.assignments).toEqual({ b: "O", c: "X" });
+    s = move(s, "c", 4, 8);
+    expect(s.boards[4][8]).toBe("X");
+    expect(s.turn).toBe("O");
+  });
+
+  it("leaves a finished match's seats alone, so result() still names the real winner", () => {
+    let s = fresh();
+    s = { ...s, winner: "X" };
+    s = utttLogic.onPlayersChanged!(s, [{ id: "b", name: "Bo" }, { id: "c", name: "Cy" }]);
+    expect(utttLogic.result!(s)).toEqual({ winnerId: "a", isDraw: false });
+  });
 });

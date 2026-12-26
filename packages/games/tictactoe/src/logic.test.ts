@@ -95,4 +95,30 @@ describe("tic-tac-toe logic", () => {
     for (const [id, cell] of order) s = tttLogic.onAction(s, id, { cell });
     expect(tttLogic.result!(s)).toEqual({ winnerId: null, isDraw: true });
   });
+
+  it("hands a departed player's mark to a spectator, who can then make that mark's move", () => {
+    // X leaves mid-match while a spectator watches; a leave drops the reclaim token, so X can
+    // only come back as a new id and the old one must not hold the seat.
+    let s = tttLogic.onAction(fresh(), "a", { cell: 0 });
+    s = tttLogic.onAction(s, "b", { cell: 4 });
+    s = tttLogic.onPlayersChanged!(s, [{ id: "b", name: "Bo" }, { id: "c", name: "Cy" }]);
+    expect(s.assignments).toEqual({ b: "O", c: "X" });
+    s = tttLogic.onAction(s, "c", { cell: 8 });
+    expect(s.board[8]).toBe("X");
+    expect(s.turn).toBe("O");
+  });
+
+  it("keeps a disconnected player's seat while they are still in the roster", () => {
+    const s = tttLogic.onPlayersChanged!(fresh(), [...P, { id: "c", name: "Cy" }]);
+    expect(s.assignments).toEqual({ a: "X", b: "O" });
+  });
+
+  it("leaves a finished match's seats alone, so result() still names the real winner", () => {
+    let s = fresh();
+    for (const [id, cell] of [["a", 0], ["b", 3], ["a", 1], ["b", 4], ["a", 2]] as const) {
+      s = tttLogic.onAction(s, id, { cell });
+    }
+    s = tttLogic.onPlayersChanged!(s, [{ id: "b", name: "Bo" }, { id: "c", name: "Cy" }]);
+    expect(tttLogic.result!(s)).toEqual({ winnerId: "a", isDraw: false });
+  });
 });
