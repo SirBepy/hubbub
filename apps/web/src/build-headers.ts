@@ -1,6 +1,4 @@
-// Relative, not "@hubbub/sandbox/csp": vite.config.ts imports this file, and esbuild bundles the
-// config with bare specifiers externalised, which would leave Node loading raw TypeScript.
-import { SHELL_SECURITY_HEADERS, shellCsp } from "../../../packages/sandbox/src/csp";
+import { SHELL_SECURITY_HEADERS, shellCsp } from "@hubbub/sandbox/csp";
 
 /** Cloudflare Workers static-assets `_headers` for the shell origin. Rules whose paths both match
  * are merged, so `/assets/*` gets the `/*` security headers and its own cache rule. */
