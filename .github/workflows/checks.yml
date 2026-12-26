@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [main, staging]
 
+# Read the code, nothing else: no step here writes to the repo, its issues or its packages.
+permissions:
+  contents: read
+
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -15,7 +19,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Same action the four game repos use, minus the sibling checkout: this checkout already
       # IS hubbub, and on a non-main ref a second copy would be the wrong platform under test.

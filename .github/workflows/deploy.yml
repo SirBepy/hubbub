@@ -10,6 +10,11 @@ on:
         default: main
         type: string
 
+# The GITHUB_TOKEN only reads this repo; the game repos are read with the App token below, and
+# Cloudflare is reached with its own token.
+permissions:
+  contents: read
+
 # A second deploy landing mid-build would race the first onto the same worker.
 concurrency:
   group: deploy
@@ -28,14 +33,14 @@ jobs:
       # to ../../../hubbub-game-*, and each game reaches back to ../hubbub/packages/*. So every
       # repo has to sit as a sibling under the workspace root, and the platform's directory has
       # to be named exactly "hubbub". Checking out to the default path breaks both directions.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: hubbub
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: hubbub/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -44,7 +49,7 @@ jobs:
       # An installation token instead of a PAT: it is minted per run and expires in an hour, and
       # widening it to a new game repo is an App install setting rather than a token re-scope.
       # Requires the publishing App to be installed on the game repos with Contents: read.
-      - uses: actions/create-github-app-token@v1
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
         id: games-token
         with:
           app-id: ${{ secrets.HUBBUB_APP_ID }}
@@ -53,8 +58,11 @@ jobs:
 
       # External games sit in optionalDependencies, so the platform still installs on a machine
       # that has not cloned them - scan every bucket. A link: dep is only symlinked, so a game's
-      # own deps resolve from its own node_modules, hence the per-game install. Unfrozen because
-      # game repos gitignore their lockfile (the platform is a live sibling, not a pinned dep).
+      # own deps resolve from its own node_modules, hence the per-game install. Frozen when the
+      # game commits its lockfile, as every game repo now does (same rule as
+      # .github/actions/setup): this job later holds the Cloudflare token, so it must not resolve
+      # fresh transitive versions. The App token is given to each clone alone, never written to git
+      # config, so no later step (game installs and builds, wrangler) can read it back.
       - name: Check out and install linked games
         working-directory: hubbub
         env:
@@ -62,20 +70,35 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           GAME_REF: ${{ inputs.game-ref }}
         run: |
-          git config --global url."https://x-access-token:${GAMES_TOKEN}@github.com/".insteadOf "https://github.com/"
           games=$(node -e "const p=require('./packages/games-manifest/package.json');const all=Object.assign({},p.dependencies,p.optionalDependencies,p.devDependencies);console.log(Object.values(all).filter(v=>typeof v==='string'&&v.startsWith('link:')).map(v=>v.split('/').pop()).join(' '))")
           if [ -z "$games" ]; then echo "::error::no link: games found in games-manifest"; exit 1; fi
           echo "linked games: $games"
           echo "LINKED_GAMES=$games" >> "$GITHUB_ENV"
           for g in $games; do
             echo "::group::$g"
-            git clone --depth 1 --branch "${GAME_REF}" "https://github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"
-            pnpm --dir "${GITHUB_WORKSPACE}/${g}" install --no-frozen-lockfile
+            git clone --depth 1 --branch "${GAME_REF}" "https://x-access-token:${GAMES_TOKEN}@github.com/${OWNER}/${g}.git" "${GITHUB_WORKSPACE}/${g}"
+            # The clone stored the tokened URL as origin; drop it so nothing later reads it.
+            git -C "${GITHUB_WORKSPACE}/${g}" remote set-url origin "https://github.com/${OWNER}/${g}.git"
+            if [ -f "${GITHUB_WORKSPACE}/${g}/pnpm-lock.yaml" ]; then
+              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install --frozen-lockfile
+            else
+              pnpm --dir "${GITHUB_WORKSPACE}/${g}" install
+            fi
             echo "::endgroup::"
           done
 
       - name: Install platform deps
         run: pnpm install --frozen-lockfile
+        working-directory: hubbub
+
+      # workflow_dispatch can deploy any ref, and checks.yml only runs on main and staging, so this
+      # is the one gate every deployed ref is sure to pass.
+      - name: Typecheck
+        run: pnpm typecheck
+        working-directory: hubbub
+
+      - name: Test
+        run: pnpm test
         working-directory: hubbub
 
       # The sandbox origin copies each game's dist/bundle.js, so the games build first. Their
