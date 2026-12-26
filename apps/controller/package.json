@@ -11,7 +11,10 @@
     "./qr-code": "./src/qr-code.ts",
     "./header": "./src/header.tsx",
     "./press": "./src/press.ts",
-    "./qr-scan": "./src/qr-scan.tsx"
+    "./qr-scan": "./src/qr-scan.tsx",
+    "./native": "./src/native.ts",
+    "./server-address": "./src/server-address.ts",
+    "./server-screen": "./src/server-screen.tsx"
   },
   "scripts": {
     "dev": "vite --port 5174",

@@ -37,6 +37,8 @@ export const GameSummarySchema = z.object({
   // width/height. Bounded to reject garbage (0, negative, NaN, Infinity) at the boundary;
   // 0.2-5 comfortably spans portrait phone-ish to ultra-wide.
   aspectRatio: z.number().positive().finite().min(0.2).max(5).optional(),
+  // How the phone is held during this game; absent means portrait. Read by the Android app only.
+  controllerOrientation: z.enum(["portrait", "landscape"]).optional(),
   // A test/debug fixture. The relay already leaves these out of `games` unless the room's
   // showDebugGames is on (or one is the game already running), so a client never filters on it.
   debug: z.boolean().optional(),

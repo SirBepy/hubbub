@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { GlowButton, useInjectedStyles, vibrate } from "@hubbub/ui";
+import { usePressStyles } from "@hubbub/controller/press";
 import { ROOM_CODE_LENGTH } from "@hubbub/protocol";
 import { IdentityHeader } from "@hubbub/controller/header";
 import type { Identity } from "@hubbub/controller/identity";
@@ -18,11 +19,14 @@ export function JoinScreen({
   onEditIdentity,
   onJoin,
   onHostInstead,
+  footer,
 }: {
   identity: Identity;
   onEditIdentity: () => void;
   onJoin: (code: string) => void;
   onHostInstead: () => void;
+  /** Replaces "Host instead" (the Android app's server link, which cannot host). */
+  footer?: ReactNode;
 }) {
   const [code, setCode] = useState("");
   useInjectedStyles("hb-join-code-styles", CODE_CSS);
@@ -54,12 +58,26 @@ export function JoinScreen({
         <GlowButton height={60} label="Join room" disabled={code.length !== ROOM_CODE_LENGTH} onClick={() => onJoin(code)} />
       </div>
 
-      <div style={footer}>
-        <button type="button" onClick={onHostInstead} style={hostLink}>
-          Host instead
-        </button>
+      <div style={footerRow}>
+        {footer ?? (
+          <button type="button" onClick={onHostInstead} style={hostLink}>
+            Host instead
+          </button>
+        )}
       </div>
     </main>
+  );
+}
+
+/** The Android app's "where am I connecting" line: the current server and a way to change it.
+ * Same quiet muted-text treatment as "Host instead", which it stands in for. */
+export function ServerLink({ label, onChange }: { label: string; onChange: () => void }) {
+  usePressStyles();
+  return (
+    <button type="button" className="hb-press" onClick={onChange} style={hostLink}>
+      Playing on <span style={{ color: "var(--text-secondary)" }}>{label}</span> &middot;{" "}
+      <span style={{ color: "var(--accent)" }}>Change</span>
+    </button>
   );
 }
 
@@ -103,7 +121,7 @@ const codeInput: CSSProperties = {
   font: "700 30px var(--font-display)",
   letterSpacing: "0.22em",
 };
-const footer: CSSProperties = { flex: "none", display: "flex", justifyContent: "center", padding: "14px 0 max(30px, env(safe-area-inset-bottom))" };
+const footerRow: CSSProperties = { flex: "none", display: "flex", justifyContent: "center", padding: "14px 0 max(30px, env(safe-area-inset-bottom))" };
 const hostLink: CSSProperties = {
   background: "none",
   border: "none",

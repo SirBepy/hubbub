@@ -1,4 +1,4 @@
-import { type CSSProperties } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { ROOM_CODE_LENGTH } from "@hubbub/protocol";
 import { Avatar, GlowButton, NEUTRAL_RING } from "@hubbub/ui";
 import { QrScanButton } from "./qr-scan";
@@ -16,6 +16,7 @@ export function JoinScreen({
   onOpenSettings,
   onSaveIdentity,
   onCancelSettings,
+  footer,
 }: {
   identity: Identity;
   code: string;
@@ -27,6 +28,9 @@ export function JoinScreen({
   onOpenSettings: () => void;
   onSaveIdentity: (id: Identity) => void;
   onCancelSettings: () => void;
+  /** Pinned under the form: the Android app's server link, so a join that failed because the
+   * phone is pointed at the wrong server can be fixed from right here. */
+  footer?: ReactNode;
 }) {
   return (
     <main className="hb-anim-deal" style={page}>
@@ -63,6 +67,7 @@ export function JoinScreen({
           {status === "error" && <p style={errorText}>{error}</p>}
         </>
       )}
+      {footer && !settingsOpen ? <div style={footerRow}>{footer}</div> : null}
     </main>
   );
 }
@@ -112,4 +117,5 @@ const codeInput: CSSProperties = {
   font: "700 32px var(--font-display)",
   letterSpacing: "0.12em",
 };
-const errorText: CSSProperties = { color: "var(--player-magenta)", font: "500 13px var(--font-ui)" };
+const footerRow: CSSProperties = { marginTop: "auto", display: "flex", justifyContent: "center", paddingBottom: "max(14px, env(safe-area-inset-bottom))" };
+const errorText: CSSProperties ={ color: "var(--player-magenta)", font: "500 13px var(--font-ui)" };

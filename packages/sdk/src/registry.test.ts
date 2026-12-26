@@ -46,6 +46,16 @@ describe("gameSummaries", () => {
     expect(b.debug).toBeUndefined();
   });
 
+  it("propagates a landscape controller and leaves the key off for a portrait default", () => {
+    const reg: GameRegistry = {
+      a: { ...fake("Racer", 1), meta: { name: "Racer", minPlayers: 1, controllerOrientation: "landscape" } },
+      b: fake("Quiz", 1),
+    };
+    const [a, b] = gameSummaries(reg);
+    expect(a.controllerOrientation).toBe("landscape");
+    expect("controllerOrientation" in b).toBe(false);
+  });
+
   it("leaves aspectRatio undefined for a fluid game that omits it", () => {
     const reg: GameRegistry = { a: fake("Alpha", 2, 2) };
     expect(gameSummaries(reg)[0].aspectRatio).toBeUndefined();

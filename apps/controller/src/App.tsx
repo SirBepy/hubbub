@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { InputActionProvider } from "@hubbub/sdk/input";
 import { FadeOutLayer, GameLoadingScreen, transitionView } from "@hubbub/ui";
 import { getSettingsSchema } from "./game";
@@ -21,6 +21,7 @@ import { JoinScreen } from "./join";
 import { IdentityHeader } from "./header";
 import { loadIdentity, saveIdentity, type Identity } from "./identity";
 import { parseJoinCode } from "./qr-code";
+import { useNativeRoomMode } from "./native";
 
 const roomFromUrl = new URLSearchParams(location.search).get("room") ?? "";
 // The TV's QR opens `/?room=CODE`: a valid code there is a request to join, not just a prefill.
@@ -37,7 +38,7 @@ type PhoneView = "search" | "menu" | "share" | "howToPlay" | "about" | "passRemo
 
 /** The phone owns the gamepad: it is already the thing allowed to send rematch/returnToLobby,
  * so binding a pad here needs no new server authority. The TV only displays the legend. */
-export function App(props: { initialCode?: string; initialIdentity?: Identity } = {}) {
+export function App(props: { initialCode?: string; initialIdentity?: Identity; joinFooter?: ReactNode } = {}) {
   return (
     <InputActionProvider>
       <ControllerApp {...props} />
@@ -45,7 +46,11 @@ export function App(props: { initialCode?: string; initialIdentity?: Identity } 
   );
 }
 
-function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string; initialIdentity?: Identity } = {}) {
+function ControllerApp({
+  initialCode,
+  initialIdentity,
+  joinFooter,
+}: { initialCode?: string; initialIdentity?: Identity; joinFooter?: ReactNode } = {}) {
   // The web shell hands over the identity it just collected: with unwritable storage, re-reading
   // it here would find nothing and ask the player for their name a second time.
   const [identity, setIdentityState] = useState<Identity | null>(() => initialIdentity ?? loadIdentity());
@@ -81,6 +86,12 @@ function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string;
   usePublishInputLegend(transportRef, status);
 
   const pendingGameId = room?.currentGameId ?? null;
+  // A player in a room is waiting on the TV even between games, so the app keeps the phone awake
+  // from joining to leaving, not only mid-game. Orientation follows the running game alone.
+  useNativeRoomMode(
+    status === "in",
+    room?.mode === "in-game" ? room.games.find((g) => g.id === pendingGameId)?.controllerOrientation : undefined,
+  );
 
   // Leaving is also a phone-menu reset, not just a room disconnect - otherwise a rejoin
   // would land back on whatever sub-screen the player left from.
@@ -311,6 +322,7 @@ function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string;
         // Stays open: Settings auto-saves repeatedly and closes only through onCancelSettings.
       }}
       onCancelSettings={() => openSettings(false)}
+      footer={joinFooter}
     />
   );
 }

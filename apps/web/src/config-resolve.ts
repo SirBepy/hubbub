@@ -1,4 +1,5 @@
 import { DEFAULT_STUN_URL } from "@hubbub/protocol";
+import { CLOUD_HOST, serverConfigFor, type ServerChoice } from "@hubbub/controller/server-address";
 
 export interface WebConfig {
   serverUrl: string;
@@ -23,6 +24,17 @@ export function resolveWebConfig(
     // A deploy that forgets VITE_SANDBOX_URL fails loudly instead of quietly serving untrusted
     // bundles on the origin holding the room tokens.
     sandboxUrl: env.VITE_SANDBOX_URL ?? (mode.dev ? `http://${loc.hostname}:5176` : loc.origin),
+  };
+}
+
+/** The Android app's config. It is served from its own APK (http://localhost), so nothing about
+ * its location says where the relay is: the player's saved server choice does. */
+export function resolveNativeConfig(choice: ServerChoice, env: { VITE_STUN_URL?: string }): WebConfig {
+  return {
+    ...serverConfigFor(choice),
+    // Only the TV uses controllerUrl (for its QR); a phone never reads it, but the type is shared.
+    controllerUrl: choice.kind === "cloud" ? `https://${CLOUD_HOST}` : `http://${choice.host}`,
+    stunUrl: env.VITE_STUN_URL ?? DEFAULT_STUN_URL,
   };
 }
 

@@ -26,6 +26,9 @@ export interface GameMeta {
   /** width/height. Omit for fluid layout (default); set only when the game needs a fixed
    * frame (3D, a racer) - the screen app letterboxes to this ratio. Never a pixel size. */
   aspectRatio?: number;
+  /** How the phone should be held while this game runs. Omit for portrait (default). Only the
+   * Android app can enforce it (it rotates the screen); a browser tab cannot lock orientation. */
+  controllerOrientation?: "portrait" | "landscape";
   /** A test/debug fixture, not a real game: hidden from every game list until the room turns on
    * "Show debug games". The manifest generator sets it per game, so a game repo need not. */
   debug?: boolean;

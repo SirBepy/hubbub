@@ -1,6 +1,6 @@
 import { createServer as createWsServer } from "@hubbub/server";
 import { SANDBOX_GAME_LOGICS } from "@hubbub/games-manifest";
-import { FRAME_SECURITY_HEADERS, SHELL_SECURITY_HEADERS, frameCsp, shellCsp } from "@hubbub/sandbox/csp";
+import { FRAME_SECURITY_HEADERS, NATIVE_APP_ORIGIN, SHELL_SECURITY_HEADERS, frameCsp, shellCsp } from "@hubbub/sandbox/csp";
 import type { GameRegistry } from "@hubbub/sdk";
 import { getLanIp } from "./lan.js";
 import { startStaticServer } from "./static-server.js";
@@ -76,7 +76,8 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
       "content-security-policy": frameCsp({
         // Any host at the controller's port, like the shell's frame-src below: a phone may reach
         // the controller on another address than the LAN IP this host picked.
-        shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://*:${controller.port}`],
+        // The Android app frames it from its own bundled shell, wherever it reached the host.
+        shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://*:${controller.port}`, NATIVE_APP_ORIGIN],
       }),
     });
     // Any host at the sandbox's port: a phone frames it on whatever address it used to reach the

@@ -7,6 +7,7 @@ import {
   type Role,
 } from "./role";
 import { loadRole } from "./load-role";
+import { isNativeApp } from "@hubbub/controller/native";
 
 // Each device runs one role, so each role's tree is its own chunk: a phone never downloads the
 // TV's lobby, QR and sandbox code, and the TV never downloads the controller's.
@@ -16,13 +17,16 @@ const ControllerEntry = lazy(() => loadRole(() => import("./controller-entry")).
 const roomCode = getRoomCodeFromSearch(location.search);
 
 export function App() {
+  // The Android app is only ever a controller: it has no TV mode to fall into or switch to.
   const [role, setRole] = useState<Role>(() =>
-    decideInitialRole({
-      roomCode,
-      storedOverride: getStoredRoleOverride(),
-      coarsePointer: matchMedia("(pointer: coarse)").matches,
-      viewportWidth: window.innerWidth,
-    }),
+    isNativeApp()
+      ? "controller"
+      : decideInitialRole({
+          roomCode,
+          storedOverride: getStoredRoleOverride(),
+          coarsePointer: matchMedia("(pointer: coarse)").matches,
+          viewportWidth: window.innerWidth,
+        }),
   );
 
   function switchRole() {

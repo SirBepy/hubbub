@@ -4,6 +4,12 @@
 const MEDIA_HOSTS = ["https://cdnt-preview.dzcdn.net", "https://audio-ssl.itunes.apple.com"];
 const IMAGE_HOSTS = ["https://cdn-images.dzcdn.net"];
 
+/** The Android app's shell origin: its WebView serves the bundled controller from
+ * http://localhost (apps/controller-android/capacitor.config.json, androidScheme "http"). Every
+ * sandbox origin lists it as a frame ancestor, or no game could load inside the app. Allowing it
+ * exposes nothing: the frame holds only public game code and talks to whoever framed it. */
+export const NATIVE_APP_ORIGIN = "http://localhost";
+
 export interface CspOrigins {
   /** The shell(s) allowed to frame this document. Pins `frame-ancestors`. A list for the desktop
    * host, whose TV and phones load the shell from two different origins. */

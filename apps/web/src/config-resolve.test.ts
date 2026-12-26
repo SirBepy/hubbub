@@ -1,6 +1,24 @@
 import { describe, it, expect } from "vitest";
 import { DEFAULT_STUN_URL } from "@hubbub/protocol";
-import { resolveWebConfig } from "./config-resolve.js";
+import { resolveNativeConfig, resolveWebConfig } from "./config-resolve.js";
+
+describe("resolveNativeConfig", () => {
+  it("points the Android app at the cloud relay and games origin over TLS", () => {
+    expect(resolveNativeConfig({ kind: "cloud" }, {})).toEqual({
+      serverUrl: "wss://hubbub.sirbepy.dev",
+      sandboxUrl: "https://hubbub-games.sirbepy.dev",
+      controllerUrl: "https://hubbub.sirbepy.dev",
+      stunUrl: DEFAULT_STUN_URL,
+    });
+  });
+
+  it("points it at a LAN host's relay and sandbox ports, never at its own localhost origin", () => {
+    const cfg = resolveNativeConfig({ kind: "lan", host: "192.168.1.20" }, { VITE_STUN_URL: "stun:x" });
+    expect(cfg.serverUrl).toBe("ws://192.168.1.20:7787");
+    expect(cfg.sandboxUrl).toBe("http://192.168.1.20:5176");
+    expect(cfg.stunUrl).toBe("stun:x");
+  });
+});
 
 describe("resolveWebConfig", () => {
   it("dev mode with no env var uses the hostname-derived relay on 7787", () => {

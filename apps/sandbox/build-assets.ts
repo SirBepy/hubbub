@@ -1,4 +1,4 @@
-import { FRAME_SECURITY_HEADERS, frameCsp } from "../../packages/sandbox/src/csp";
+import { FRAME_SECURITY_HEADERS, NATIVE_APP_ORIGIN, frameCsp } from "../../packages/sandbox/src/csp";
 
 /** Dev-loop default. A build that falls back to it ships a CSP that only works on localhost, so
  * the build warns, and the deploy workflow asserts the real shell origin made it into
@@ -13,7 +13,7 @@ export const BUNDLE_VERSION = "dev";
  * origin is normalised in exactly one place (`new URL().origin` drops a stray path or slash that
  * would otherwise silently never match). `extraConnect` is for dev-only sockets (Vite's HMR). */
 export function frameCspFor(o: { shellOrigin: string; extraConnect?: string[] }): string {
-  return frameCsp({ shellOrigin: new URL(o.shellOrigin).origin, connectOrigins: o.extraConnect });
+  return frameCsp({ shellOrigin: [new URL(o.shellOrigin).origin, NATIVE_APP_ORIGIN], connectOrigins: o.extraConnect });
 }
 
 type HeaderRule = { path: string; headers: Record<string, string> };

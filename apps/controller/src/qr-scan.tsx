@@ -4,6 +4,7 @@ import { X } from "@phosphor-icons/react/dist/csr/X";
 import { MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import { MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
 import { parseJoinCode } from "./qr-code";
+import { openJoinTarget, scanNeedsServerSwitch } from "./native";
 import { centerCrop, clampZoom, pinchZoom, zoomRangeFor, type ZoomRange } from "./camera-zoom";
 
 // Frames are decoded at this cadence and downscaled to this width: a QR on a TV fills most of
@@ -62,8 +63,9 @@ function cameraErrorMessage(err: unknown): string {
     : "Could not start the camera.";
 }
 
-/** Full-screen camera overlay. Calls `onCode` once with a valid room code; the caller closes it. */
-export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
+/** Full-screen camera overlay. Calls `onCode` once with a valid room code and the raw text it came
+ * from (which may name a server); the caller closes it. */
+export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: string) => void; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -152,7 +154,7 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string) => void;
               const code = parseJoinCode(raw);
               if (code) {
                 stopCamera();
-                cbRef.current.onCode(code);
+                cbRef.current.onCode(code, raw);
                 return;
               }
               setInvalid(true);
@@ -227,9 +229,12 @@ export function QrScanButton({ onCode }: { onCode: (code: string) => void }) {
       </button>
       {open ? (
         <QrScanner
-          onCode={(code) => {
+          onCode={(code, raw) => {
             setOpen(false);
-            onCode(code);
+            // In the Android app a LAN host's QR names that host: switching server is a reload
+            // straight into the room, since the relay address is fixed at startup.
+            if (scanNeedsServerSwitch(raw)) openJoinTarget(raw);
+            else onCode(code);
           }}
           onClose={() => setOpen(false)}
         />

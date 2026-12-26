@@ -4,8 +4,8 @@ import { frameCspFor, sandboxHeadersFile, selectBundles } from "./build-assets";
 describe("sandboxHeadersFile", () => {
   const text = sandboxHeadersFile({ shellOrigin: "https://hubbub.example.dev/" });
 
-  it("pins frame-ancestors to the shell origin", () => {
-    expect(text).toContain("frame-ancestors https://hubbub.example.dev;");
+  it("pins frame-ancestors to the shell origin and the Android app", () => {
+    expect(text).toContain("frame-ancestors https://hubbub.example.dev http://localhost;");
   });
 
   // Game bundles are untrusted and run on every TV and phone: a relay grant would let one open
@@ -50,7 +50,7 @@ describe("frameCspFor", () => {
     const prod = sandboxHeadersFile({ shellOrigin: "http://localhost:5175/" });
     expect(dev).toContain("connect-src 'self' ws://localhost:5176;");
     expect(prod).toContain("connect-src 'self';");
-    expect(dev).toContain("frame-ancestors http://localhost:5175;");
+    expect(dev).toContain("frame-ancestors http://localhost:5175 http://localhost;");
   });
 });
 

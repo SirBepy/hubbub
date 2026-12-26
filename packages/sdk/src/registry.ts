@@ -15,6 +15,8 @@ export function gameSummaries(registry: GameRegistry): GameSummary[] {
     description: game.meta.description,
     identityColors: game.meta.identityColors,
     aspectRatio: game.meta.aspectRatio,
+    // Omitted when unset, like `debug`, so existing games' summaries are unchanged.
+    ...(game.meta.controllerOrientation ? { controllerOrientation: game.meta.controllerOrientation } : {}),
     // Omitted rather than `debug: false`, so a real game's summary stays exactly what it was.
     ...(game.meta.debug ? { debug: true } : {}),
   }));
