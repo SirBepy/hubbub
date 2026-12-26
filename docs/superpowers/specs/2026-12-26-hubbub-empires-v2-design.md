@@ -49,7 +49,7 @@ What the code does NOT do: there is no player list, no turn order, no guessing, 
 - **A word on the board** is one of:
   - **hidden:** not revealed yet, shown only as a count on the deck;
   - **open:** revealed, author unknown, guessable;
-  - **found:** author identified, shows the author's avatar, no longer guessable.
+  - **found:** author identified, no longer guessable. With `showAnswers` Off (the default) the tile shows the word and its author only during the find moment, then closes to a plain "found" tile (a check mark, no word, no author), so the room has to remember who wrote what. With it On, found tiles keep the word and the author's avatar.
 - A player whose remaining words are all still hidden cannot lose a life until one is revealed. That is fine: reveals keep coming (3.3).
 
 ### 3.2 A turn
@@ -62,7 +62,7 @@ The active leader picks a target player and types a word.
     - If that was the target's last life, the target is **captured**: the target and, if they lead an empire, every member join the guesser's empire. This is a **capture event**: one hidden word is revealed (3.3).
   - **Wrong author** (an open word matches, author is not the target): "You chose poorly." The turn passes to the target's leader (classic rule: the person you wrongly accused, or the leader who owns them). The pair (target, word) is recorded as **ruled out** (3.5).
   - **No such word** (nothing open matches): private to the guesser's phone, no turn loss, the field stays open with the typed text. After 3 misses in one turn the turn passes to the next leader in turn order, so a stall cannot freeze the room.
-  - **Already found** (the typed word matches a found word): treated as "no such word" with its own copy ("Already found: *volcano* was Ana's") and the same retry budget.
+  - **Already found** (the typed word matches a found word): treated as "no such word" with its own copy and the same retry budget. The copy names the author only when `showAnswers` is On ("Already found: *volcano* was Ana's"); Off, it says only "Already found.", so the phone never repeats an answer the TV has hidden.
 - **Your own word** (or a word by someone in your own empire) can never be a correct guess, because the picker excludes those authors. It falls through to wrong author against whoever was picked.
 
 ### 3.3 Reveals
@@ -158,6 +158,7 @@ Settings are platform `choice` fields (strings, D-pad cyclable, `packages/sdk/sr
 | `wordsPerPlayer` | Words per player | 1, 2, 3, 4, 5 | 3 | Joe's setting. Also each player's lives. 1 = the classic game. |
 | `startingReveals` | Words shown at start | 3, 4, 5, 6, 8, 10, One per player | One per player | Joe's setting. Clamped at runtime to the pool size and to at least 2. |
 | `showLives` | Show lives on TV | Off, On | Off | Joe, 2026-12-26: hidden by default "because it adds more chaos, people forget how many lives a person has left". Every phone always shows its own lives (and in pair modes the partner's). |
+| `showAnswers` | Show found answers | Off, On | Off | Joe, 2026-12-26. Off: a found word shows its word and author only during the find moment, then the tile closes to a plain "found" tile. On: found tiles keep the word and the author's avatar. |
 | `host` | Host | Voice and captions, Captions only, Off | Voice and captions | Off silences Barry and hides his bubble; the game plays the same. |
 | `boardMode` | Board | Memory, Open | Memory | Extra, shown to Joe 2026-12-26 with no objection. Memory: open words show during reveal then turn face-down (a number only). Open: open words stay printed. |
 | `turnTimer` | Turn timer | Off, 45s, 90s | 90s | Extra, same status. On expiry the turn passes, logged as no guess. |
@@ -242,7 +243,7 @@ Placeholders: `{guesser}`, `{target}`, `{word}`, `{leader}`, `{n}`. Each moment 
 - "{guesser} is just typing words now. Any words."
 
 **Already found**
-- "{word} was found ages ago. Keep up."
+- "That one was found ages ago. Keep up." (never names the word or author, so it works with `showAnswers` Off)
 
 **Timer ran out**
 - "And {guesser} has frozen solid. Next."
@@ -262,10 +263,10 @@ The stage: a dark studio set with a spotlight. Layout of the board (Play) screen
 
 - **Top strip:** the show logo (small), the round's state ("9 words still hidden"), the turn timer as a draining bar.
 - **Barry** (left of the board) with his speech bubble, captions typed as he speaks (8.2).
-- **The big board** (centre): word tiles in a grid. Hidden words are the deck with a count. Open tiles show the word (Open mode) or a face-down tile with a number (Memory mode). Found tiles show the word plus the author's avatar.
+- **The big board** (centre): word tiles in a grid. Hidden words are the deck with a count. Open tiles show the word (Open mode) or a face-down tile with a number (Memory mode). Found tiles show a plain "found" check (`showAnswers` Off, the default) or the word plus the author's avatar (On).
 - **The podium row** (bottom), the whole room in **turn order** left to right (join order, wrapping): one podium per leader (per team in pair modes). Each podium: avatar, name plate, points (big), lives as small bulbs when `showLives` is On, captured members as small faces pinned on the podium front. The active podium is under the spotlight (the screen's one glow); the next one up has a small "next" tag.
 - **Guess result moments** (about 2.5s, then back to the board):
-  - Correct: the tile flips to show the author's avatar; the target's podium bulb goes out (if lives are shown) and a point ticks onto the guesser's podium.
+  - Correct: the tile flips to show the author's avatar; the target's podium bulb goes out (if lives are shown) and a point ticks onto the guesser's podium. With `showAnswers` Off the tile then closes to the plain "found" tile once the moment ends.
   - Capture: the captured podium rolls over and shrinks into a face on the captor's podium; the row closes the gap.
   - Wrong author: a buzzer flash on the guesser's podium; the spotlight swings to the new leader's podium.
   - No such word: the TV shows only Barry's line, never the typed word.
@@ -274,7 +275,7 @@ The stage: a dark studio set with a spotlight. Layout of the board (Play) screen
 
 ### 9.2 Phone
 
-- **Write:** `wordsPerPlayer` text fields with character counters and inline validation (duplicate of your own, too long). **Seal my words**; after sealing, a read-only "Sealed" state with **Edit** until the phase ends. Pair modes: then "Your partner wrote" with the partner's words.
+- **Write:** `wordsPerPlayer` text fields with character counters and inline validation (duplicate of your own, too long). **Lock them in**; after locking, a read-only "Locked in" state with **Edit** until the phase ends. Pair modes: then "Your partner wrote" with the partner's words.
 - **Reveal:** "Eyes on the TV". No words.
 - **Not your turn:** your lives (always, as bulbs, regardless of `showLives`), your status (Leader of an empire of N / Captured by {leader}), "{leader} is guessing". Captured players also see "Whisper to {leader}". Pair modes: the partner's words stay listed here.
 - **Your turn (the input sheet):**
@@ -284,7 +285,7 @@ The stage: a dark studio set with a spotlight. Layout of the board (Play) screen
   - Error states, inline on the sheet:
     - No such word: field shakes, copy "That word isn't on the board." plus "2 tries left this turn".
     - Ambiguous: "Be more exact, that matches more than one word."
-    - Already found: "Already found: *volcano* was Ana's."
+    - Already found: "Already found." (`showAnswers` On: "Already found: *volcano* was Ana's.")
     - Wrong author (turn over): the sheet is replaced by "You chose poorly. *volcano* isn't Ana's." then the not-your-turn view.
     - Correct: "Got it! Ana loses a life." (or "Got them! Ana is on your team now." on a capture), then the sheet resets for the next guess.
   - The typed text is kept after a "no such word" miss so a one-letter fix is fast.

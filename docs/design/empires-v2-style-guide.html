@@ -133,6 +133,10 @@
   .tile.found { background: #1b1238; border: 0.2cqw dashed var(--ww-line-2); color: var(--ww-text-2); font-weight: 800; font-size: 1.45cqw; flex-direction: column; gap: 0.3cqw; }
   .tile.found .by { display: flex; align-items: center; gap: 0.5cqw; font-size: 1cqw; color: var(--ww-muted); font-weight: 700; }
   .tile.found .av { --s: 1.9cqw; }
+  /* Show found answers Off (the default): a found tile keeps only a check, so the room has to remember. */
+  .tile.found .chk { display: none; font-size: 2.4cqw; color: var(--ww-muted); }
+  .answers-off .tile.found .chk { display: block; }
+  .answers-off .tile.found .aw, .answers-off .tile.found .by { display: none; }
   .deck-tile { background: transparent; border: 0.2cqw dashed var(--ww-line); color: var(--ww-muted); font-weight: 800; font-size: 1.2cqw; flex-direction: column; gap: 0.1cqw; }
   .deck-tile b { font-family: var(--ww-display); font-weight: 400; font-size: 2.4cqw; color: var(--ww-text); line-height: 1; }
 
@@ -159,7 +163,7 @@
   .tv-toolbar .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 
   /* Tile specimens */
-  .specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+  .specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
   .spec-card { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 14px; padding: 18px; }
   .spec-card .demo { container-type: inline-size; margin-bottom: 12px; }
   .spec-card .demo .tile { min-height: 34cqw; border-radius: 4cqw; font-size: 9cqw; padding: 4cqw; gap: 3cqw; }
@@ -167,6 +171,7 @@
   .spec-card .demo .tile.found { font-size: 8cqw; }
   .spec-card .demo .tile.found .by { font-size: 5cqw; gap: 2cqw; }
   .spec-card .demo .tile.found .av { --s: 9cqw; }
+  .spec-card .demo .tile.found .chk { font-size: 14cqw; }
   .spec-card .demo .deck-tile b { font-size: 14cqw; }
   .spec-card .demo .deck-tile { font-size: 6cqw; }
   .spec-card p { margin: 0; font-size: 14px; color: var(--ww-text-2); }
@@ -224,6 +229,7 @@
   .cap-word .tile.found { font-size: 2.4cqw; }
   .cap-word .tile.found .by { font-size: 1.4cqw; }
   .cap-word .tile.found .av { --s: 2.8cqw; }
+  .cap-word .tile.found .chk { font-size: 4.4cqw; }
   .rv-card { position: absolute; z-index: 5; opacity: 0; border-radius: 0.9cqw; display: grid; place-items: center; background: linear-gradient(180deg, #33246e, var(--ww-tile)); border: 0.2cqw solid var(--ww-tile-edge); }
   .rv-card span { font-family: var(--ww-display); color: var(--ww-gold); font-size: 2.6cqw; text-shadow: 0 0.2cqw 0 var(--ww-gold-deep); }
   /* The reveal moment's one glow: the new word in the spotlight. */
@@ -337,12 +343,12 @@
 
   <section>
     <h2>The main screen</h2>
-    <p class="lede">The TV during play. The whole room stands in turn order along the podium row, each with points; lives show as bulbs only when the host turns them on. The active player stands in the spotlight, which is the screen's one glow, and the next player up is tagged. Barry comments from the left, the board holds the words.</p>
+    <p class="lede">The TV during play. The whole room stands in turn order along the podium row, each with points; lives show as bulbs only when the host turns them on, and found words keep their author only when the host turns that on (both default Off). The active player stands in the spotlight, which is the screen's one glow, and the next player up is tagged. Barry comments from the left, the board holds the words.</p>
     <div class="tv-toolbar">
       <p class="label">TV, 16:9. 6 players x 3 words, Memory board, Ivo already captured by Marko</p>
-      <div class="right"><label class="switch"><input type="checkbox" id="livesToggle" checked>Show lives on TV</label><button class="btn-ghost" type="button" id="tvSay"><i class="ph-bold ph-play"></i>Barry speaks</button></div>
+      <div class="right"><label class="switch"><input type="checkbox" id="livesToggle" checked>Show lives on TV</label><label class="switch"><input type="checkbox" id="answersToggle">Show found answers</label><button class="btn-ghost" type="button" id="tvSay"><i class="ph-bold ph-play"></i>Barry speaks</button></div>
     </div>
-    <div class="tv lives-on" id="tvMain"><div class="tv-inner">
+    <div class="tv lives-on answers-off" id="tvMain"><div class="tv-inner">
       <div class="topbar">
         <div class="mini">Whose Word<small>is it anyway?</small></div>
         <div class="info"><span><b>10</b> words still hidden</span><div class="timer"><div style="display:flex;justify-content:space-between"><span>Marko's turn</span><b>58s</b></div><div class="bar"><i></i></div></div></div>
@@ -354,10 +360,10 @@
         </div>
         <div class="board">
           <div class="tile down"><span class="n">1</span></div>
-          <div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
+          <div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">volcano</span><span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
           <div class="tile down"><span class="n">3</span></div>
           <div class="tile down"><span class="n">4</span></div>
-          <div class="tile found">tax returns<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
+          <div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">tax returns</span><span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
           <div class="tile down"><span class="n">6</span></div>
           <div class="tile down"><span class="n">7</span></div>
           <div class="tile deck-tile"><b class="num">10</b>still hidden</div>
@@ -378,7 +384,8 @@
     <div class="specimens">
       <div class="spec-card"><div class="demo"><div class="tile down"><span class="n">4</span></div></div><p><b>Face-down</b> (Memory board). After the reveal pass. A number and nothing else.</p></div>
       <div class="spec-card"><div class="demo"><div class="tile open">volcano</div></div><p><b>Open</b> (Open board, and during a reveal). Printed, author unknown, guessable.</p></div>
-      <div class="spec-card"><div class="demo"><div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div></div><p><b>Found</b>. Author known, one of their lives gone, no longer guessable.</p></div>
+      <div class="spec-card"><div class="demo"><div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">volcano</span><span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div></div><p><b>Found, answers shown</b> (setting On). Word and author stay on the board.</p></div>
+      <div class="spec-card"><div class="demo answers-off"><div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">volcano</span></div></div><p><b>Found, answers hidden</b> (default). Shown during the find moment, then only a check. Remember it or lose it.</p></div>
       <div class="spec-card"><div class="demo"><div class="tile deck-tile"><b class="num">10</b>still hidden</div></div><p><b>Hidden pool</b>. Every capture deals one more word from it.</p></div>
     </div>
   </section>
@@ -430,7 +437,7 @@
   </section>
   <section>
     <h2>A capture</h2>
-    <p class="lede">Marko finds Ana's last word. The tile flips to her, her last bulb goes out, Barry says his piece, and Ana hops off her podium onto Marko's. Her podium folds away and the row closes up. People move, nothing explodes: the room should see who went where.</p>
+    <p class="lede">Marko finds Ana's last word. The tile flips to her, her last bulb goes out, Barry says his piece, and Ana hops off her podium onto Marko's. Her podium folds away and the row closes up, then the found tile closes to a check (found answers hidden, the default). People move, nothing explodes: the room should see who went where.</p>
     <div class="demo-head"><p class="label">TV, Marko names Ana for "gnome"</p><button class="btn-ghost" type="button" id="capPlay"><i class="ph-bold ph-play"></i>Play</button></div>
     <div class="tv lives-on" id="capTv"><div class="tv-inner">
       <div class="topbar"><div class="mini">Whose Word<small>is it anyway?</small></div><div class="info"><span><b>10</b> words still hidden</span></div></div>
@@ -453,7 +460,7 @@
     <h2>A new word</h2>
     <p class="lede">After every capture one card is dealt off the hidden pool. It flies to centre stage, turns over at reading size in the spotlight while Barry reads it, then settles face-down into the next free slot. It can be anyone's word.</p>
     <div class="demo-head"><p class="label">TV, one word dealt after Ana's capture</p><button class="btn-ghost" type="button" id="rvPlay"><i class="ph-bold ph-play"></i>Play</button></div>
-    <div class="tv" id="rvTv"><div class="tv-inner">
+    <div class="tv answers-off" id="rvTv"><div class="tv-inner">
       <div class="topbar"><div class="mini">Whose Word<small>is it anyway?</small></div><div class="info"><span><b class="num" id="rvCount">10</b> words still hidden</span></div></div>
       <div class="mid">
         <div class="host-col">
@@ -462,9 +469,9 @@
         </div>
         <div class="board">
           <div class="tile down"><span class="n">1</span></div>
-          <div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
+          <div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">volcano</span><span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
           <div class="tile down"><span class="n">3</span></div>
-          <div class="tile found">gnome<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
+          <div class="tile found"><i class="ph-bold ph-check chk"></i><span class="aw">gnome</span><span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
           <div class="tile down"><span class="n">5</span></div>
           <div class="tile down"><span class="n">6</span></div>
           <div class="tile down" id="rvSlot" style="opacity:0"><span class="n">7</span></div>
@@ -591,6 +598,7 @@
   setTimeout(() => say(mainCap, barryMain, LINES[0][1]), 500);
 
   document.getElementById("livesToggle").addEventListener("change", (e) => document.getElementById("tvMain").classList.toggle("lives-on", e.target.checked));
+  document.getElementById("answersToggle").addEventListener("change", (e) => document.getElementById("tvMain").classList.toggle("answers-off", !e.target.checked));
   const TV_LINES = ["Marko. Go on then.", "It's Marko's turn. Lower your expectations.", "Marko, you've got a whole board. Pick something."];
   let ti = 0;
   document.getElementById("tvSay").addEventListener("click", () => { ti = (ti + 1) % TV_LINES.length; say(document.getElementById("tvCap"), document.getElementById("barryTv"), TV_LINES[ti]); });
@@ -602,6 +610,7 @@
   let capBusy = false;
   async function playCapture() {
     if (capBusy) return; capBusy = true;
+    document.getElementById("capTv").classList.remove("answers-off");
     const row = document.getElementById("capRow");
     row.innerHTML = capInit.row;
     document.getElementById("capTile").outerHTML = capInit.tile;
@@ -611,7 +620,7 @@
     const tile = document.getElementById("capTile");
     await tile.animate([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)" }], { duration: reduce ? 1 : 180, easing: "ease-in", fill: "forwards" }).finished;
     tile.className = "tile found";
-    tile.innerHTML = 'gnome<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana’s</span>';
+    tile.innerHTML = '<i class="ph-bold ph-check chk"></i><span class="aw">gnome</span><span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana’s</span>';
     await tile.animate([{ transform: "rotateY(-90deg)" }, { transform: "rotateY(0)" }], { duration: reduce ? 1 : 320, easing: EASE, fill: "forwards" }).finished;
     const bulb = document.getElementById("anaBulb");
     bulb.classList.remove("on");
@@ -636,6 +645,12 @@
     pts.firstChild.nodeValue = "7";
     pts.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }], { duration: reduce ? 1 : 320, easing: EASE });
     await speech;
+    // Show found answers is Off by default: the find moment ends and the tile closes.
+    await wait(900);
+    const closeAnim = tile.animate([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)" }, { transform: "rotateY(0)" }], { duration: reduce ? 1 : 420, easing: EASE });
+    await wait(210);
+    document.getElementById("capTv").classList.add("answers-off");
+    await closeAnim.finished;
     capBusy = false;
   }
   document.getElementById("capPlay").addEventListener("click", playCapture);
