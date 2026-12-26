@@ -17,3 +17,20 @@ describe("GameTopBar players", () => {
     expect(screen.getByText("Cy").parentElement).toBe(cyChip);
   });
 });
+
+describe("GameTopBar chip motion", () => {
+  it("eases the disconnected dimming and deals new chips in", () => {
+    render(
+      <GameTopBar
+        title="Game"
+        roomCode="ABCD"
+        hostLabel="HUBBUB"
+        players={[{ ...player("a", "Ann"), connected: false }]}
+      />,
+    );
+    const dimmed = screen.getByText("Ann").parentElement as HTMLElement;
+    expect(dimmed.style.opacity).toBe("0.3");
+    expect(dimmed.style.transition).toContain("opacity 200ms");
+    expect((dimmed.parentElement as HTMLElement).className).toContain("hb-anim-deal");
+  });
+});

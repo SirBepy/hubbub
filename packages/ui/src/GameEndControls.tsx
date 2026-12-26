@@ -23,11 +23,17 @@ export function GameEndControls({ isHost, rematchPending = false, onRematch, onR
         height={56}
         label={rematchPending ? "Starting…" : "Rematch"}
         fullWidth={false}
-        disabled={rematchPending}
+        pending={rematchPending}
         colorHex={colorHex}
         onClick={onRematch}
       />
-      <NeutralButton height={56} label="Back to lobby" fullWidth={false} onClick={onReturnToLobby} />
+      <NeutralButton
+        height={56}
+        label="Back to lobby"
+        fullWidth={false}
+        disabled={rematchPending}
+        onClick={onReturnToLobby}
+      />
     </div>
   );
 }

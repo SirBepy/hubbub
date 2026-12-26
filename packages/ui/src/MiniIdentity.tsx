@@ -20,7 +20,8 @@ export function MiniIdentity({ player, mark, roleColor, emphasized }: MiniIdenti
         borderRadius: "var(--radius-md)",
         border: emphasized ? `1px solid ${roleColor}` : "1px solid var(--divider)",
         opacity: player && !player.connected ? 0.45 : 1,
-        transition: "border-color 150ms ease-out",
+        // Opacity fades so a drop or reconnect eases instead of snapping.
+        transition: "border-color 150ms ease-out, opacity 200ms ease-out",
       }}
     >
       {player ? (

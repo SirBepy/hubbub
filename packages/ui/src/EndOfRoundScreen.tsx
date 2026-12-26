@@ -3,7 +3,7 @@ import { sfx } from "@hubbub/sdk/sfx";
 import { colorHex } from "./palette";
 import { GlowButton, NeutralButton } from "./GlowButton";
 import { Avatar, NEUTRAL_RING } from "./Avatar";
-import { prefersReducedMotion } from "./motion";
+import { prefersReducedMotion, useCountUp, useInjectedStyles } from "./motion";
 
 /** One-shot confetti in the ink/kraft ramp, never the retired player palette: a win is a
  * platform moment, not a player-coloured one. Winner-only, so a draw never reads as a party. */
@@ -41,35 +41,24 @@ function Confetti({ startDelayMs }: { startDelayMs: number }) {
   );
 }
 
-/** rAF-driven ease-out count, held at 0 until startDelayMs so a tier's score visibly climbs
- * only once its own medallion has landed, not all at once with the rest of the screen. */
-function useCountUp(target: number, startDelayMs: number, durationMs = 600): number {
-  const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0));
-
-  useEffect(() => {
-    if (prefersReducedMotion() || !Number.isFinite(target)) {
-      setValue(target);
-      return;
-    }
-    let raf = 0;
-    const startedAt = performance.now() + startDelayMs;
-    const tick = (now: number) => {
-      const elapsed = now - startedAt;
-      if (elapsed < 0) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      const t = Math.min(1, elapsed / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setValue(Math.round(target * eased));
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, startDelayMs, durationMs]);
-
-  return value;
+/** Scoped keyframes: the winner's weightier first-only pop and its stronger settle, and the tier
+ * growing up from the ground line. Transform/opacity only. Reduced motion fades instead of moving. */
+const PODIUM_CSS = `
+@keyframes hb-eor-win-pop {
+  0% { transform: scale(.5); opacity: 0; }
+  55% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
+@keyframes hb-eor-win-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes hb-eor-tier-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.hb-eor-win-pop { animation: hb-eor-win-pop 440ms cubic-bezier(.16,1,.3,1) both; }
+.hb-eor-win-pulse { animation: hb-eor-win-pulse 400ms cubic-bezier(.16,1,.3,1) 1; }
+.hb-eor-tier { transform-origin: 50% 100%; animation: hb-eor-tier-grow 300ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .hb-eor-win-pop, .hb-eor-tier { animation: hb-fade-in 300ms ease 1 both; }
+  .hb-eor-win-pulse { animation: none; }
+}
+`;
 
 export type EndOfRoundWinner = {
   name: string;
@@ -131,6 +120,13 @@ export function podiumOrder(rows: EndOfRoundStandingRow[]): EndOfRoundStandingRo
  * timing stays declared in one place. */
 const POP_STEP_MS = 350;
 const POP_DURATION_MS = 320;
+/** The winner's own pop runs longer than the others', so everything keyed to "the winner has
+ * landed" (confetti, pulse, fanfare, count-up end) waits for this, not POP_DURATION_MS. */
+const WINNER_POP_DURATION_MS = 440;
+/** A name deals in just after its column starts arriving. */
+const NAME_LAG_MS = 120;
+const COUNT_MS = 600;
+const WINNER_COUNT_MS = 900;
 
 /** The medallion is the trophy and the only lit element on the screen. The winner's is deliberately
  * huge: this is read from a couch, and the character IS the identity, so it earns the whole stage.
@@ -159,7 +155,8 @@ function Medallion({
             position: "absolute",
             inset: 0,
             borderRadius: "50%",
-            background: "radial-gradient(circle at 50% 42%, rgba(228,179,60,.20) 0%, rgba(228,179,60,0) 68%)",
+            // The winner's one glow: a static radial layer, with no box-shadow stacked on top.
+            background: "radial-gradient(circle at 50% 42%, rgba(228,179,60,.30) 0%, rgba(228,179,60,0) 68%)",
           }}
         />
       ) : null}
@@ -169,7 +166,6 @@ function Medallion({
           inset: 0,
           borderRadius: "50%",
           border: `calc(var(--u)*.14) solid ${first ? "rgba(228,179,60,.55)" : "rgba(242,234,217,.3)"}`,
-          boxShadow: first ? "0 0 calc(var(--u)*2.6) rgba(228,179,60,.26)" : "none",
         }}
       />
       <Avatar size={`calc(var(--u)*${first ? 10.4 : 6.7})`} colorHex={NEUTRAL_RING} avatarId={avatarId} surface={2} />
@@ -177,9 +173,10 @@ function Medallion({
   );
   return (
     <div
-      className="hb-anim-pop"
+      className={first ? "hb-eor-win-pop" : "hb-anim-pop"}
       style={
         {
+          animationDelay: first ? `${popIndex * POP_STEP_MS}ms` : undefined,
           position: "relative",
           width: `calc(var(--u)*${size})`,
           height: `calc(var(--u)*${size})`,
@@ -194,7 +191,7 @@ function Medallion({
     >
       {pulseDelayMs != null ? (
         <div
-          className="hb-anim-pulse"
+          className={first ? "hb-eor-win-pulse" : "hb-anim-pulse"}
           style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", animationDelay: `${pulseDelayMs}ms` }}
         >
           {content}
@@ -207,14 +204,28 @@ function Medallion({
 }
 
 /** Podium score, counting up once its own medallion lands rather than all together with the
- * rest of the screen - a non-numeric or empty score (games with no ranking) renders as-is. */
+ * rest of the screen - a non-numeric or empty score (games with no ranking) renders as-is. The
+ * winner's count runs longer so it finishes last. */
 function TierScore({ score, first, landAtMs }: { score: string; first: boolean; landAtMs: number }) {
   const target = Number(score);
   const animated = score !== "" && Number.isFinite(target);
-  const value = useCountUp(animated ? target : 0, landAtMs + 100);
+  const [started, setStarted] = useState(() => prefersReducedMotion());
+  useEffect(() => {
+    if (started) return;
+    const id = setTimeout(() => setStarted(true), landAtMs + 100);
+    return () => clearTimeout(id);
+  }, [started, landAtMs]);
+  const value = useCountUp(animated && started ? target : 0, first ? WINNER_COUNT_MS : COUNT_MS);
   if (!score) return null;
   return (
-    <span style={{ fontSize: "calc(var(--u)*1.3)", fontWeight: 600, color: first ? "var(--text-secondary)" : "var(--text-muted)" }}>
+    <span
+      style={{
+        fontSize: "calc(var(--u)*1.3)",
+        fontWeight: 600,
+        fontVariantNumeric: "tabular-nums",
+        color: first ? "var(--text-secondary)" : "var(--text-muted)",
+      }}
+    >
       {animated ? value : score}
     </span>
   );
@@ -232,6 +243,7 @@ export function EndOfRoundScreen({
   onRematch,
   onBack,
 }: EndOfRoundScreenProps) {
+  useInjectedStyles("hb-eor-podium", PODIUM_CSS);
   // A game with no ranking (Tic-Tac-Toe) supplies no standings, so the winner alone becomes a
   // one-slot podium rather than a second layout the screen has to switch between.
   const places = standings?.length
@@ -244,7 +256,7 @@ export function EndOfRoundScreen({
   // order above. Array.prototype.sort is stable, so tied positions keep their podiumOrder spot.
   const popOrder = [...places].sort((a, b) => b.position - a.position);
   const winnerOrderIndex = winner ? popOrder.length - 1 : -1;
-  const winnerLandAt = winnerOrderIndex >= 0 ? winnerOrderIndex * POP_STEP_MS + POP_DURATION_MS : 0;
+  const winnerLandAt = winnerOrderIndex >= 0 ? winnerOrderIndex * POP_STEP_MS + WINNER_POP_DURATION_MS : 0;
 
   // Choreography plays once at mount - a new result is always a fresh mount (the parent branches
   // between the game view and this screen), so an empty dep array is the whole lifecycle, not a
@@ -256,8 +268,7 @@ export function EndOfRoundScreen({
       sfx.play("pop", { index: orderIndex, delayMs: instant ? 0 : orderIndex * POP_STEP_MS });
     });
     if (popOrder.length) {
-      const lastOrderIndex = popOrder.length - 1;
-      const landAt = lastOrderIndex * POP_STEP_MS + POP_DURATION_MS;
+      const landAt = (popOrder.length - 1) * POP_STEP_MS + (winner ? WINNER_POP_DURATION_MS : POP_DURATION_MS);
       if (winner) {
         sfx.play("fanfare", { delayMs: instant ? 0 : landAt + 200 });
       } else {
@@ -317,11 +328,16 @@ export function EndOfRoundScreen({
               const orderIndex = popOrder.indexOf(place);
               const landAtMs = orderIndex * POP_STEP_MS + POP_DURATION_MS;
               const pulseDelayMs = winner && first ? winnerLandAt + 200 : undefined;
+              // The column's reveal clock is the medallion's own delay, so tier, medallion and
+              // name arrive as one unit in the same 3rd -> 2nd -> 1st order as the sfx.
+              const columnDelayMs = orderIndex * POP_STEP_MS;
               return (
                 <div key={`${place.position}-${place.name}-${i}`} style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
                   <Medallion avatarId={place.avatarId} first={first} popIndex={orderIndex} pulseDelayMs={pulseDelayMs} />
                   <div
+                    className="hb-anim-deal"
                     style={{
+                      animationDelay: `${columnDelayMs + NAME_LAG_MS}ms`,
                       margin: "calc(var(--u)*.5) 0",
                       fontFamily: first ? "var(--font-display)" : undefined,
                       fontSize: first ? "calc(var(--u)*2.8)" : "calc(var(--u)*1.3)",
@@ -331,7 +347,10 @@ export function EndOfRoundScreen({
                     {place.name}
                   </div>
                   <div
+                    className="hb-eor-tier"
+                    data-testid="podium-tier"
                     style={{
+                      animationDelay: `${columnDelayMs}ms`,
                       width: "calc(var(--u)*11.5)",
                       height: TIER_HEIGHTS[place.position] ?? TIER_HEIGHTS[3],
                       display: "flex",

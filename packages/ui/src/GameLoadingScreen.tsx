@@ -1,4 +1,13 @@
 import { KeyArt, gameKeyArtHexes } from "./KeyArt";
+import { useInjectedStyles } from "./motion";
+
+/** Transform-only, so it costs nothing on a weak TV; the long hold is the only time it runs.
+ * Reduced motion keeps the art still. */
+const BREATHE_CSS = `
+@keyframes hb-loading-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+.hb-loading-breathe { animation: hb-loading-breathe 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hb-loading-breathe { animation: none; } }
+`;
 
 export type GameLoadingScreenProps = {
   gameName: string;
@@ -10,6 +19,7 @@ export type GameLoadingScreenProps = {
 /** Shown while a game's chunk downloads. The key art is the only lit element: this is a
  * waiting beat, not a second lobby. */
 export function GameLoadingScreen({ gameName, identityColors, category }: GameLoadingScreenProps) {
+  useInjectedStyles("hb-loading-breathe", BREATHE_CSS);
   return (
     <div
       className="hb-anim-enter"
@@ -27,6 +37,7 @@ export function GameLoadingScreen({ gameName, identityColors, category }: GameLo
         animation: "hb-fade-in 220ms ease-out 1 both",
       }}
     >
+      <div className="hb-loading-breathe">
       <KeyArt
         pairHexes={gameKeyArtHexes(identityColors)}
         title={gameName}
@@ -37,6 +48,7 @@ export function GameLoadingScreen({ gameName, identityColors, category }: GameLo
           boxShadow: "0 0 calc(var(--u)*4) rgba(0,0,0,.55)",
         }}
       />
+      </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "calc(var(--u)*.5)" }}>
         <div style={{ fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*3)", lineHeight: 1.05 }}>
           {gameName}

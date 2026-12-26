@@ -80,13 +80,14 @@ export function GameTopBar({ title, roomCode, hostLabel, children, players }: Ga
       >
         {players
           ? players.map((p) => (
+              // Keyed by player id, so the deal-in plays only for a chip that newly joins. The deal
+              // holds its end opacity, so the connected dimming lives on an inner element.
+              <div key={p.id} className="hb-anim-deal" style={{ flex: "none", width: "calc(var(--u)*3.5)" }}>
               <div
-                key={p.id}
                 style={{
-                  flex: "none",
-                  width: "calc(var(--u)*3.5)",
                   textAlign: "center",
                   opacity: p.connected === false ? 0.3 : 1,
+                  transition: "opacity 200ms ease-out",
                 }}
               >
                 <div style={{ width: "calc(var(--u)*1.5)", margin: "0 auto" }}>
@@ -120,6 +121,7 @@ export function GameTopBar({ title, roomCode, hostLabel, children, players }: Ga
                     HOST
                   </b>
                 ) : null}
+              </div>
               </div>
             ))
           : children}

@@ -27,3 +27,17 @@ describe("GameEndControls", () => {
     expect(screen.queryByText("Rematch")).toBeNull();
   });
 });
+
+describe("GameEndControls pending", () => {
+  it("shows the spinner on Rematch and disables Back to lobby while pending", () => {
+    render(<GameEndControls isHost rematchPending onRematch={() => {}} onReturnToLobby={() => {}} />);
+    const rematch = screen.getByText("Starting…").closest("button") as HTMLButtonElement;
+    expect(rematch.getAttribute("aria-busy")).toBe("true");
+    expect((screen.getByText("Back to lobby").closest("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("leaves Back to lobby enabled when not pending", () => {
+    render(<GameEndControls isHost onRematch={() => {}} onReturnToLobby={() => {}} />);
+    expect((screen.getByText("Back to lobby").closest("button") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
