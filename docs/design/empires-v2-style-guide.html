@@ -3,771 +3,676 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Empires v2 - style guide</title>
-<!-- Design document only. The shipped game bundles Manrope via @fontsource/manrope and icons via
-     @phosphor-icons/react (Offline LAN: no CDN in the product). These links only render this page. -->
+<title>Whose Word Is It Anyway? - style guide</title>
+<!-- Design doc only. The product bundles Bowlby One, Figtree and Phosphor at build (Offline LAN: no CDN). -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
 <style>
   :root {
-    /* Ground: the original Empires "Void" night, kept as-is */
-    --em-void: #16151f;
-    --em-surface: #1e1d2b;
-    --em-surface-alt: #242334;
-    --em-raised: #2b2a3f;
-    --em-line: #2d2c44;
-    --em-line-strong: #3d3b5c;
-
-    /* Text: original #e2e0f0; muted lifted from the original #6b6990 (3.5:1) to pass 4.5:1 */
-    --em-text: #e2e0f0;
-    --em-text-2: #b4b1d0;
-    --em-muted: #8f8cb5;
-
-    /* The one game accent: the original's violet */
-    --em-violet: #9d7dfc;
-    --em-violet-deep: #6f52d9;
-    --em-violet-ink: #14102a;
-    --em-violet-wash: rgba(157, 125, 252, 0.14);
-
-    /* Outcome inks */
-    --em-mint: #7af0c0;      /* correct: the original's success colour */
-    --em-amber: #f2c46d;     /* no such word: retry, nothing lost */
-    --em-coral: #ff7d6e;     /* chose poorly: turn lost */
-    --em-peri: #6e8fff;      /* info: the original's secondary */
-
-    --em-font: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --em-ease: cubic-bezier(0.16, 1, 0.3, 1);
-    --em-r-sm: 8px;
-    --em-r-md: 12px;
-    --em-r-lg: 18px;
-    --em-shadow: 0 6px 18px rgba(4, 3, 12, 0.45);
-    --em-shadow-lift: 0 14px 34px rgba(4, 3, 12, 0.55);
+    --ww-ink: #0b0719; --ww-stage: #140c2b; --ww-raised: #211543; --ww-raised-2: #2c1d58;
+    --ww-line: #3a2a6e; --ww-line-2: #4b3889;
+    --ww-text: #f6f1ff; --ww-text-2: #c9bfe8; --ww-muted: #9a8fc4;
+    --ww-gold: #ffc93c; --ww-gold-deep: #c98a12; --ww-gold-ink: #2a1600;
+    --ww-cream: #f4ead6; --ww-cream-2: #e4d6ba; --ww-cream-ink: #251a47;
+    --ww-tile: #2a1d5c; --ww-tile-edge: #43328a;
+    --ww-green: #39d98a; --ww-red: #ff4f62; --ww-lilac: #b8a5ff;
+    --ww-display: "Bowlby One", "Arial Black", Impact, sans-serif;
+    --ww-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --ww-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --ww-shadow: 0 6px 16px rgba(4, 2, 14, 0.5);
   }
-
   * { box-sizing: border-box; }
-  html { background: var(--em-void); color-scheme: dark; }
-  body {
-    margin: 0;
-    background: var(--em-void);
-    color: var(--em-text);
-    font-family: var(--em-font);
-    font-size: 16px;
-    line-height: 1.5;
-    font-feature-settings: "tnum" 0;
-    -webkit-font-smoothing: antialiased;
-  }
-  ::selection { background: var(--em-violet); color: var(--em-violet-ink); }
-  :focus-visible { outline: 2px solid var(--em-violet); outline-offset: 2px; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: var(--em-line-strong); border-radius: 10px; }
-  ::-webkit-scrollbar-track { background: transparent; }
+  html { background: var(--ww-stage); color-scheme: dark; }
+  body { margin: 0; background: var(--ww-stage); color: var(--ww-text); font-family: var(--ww-ui); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--ww-gold); color: var(--ww-gold-ink); }
+  :focus-visible { outline: 2px solid var(--ww-gold); outline-offset: 2px; }
   .num { font-variant-numeric: tabular-nums; }
-
-  .page { max-width: 1180px; margin: 0 auto; padding: 56px 28px 96px; }
-
-  /* ---------- masthead ---------- */
-  .mast { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; margin-bottom: 72px; }
-  .emblem { position: relative; width: 112px; height: 112px; }
-  .emblem .mask { position: absolute; width: 74px; height: 86px; border-radius: 50% 50% 46% 46% / 44% 44% 56% 56%;
-    display: grid; place-items: center; font-size: 46px; }
-  .emblem .mask.sad { right: 2px; top: 22px; background: #c9cbf5; color: #5558a8; transform: rotate(9deg); }
-  .emblem .mask.happy { left: 2px; top: 6px; background: #fff; color: var(--em-violet-deep); transform: rotate(-7deg);
-    box-shadow: var(--em-shadow); }
-  .mast h1 { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 12px; }
-  .mast p { margin: 0; color: var(--em-text-2); max-width: 60ch; font-size: 18px; }
-
+  .page { max-width: 1200px; margin: 0 auto; padding: 40px 20px 96px; }
   section { margin-top: 88px; }
-  section > h2 { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
-  section > .lede { color: var(--em-text-2); max-width: 68ch; margin: 0 0 32px; }
-  h3 { font-size: 15px; font-weight: 700; margin: 0 0 12px; color: var(--em-text-2); }
+  section > h2 { font-family: var(--ww-display); font-weight: 400; font-size: 30px; letter-spacing: 0.01em; margin: 0 0 8px; color: var(--ww-gold); }
+  section > .lede { color: var(--ww-text-2); max-width: 70ch; margin: 0 0 30px; }
+  .label { font-size: 13px; color: var(--ww-muted); font-weight: 700; margin: 0 0 10px; }
 
-  /* ---------- palette ---------- */
-  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
-  .sw { background: var(--em-surface); border: 1px solid var(--em-line); border-radius: var(--em-r-md); overflow: hidden; }
-  .sw .chip { height: 72px; }
+  /* Logo: the show's marquee. Bulbs are flat dots: the page's glow budget goes to spotlights only. */
+  .marquee { position: relative; display: inline-block; padding: 26px 34px 22px; border-radius: 22px; background: linear-gradient(180deg, #2a1a5e, #1a0f3d); border: 3px solid var(--ww-gold-deep); }
+  .marquee::before { content: ""; position: absolute; inset: 7px; border-radius: 16px; background-image: radial-gradient(circle, var(--ww-gold) 0 3px, transparent 3.5px); background-size: 18px 18px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; padding: 6px; opacity: 0.9; }
+  .logo { position: relative; font-family: var(--ww-display); line-height: 0.92; text-transform: uppercase; color: var(--ww-gold); text-shadow: 0 4px 0 var(--ww-gold-deep), 0 7px 0 rgba(0, 0, 0, 0.35); }
+  .logo .l1 { display: block; font-size: 30px; color: var(--ww-text); text-shadow: 0 3px 0 var(--ww-line-2); }
+  .logo .l2 { display: block; font-size: 64px; letter-spacing: 0.01em; }
+  .logo .l3 { display: block; font-size: 30px; color: var(--ww-text); text-shadow: 0 3px 0 var(--ww-line-2); }
+  .mast { display: grid; grid-template-columns: auto 1fr; gap: 36px; align-items: center; }
+  .mast-copy p { margin: 0 0 14px; color: var(--ww-text-2); font-size: 18px; max-width: 52ch; }
+  .mast-copy p b { color: var(--ww-text); }
+
+  /* Swatches and type */
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+  .sw { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 12px; overflow: hidden; }
+  .sw .chip { height: 70px; }
   .sw .meta { padding: 10px 12px 12px; font-size: 13px; }
   .sw .meta b { display: block; font-size: 14px; }
-  .sw .meta span { color: var(--em-muted); }
+  .sw .meta span { color: var(--ww-muted); }
+  .type-row { display: grid; grid-template-columns: 190px 1fr; gap: 24px; align-items: baseline; padding: 18px 0; border-top: 1px solid var(--ww-line); }
+  .type-row .spec { color: var(--ww-muted); font-size: 13px; }
+  .t-display { font-family: var(--ww-display); font-size: 64px; line-height: 1; color: var(--ww-gold); text-transform: uppercase; }
+  .t-tile { font-family: var(--ww-ui); font-weight: 900; font-size: 34px; letter-spacing: -0.015em; }
+  .t-plate { font-family: var(--ww-display); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .t-caption { font-weight: 700; font-size: 22px; }
+  .t-body { font-weight: 600; font-size: 17px; }
+  .t-num { font-family: var(--ww-display); font-size: 44px; font-variant-numeric: tabular-nums; }
 
-  /* ---------- type ---------- */
-  .type-row { display: grid; grid-template-columns: 180px 1fr; gap: 24px; align-items: baseline; padding: 18px 0;
-    border-top: 1px solid var(--em-line); }
-  .type-row .spec { color: var(--em-muted); font-size: 13px; }
-  .t-reveal { font-size: 88px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
-  .t-head { font-size: 44px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.05; }
-  .t-banner { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
-  .t-chip { font-size: 22px; font-weight: 700; }
-  .t-body { font-size: 17px; font-weight: 500; }
-  .t-num { font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; }
-
-  /* ---------- avatar (platform avatar stand-in: character art in the real build) ---------- */
-  .av { --s: 44px; width: var(--s); height: var(--s); border-radius: 50%; flex: none;
-    background: var(--em-raised); box-shadow: inset 0 0 0 2px rgba(226, 224, 240, 0.16);
-    display: grid; place-items: center; font-size: calc(var(--s) * 0.56); color: var(--em-text); }
+  /* Avatars: Phosphor animals stand in for the platform's character art. */
+  .av { --s: 44px; width: var(--s); height: var(--s); border-radius: 50%; flex: none; background: var(--ww-raised-2); box-shadow: inset 0 0 0 2px rgba(246, 241, 255, 0.18); display: grid; place-items: center; font-size: calc(var(--s) * 0.56); color: var(--ww-text); }
   .av.sm { --s: 30px; }
-  .av.lg { --s: 64px; }
 
-  /* ---------- TV frame ---------- */
-  .tv { container-type: inline-size; position: relative; aspect-ratio: 16 / 9; border-radius: var(--em-r-lg);
-    background: radial-gradient(120% 90% at 50% 0%, #1d1b2c 0%, var(--em-void) 62%);
-    border: 1px solid var(--em-line); overflow: hidden; }
-  .tv-label { font-size: 13px; color: var(--em-muted); margin: 0 0 10px; }
-  .tv-inner { position: absolute; inset: 0; padding: 3.2cqw 3.6cqw; display: grid;
-    grid-template-columns: 1fr 24cqw; grid-template-rows: auto 1fr; gap: 2.2cqw 2.8cqw; }
+  /* Barry, the host. CSS shapes are a placeholder for real character art. */
+  .barry { --s: 180px; position: relative; width: var(--s); height: calc(var(--s) * 1.08); flex: none; }
+  .barry .suit { position: absolute; left: 4%; right: 4%; bottom: 0; height: 34%; background: #2f2160; border-radius: 48% 48% 10% 10% / 70% 70% 10% 10%; }
+  .barry .shirt { position: absolute; left: 50%; bottom: 0; width: 34%; height: 34%; transform: translateX(-50%); background: var(--ww-cream); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .barry .tie { position: absolute; left: 50%; bottom: 22%; width: 30%; height: 12%; transform: translateX(-50%); }
+  .barry .tie::before, .barry .tie::after { content: ""; position: absolute; top: 0; width: 50%; height: 100%; background: var(--ww-gold); }
+  .barry .tie::before { left: 0; clip-path: polygon(0 0, 100% 40%, 100% 60%, 0 100%); }
+  .barry .tie::after { right: 0; clip-path: polygon(100% 0, 0 40%, 0 60%, 100% 100%); }
+  .barry .neck { position: absolute; left: 50%; bottom: 28%; width: 24%; height: 12%; transform: translateX(-50%); background: #d9a882; border-radius: 0 0 40% 40%; }
+  .barry .ear { position: absolute; top: 33%; width: 13%; height: 17%; background: #e8b690; border-radius: 50%; }
+  .barry .ear.l { left: 15%; } .barry .ear.r { right: 15%; }
+  .barry .head { position: absolute; left: 50%; top: 4%; width: 62%; height: 60%; transform: translateX(-50%); background: #f1c7a1; border-radius: 48% 48% 44% 44% / 52% 52% 48% 48%; box-shadow: inset -8px -6px 0 rgba(160, 90, 50, 0.18); }
+  .barry .shine { position: absolute; left: 26%; top: 8%; width: 22%; height: 10%; border-radius: 50%; background: rgba(255, 255, 255, 0.45); transform: rotate(-18deg); }
+  .barry .tuft { position: absolute; top: 30%; width: 14%; height: 18%; background: #b9b2c9; border-radius: 50%; }
+  .barry .tuft.l { left: -3%; } .barry .tuft.r { right: -3%; }
+  .barry .brow { position: absolute; top: 33%; width: 26%; height: 6%; background: #4a3426; border-radius: 4px; }
+  .barry .brow.l { left: 17%; transform: rotate(14deg); } .barry .brow.r { right: 17%; transform: rotate(-14deg); }
+  .barry .eye { position: absolute; top: 41%; width: 18%; height: 12%; background: #fff; border-radius: 50%; overflow: hidden; }
+  .barry .eye.l { left: 22%; } .barry .eye.r { right: 22%; }
+  .barry .eye::after { content: ""; position: absolute; left: 34%; top: 40%; width: 38%; height: 60%; border-radius: 50%; background: #1f1630; }
+  .barry .eye::before { content: ""; position: absolute; left: -5%; right: -5%; top: 0; height: 52%; background: #e3b28c; z-index: 1; }
+  .barry .nose { position: absolute; left: 50%; top: 52%; width: 18%; height: 14%; transform: translateX(-50%); background: #e9a98a; border-radius: 50%; }
+  .barry .stache { position: absolute; left: 50%; top: 63%; width: 52%; height: 13%; transform: translateX(-50%); background: #5a3f2e; border-radius: 50% 50% 40% 40% / 70% 70% 30% 30%; }
+  .barry .mouth { position: absolute; left: 50%; top: 79%; width: 20%; height: 5%; transform: translateX(-50%); background: #5b2333; border-radius: 0 0 40% 40%; transform-origin: top; }
+  .barry.talking .mouth { animation: yap 160ms steps(2) infinite alternate; }
+  @keyframes yap { to { height: 11%; border-radius: 0 0 50% 50%; } }
 
-  /* Turn banner: the board screen's one glow lives on the active leader */
-  .banner { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.6cqw; }
-  .banner .av { --s: 6.2cqw; box-shadow: 0 0 0 0.35cqw var(--em-violet), 0 0.6cqw 3.4cqw rgba(157, 125, 252, 0.55); }
-  .banner .who { font-size: 3.1cqw; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
-  .banner .who small { display: block; font-size: 1.45cqw; font-weight: 600; color: var(--em-text-2); letter-spacing: 0; }
-  .banner .timer { margin-left: auto; width: 18cqw; }
-  .banner .timer .lbl { display: flex; justify-content: space-between; font-size: 1.25cqw; color: var(--em-text-2);
-    font-weight: 600; margin-bottom: 0.6cqw; }
-  .bar { height: 0.55cqw; border-radius: 1cqw; background: var(--em-line); overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 62%; background: var(--em-violet); border-radius: inherit; }
+  .bubble { position: relative; background: var(--ww-cream); color: var(--ww-cream-ink); border-radius: 18px; padding: 14px 18px; font-weight: 700; font-size: 19px; line-height: 1.3; min-height: 2.6em; box-shadow: var(--ww-shadow); }
+  .bubble .who { display: block; font-family: var(--ww-display); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ww-gold-deep); margin-bottom: 2px; }
+  .bubble .cap .w { opacity: 0; }
+  .bubble .cap .w.on { opacity: 1; }
+  .bubble.tail-left::after { content: ""; position: absolute; left: -12px; top: 26px; border: 10px solid transparent; border-right: 14px solid var(--ww-cream); border-left: 0; }
+  .host-demo { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 20px; padding: 28px; }
+  .host-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+  .btn-ghost { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--ww-line-2); background: var(--ww-raised-2); color: var(--ww-text); font-family: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .btn-ghost:hover { background: var(--ww-line); }
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--ww-text-2); cursor: pointer; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--ww-gold); }
 
-  /* Word board */
-  .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2cqw; align-content: start; }
-  .w { position: relative; border-radius: 1.1cqw; min-height: 7.4cqw; padding: 1cqw 1.3cqw;
-    display: flex; align-items: center; gap: 1cqw; font-weight: 700; font-size: 2cqw; letter-spacing: -0.01em;
-    box-shadow: 0 0.4cqw 1.2cqw rgba(4, 3, 12, 0.4); }
-  .w.open { background: var(--em-surface-alt); border: 1px solid var(--em-line-strong); }
-  .w.face { background: linear-gradient(160deg, #2c2547 0%, #221d38 100%); border: 1px solid #3a3160;
-    color: rgba(226, 224, 240, 0.32); justify-content: center; font-size: 3.4cqw; }
-  .w.face .n { position: absolute; right: 0.9cqw; bottom: 0.6cqw; font-size: 1.2cqw; font-weight: 700;
-    color: var(--em-muted); font-variant-numeric: tabular-nums; }
-  .w.claimed { background: var(--em-surface); border: 1px solid var(--em-line); color: var(--em-text-2); }
-  .w.claimed .av { --s: 3.6cqw; }
-  .w.claimed .tag { display: block; font-size: 1.1cqw; font-weight: 600; color: var(--em-muted); }
+  /* TV screen */
+  .tv { container-type: inline-size; position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; border: 1px solid var(--ww-line);
+        background: radial-gradient(70% 55% at 50% 38%, #24165045 0%, transparent 70%), linear-gradient(180deg, #1a1038 0%, var(--ww-stage) 58%, #0e0820 100%); }
+  .tv::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 23%; background: linear-gradient(180deg, #1d1240, #120a28); border-top: 0.25cqw solid #2d1f5e; z-index: 0; }
+  .tv-inner { position: absolute; inset: 0; padding: 2.4cqw 3cqw 0; display: grid; grid-template-rows: auto 1fr auto; z-index: 1; }
+  .topbar { display: flex; align-items: center; gap: 2cqw; }
+  .topbar .mini { font-family: var(--ww-display); font-size: 1.7cqw; line-height: 0.95; color: var(--ww-gold); text-transform: uppercase; text-shadow: 0 0.2cqw 0 var(--ww-gold-deep); }
+  .topbar .mini small { display: block; font-size: 1cqw; color: var(--ww-text); text-shadow: none; }
+  .topbar .info { margin-left: auto; display: flex; align-items: center; gap: 2.2cqw; font-size: 1.3cqw; font-weight: 800; color: var(--ww-text-2); }
+  .topbar .info b { color: var(--ww-text); font-variant-numeric: tabular-nums; }
+  .timer { width: 16cqw; }
+  .timer .bar { height: 0.6cqw; border-radius: 1cqw; background: var(--ww-raised-2); overflow: hidden; margin-top: 0.5cqw; }
+  .timer .bar i { display: block; height: 100%; width: 64%; background: var(--ww-gold); border-radius: inherit; }
+  .mid { display: grid; grid-template-columns: 25cqw 1fr; gap: 2.6cqw; align-items: start; padding-top: 2cqw; }
+  .host-col { display: flex; flex-direction: column; gap: 1.2cqw; align-items: flex-start; }
+  .host-col .bubble { font-size: 1.45cqw; padding: 1.1cqw 1.4cqw; border-radius: 1.4cqw; min-height: 7.4cqw; width: 100%; box-shadow: 0 0.6cqw 1.6cqw rgba(4, 2, 14, 0.5); }
+  .host-col .bubble .who { font-size: 0.9cqw; }
+  .host-col .bubble::after { content: ""; position: absolute; left: 4cqw; bottom: -1.2cqw; border: 0.8cqw solid transparent; border-top: 1.4cqw solid var(--ww-cream); border-bottom: 0; }
+  .host-col .barry { --s: 11cqw; margin-left: 1.6cqw; }
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1cqw; }
+  .tile { position: relative; min-height: 6.4cqw; border-radius: 0.9cqw; display: flex; align-items: center; justify-content: center; gap: 0.8cqw; padding: 0.8cqw 1cqw; text-align: center; }
+  .tile.down { background: linear-gradient(180deg, #33246e, var(--ww-tile)); border: 0.2cqw solid var(--ww-tile-edge); box-shadow: inset 0 -0.4cqw 0 rgba(0, 0, 0, 0.25); }
+  .tile.down .n { font-family: var(--ww-display); font-size: 2.6cqw; color: var(--ww-gold); text-shadow: 0 0.2cqw 0 var(--ww-gold-deep); }
+  .tile.open { background: var(--ww-cream); color: var(--ww-cream-ink); border: 0.2cqw solid var(--ww-cream-2); font-weight: 900; font-size: 1.7cqw; letter-spacing: -0.01em; }
+  .tile.found { background: #1b1238; border: 0.2cqw dashed var(--ww-line-2); color: var(--ww-text-2); font-weight: 800; font-size: 1.45cqw; flex-direction: column; gap: 0.3cqw; }
+  .tile.found .by { display: flex; align-items: center; gap: 0.5cqw; font-size: 1cqw; color: var(--ww-muted); font-weight: 700; }
+  .tile.found .av { --s: 1.9cqw; }
+  .deck-tile { background: transparent; border: 0.2cqw dashed var(--ww-line); color: var(--ww-muted); font-weight: 800; font-size: 1.2cqw; flex-direction: column; gap: 0.1cqw; }
+  .deck-tile b { font-family: var(--ww-display); font-weight: 400; font-size: 2.4cqw; color: var(--ww-text); line-height: 1; }
 
-  .deck-wrap { display: flex; align-items: center; gap: 1.4cqw; margin-top: 1.8cqw; }
-  .deck { position: relative; width: 9cqw; height: 7.4cqw; }
-  .deck span { position: absolute; inset: 0; border-radius: 1.1cqw; background: linear-gradient(160deg, #2c2547, #221d38);
-    border: 1px solid #3a3160; display: grid; place-items: center; color: rgba(226, 224, 240, 0.28); font-size: 3cqw; }
-  .deck span:nth-child(1) { transform: translate(0.9cqw, 0.9cqw); opacity: 0.5; }
-  .deck span:nth-child(2) { transform: translate(0.45cqw, 0.45cqw); opacity: 0.75; }
-  .deck-wrap .cnt { font-size: 1.6cqw; font-weight: 700; }
-  .deck-wrap .cnt small { display: block; font-size: 1.2cqw; font-weight: 600; color: var(--em-muted); }
+  .row { display: flex; justify-content: center; align-items: flex-end; gap: 1.8cqw; padding-bottom: 1.4cqw; position: relative; }
+  .pod { position: relative; width: 13.4cqw; display: flex; flex-direction: column; align-items: center; }
+  .pod > .av { --s: 5.2cqw; position: relative; z-index: 2; margin-bottom: -0.8cqw; box-shadow: inset 0 0 0 0.2cqw rgba(246, 241, 255, 0.2); }
+  .desk { position: relative; z-index: 1; width: 100%; background: linear-gradient(180deg, var(--ww-cream), var(--ww-cream-2)); color: var(--ww-cream-ink); border-radius: 0.8cqw 0.8cqw 0.3cqw 0.3cqw; clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%); padding: 1.3cqw 0.8cqw 1cqw; display: flex; flex-direction: column; align-items: center; gap: 0.5cqw; }
+  .plate { width: 100%; background: var(--ww-cream-ink); color: var(--ww-gold); font-family: var(--ww-display); font-size: 1.25cqw; letter-spacing: 0.05em; text-transform: uppercase; text-align: center; border-radius: 0.4cqw; padding: 0.35cqw 0.4cqw 0.25cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pts { font-family: var(--ww-display); font-size: 3cqw; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pts small { font-family: var(--ww-ui); font-weight: 800; font-size: 0.9cqw; display: block; text-align: center; color: #6c5d93; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 0.2cqw; }
+  .bulbs { display: none; gap: 0.5cqw; }
+  .lives-on .bulbs { display: flex; }
+  .bulb { width: 1cqw; height: 1cqw; border-radius: 50%; background: #cfc2a6; box-shadow: inset 0 0 0 0.12cqw rgba(37, 26, 71, 0.3); }
+  .bulb.on { background: var(--ww-gold); box-shadow: inset 0 0 0 0.12cqw var(--ww-gold-deep); }
+  .caps { display: flex; min-height: 2.2cqw; }
+  .caps .av { --s: 2.2cqw; margin: 0 -0.25cqw; box-shadow: 0 0 0 0.18cqw var(--ww-cream-2); }
+  .next-tag { position: absolute; top: -1.6cqw; left: 50%; transform: translateX(-50%); font-size: 0.95cqw; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ww-muted); white-space: nowrap; }
+  /* The one glow on the play screen: the spotlight on the active podium. */
+  .pod.active::before { content: ""; position: absolute; left: 50%; bottom: 30%; width: 24cqw; height: 31cqw; transform: translateX(-50%); background: linear-gradient(0deg, rgba(255, 201, 60, 0.30), rgba(255, 201, 60, 0) 92%); clip-path: polygon(41% 0, 59% 0, 100% 100%, 0 100%); pointer-events: none; z-index: 0; }
+  .pod.active::after { content: ""; position: absolute; left: 50%; bottom: -1.2cqw; width: 22cqw; height: 4cqw; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255, 201, 60, 0.38), transparent); pointer-events: none; z-index: 0; }
+  .pod.active .plate { background: var(--ww-gold); color: var(--ww-gold-ink); }
+  .tv-toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tv-toolbar .label { margin: 0; }
+  .tv-toolbar .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 
-  /* Empire rail */
-  .rail { display: flex; flex-direction: column; gap: 1cqw; }
-  .rail .rail-h { margin: 0 0 0.4cqw; font-size: 1.3cqw; color: var(--em-muted); font-weight: 700; }
-  .emp { display: flex; align-items: center; gap: 0.8cqw; padding: 0.9cqw 1cqw; border-radius: 1cqw;
-    background: var(--em-surface); border: 1px solid var(--em-line); }
-  .emp.active { background: var(--em-surface-alt); border-color: rgba(157, 125, 252, 0.5); }
-  .emp .lead { --s: 3.8cqw; }
-  .emp .name { font-size: 1.5cqw; font-weight: 700; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .emp .members { display: flex; }
-  .emp .members .av { --s: 2.6cqw; margin-left: -0.7cqw; box-shadow: 0 0 0 0.25cqw var(--em-surface); }
-  .emp .size { font-size: 1.9cqw; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2cqw; text-align: right; }
-  .emp .crown { color: var(--em-violet); font-size: 1.5cqw; }
+  /* Tile specimens */
+  .specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+  .spec-card { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 14px; padding: 18px; }
+  .spec-card .demo { container-type: inline-size; margin-bottom: 12px; }
+  .spec-card .demo .tile { min-height: 34cqw; border-radius: 4cqw; font-size: 9cqw; padding: 4cqw; gap: 3cqw; }
+  .spec-card .demo .tile.down .n { font-size: 15cqw; }
+  .spec-card .demo .tile.found { font-size: 8cqw; }
+  .spec-card .demo .tile.found .by { font-size: 5cqw; gap: 2cqw; }
+  .spec-card .demo .tile.found .av { --s: 9cqw; }
+  .spec-card .demo .deck-tile b { font-size: 14cqw; }
+  .spec-card .demo .deck-tile { font-size: 6cqw; }
+  .spec-card p { margin: 0; font-size: 14px; color: var(--ww-text-2); }
+  .spec-card p b { color: var(--ww-text); }
 
-  /* ---------- word chip specimens (outside the TV frame) ---------- */
-  .specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
-  .spec-card { background: var(--em-surface); border: 1px solid var(--em-line); border-radius: var(--em-r-md); padding: 18px; }
-  .spec-card .demo { container-type: inline-size; width: 100%; margin-bottom: 12px; }
-  .spec-card .demo .w { font-size: 9cqw; min-height: 30cqw; border-radius: 5cqw; padding: 4cqw 5cqw; gap: 4cqw; }
-  .spec-card .demo .w.face { font-size: 13cqw; }
-  .spec-card .demo .w.face .n { font-size: 5cqw; right: 4cqw; bottom: 2.5cqw; }
-  .spec-card .demo .w.claimed .av { --s: 14cqw; }
-  .spec-card .demo .w.claimed .tag { font-size: 4.6cqw; }
-  .spec-card p { margin: 0; font-size: 14px; color: var(--em-text-2); }
-  .spec-card p b { color: var(--em-text); }
-
-  /* ---------- phone frames ---------- */
-  .phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; align-items: start; }
-  .phone-cap { font-size: 13px; color: var(--em-muted); margin: 0 0 10px; }
-  .phone { width: 100%; max-width: 300px; aspect-ratio: 9 / 18.5; border-radius: 34px; background: #0f0e17;
-    border: 1px solid var(--em-line); padding: 14px; }
-  .screen { height: 100%; border-radius: 24px; background: var(--em-void); padding: 18px 16px 16px;
-    display: flex; flex-direction: column; gap: 14px; overflow: hidden; position: relative; }
-  .sheet-top { display: flex; align-items: center; justify-content: space-between; }
-  .sheet-top b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; font-size: 13px;
-    font-weight: 700; background: var(--em-surface-alt); color: var(--em-text-2); font-variant-numeric: tabular-nums; }
-  .q { font-size: 13px; font-weight: 700; color: var(--em-muted); margin: 0 0 -6px; }
+  /* Phones */
+  .phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; align-items: start; }
+  .phone { width: 100%; max-width: 300px; aspect-ratio: 9 / 18.5; border-radius: 34px; background: #07040f; border: 1px solid var(--ww-line); padding: 13px; }
+  .screen { height: 100%; border-radius: 24px; background: linear-gradient(180deg, #1c1140, var(--ww-stage) 40%); padding: 16px 15px 15px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .top b { font-family: var(--ww-display); font-weight: 400; font-size: 19px; color: var(--ww-gold); text-transform: uppercase; letter-spacing: 0.02em; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 800; background: var(--ww-raised-2); color: var(--ww-text-2); font-variant-numeric: tabular-nums; }
+  .my-lives { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: var(--ww-text-2); }
+  .my-lives .bulb { width: 13px; height: 13px; background: #3a2d63; box-shadow: none; }
+  .my-lives .bulb.on { background: var(--ww-gold); }
+  .q { font-size: 12.5px; font-weight: 800; color: var(--ww-muted); margin: 0 0 -5px; letter-spacing: 0.02em; }
   .targets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .tgt { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 8px; border-radius: var(--em-r-sm);
-    background: var(--em-surface); border: 1px solid var(--em-line); font-size: 12px; font-weight: 700; color: var(--em-text-2);
-    position: relative; cursor: pointer; transition: border-color 160ms var(--em-ease), background 160ms var(--em-ease); }
-  .tgt .av { --s: 38px; }
-  .tgt.sel { border-color: var(--em-violet); background: var(--em-violet-wash); color: var(--em-text); }
-  .tgt.sel::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%;
-    background: var(--em-violet); }
-  .field { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 12px 14px; border-radius: var(--em-r-sm);
-    background: var(--em-surface); border: 1.5px solid var(--em-line-strong); font-size: 18px; font-weight: 700; }
-  .field .caret { width: 2px; height: 22px; background: var(--em-violet); animation: blink 1s steps(1) infinite; }
-  .field .placeholder { color: var(--em-muted); font-weight: 600; }
-  .field.err-amber { border-color: var(--em-amber); }
-  .msg { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 600; line-height: 1.35; margin-top: -4px; }
-  .msg i { font-size: 18px; flex: none; margin-top: 0; }
-  .msg small { display: block; color: var(--em-muted); font-weight: 600; font-size: 12.5px; }
-  .msg.amber { color: var(--em-amber); }
-  .btn { margin-top: auto; height: 56px; border: 0; border-radius: var(--em-r-md); font-family: inherit; font-size: 18px;
-    font-weight: 800; letter-spacing: -0.01em; display: flex; align-items: center; justify-content: center; gap: 8px;
-    background: var(--em-violet); color: var(--em-violet-ink); cursor: pointer; box-shadow: 0 4px 10px rgba(4, 3, 12, 0.5);
-    transition: transform 120ms var(--em-ease); }
-  .btn:active { transform: translateY(1px) scale(0.99); }
-  .btn[disabled] { background: var(--em-surface-alt); color: var(--em-muted); box-shadow: none; cursor: not-allowed; }
+  .tgt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px 8px; border-radius: 10px; background: var(--ww-raised); border: 1.5px solid var(--ww-line); font-size: 12px; font-weight: 800; color: var(--ww-text-2); }
+  .tgt .av { --s: 36px; }
+  .tgt.sel { border-color: var(--ww-gold); background: rgba(255, 201, 60, 0.1); color: var(--ww-text); }
+  .field { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 12px 14px; border-radius: 12px; background: var(--ww-cream); color: var(--ww-cream-ink); border: 2px solid var(--ww-cream-2); font-size: 18px; font-weight: 800; }
+  .field .caret { width: 2px; height: 22px; background: var(--ww-cream-ink); animation: blink 1s steps(1) infinite; }
+  .field.huh { border-color: var(--ww-lilac); box-shadow: 0 0 0 2px rgba(184, 165, 255, 0.35); }
+  .msg { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 700; line-height: 1.35; margin-top: -2px; color: var(--ww-lilac); }
+  .msg i { font-size: 18px; flex: none; }
+  .msg small { display: block; color: var(--ww-muted); font-weight: 700; font-size: 12.5px; }
+  .buzzer { margin-top: auto; min-height: 62px; border: 0; border-radius: 999px; font-family: var(--ww-display); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; display: flex; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(180deg, #ffd65e, var(--ww-gold)); color: var(--ww-gold-ink); box-shadow: inset 0 -5px 0 var(--ww-gold-deep), 0 4px 10px rgba(4, 2, 14, 0.5); }
+  .full { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
+  .full .big-ic { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; font-size: 44px; }
+  .full .title { margin: 0; font-family: var(--ww-display); font-size: 26px; line-height: 1.05; text-transform: uppercase; }
+  .full p { margin: 0; color: var(--ww-text-2); font-size: 15px; font-weight: 600; max-width: 23ch; }
+  .full p em { font-style: normal; color: var(--ww-text); font-weight: 800; }
+  .poorly .big-ic { background: rgba(255, 79, 98, 0.14); color: var(--ww-red); }
+  .poorly .title { color: var(--ww-red); }
+  .gotit .big-ic { background: rgba(57, 217, 138, 0.14); color: var(--ww-green); }
+  .gotit .title { color: var(--ww-green); }
+  .after { font-size: 12.5px; color: var(--ww-muted); font-weight: 700; }
+  .wait-card { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 14px; padding: 14px; }
+  .wait-card .k { margin: 0 0 4px; font-size: 13px; font-weight: 800; color: var(--ww-muted); }
+  .wait-card .big { font-family: var(--ww-display); font-size: 20px; line-height: 1.1; text-transform: uppercase; }
+  .partner { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .partner li { background: var(--ww-cream); color: var(--ww-cream-ink); border-radius: 8px; padding: 7px 10px; font-weight: 800; font-size: 15px; }
+  .slot { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border-radius: 12px; background: var(--ww-cream); color: var(--ww-cream-ink); font-weight: 800; font-size: 16px; }
+  .slot .k { font-family: var(--ww-display); font-size: 14px; color: var(--ww-gold-deep); }
+  .slot .cnt { margin-left: auto; font-size: 11.5px; font-weight: 700; color: #6c5d93; }
 
-  .full-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
-  .full-state .big-ic { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; }
-  .full-state .title { color: var(--em-text); max-width: none; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
-  .full-state p { margin: 0; color: var(--em-text-2); font-size: 15px; max-width: 22ch; }
-  .full-state p em { font-style: normal; color: var(--em-text); font-weight: 700; }
-  .poorly .big-ic { background: rgba(255, 125, 110, 0.14); color: var(--em-coral); }
-  .poorly .title { color: var(--em-coral); }
-  .gotem .big-ic { background: rgba(122, 240, 192, 0.14); color: var(--em-mint); }
-  .gotem .title { color: var(--em-mint); }
-  .wait .big-ic { background: var(--em-surface-alt); color: var(--em-text-2); }
-  .after { font-size: 12.5px; color: var(--em-muted); font-weight: 600; }
-
-  .copy-list { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; max-width: 760px; }
-  .copy-list li { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 12px 14px; border-radius: var(--em-r-sm);
-    background: var(--em-surface); border: 1px solid var(--em-line); font-size: 14px; }
-  .copy-list li b { color: var(--em-text); }
-  .copy-list li span { color: var(--em-text-2); }
-  .copy-list .k { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
-
-  /* ---------- demos ---------- */
+  /* Demos */
   .demo-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-  .demo-head .tv-label { margin: 0; }
-  .replay { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px;
-    border-radius: 99px; border: 1px solid var(--em-line-strong); background: var(--em-surface); color: var(--em-text);
-    font-family: inherit; font-weight: 700; font-size: 14px; cursor: pointer; transition: background 160ms var(--em-ease); }
-  .replay:hover { background: var(--em-surface-alt); }
+  .demo-head .label { margin: 0; }
+  .demo-head .btn-ghost { margin-left: auto; }
+  .cap-mid { display: grid; grid-template-columns: 25cqw 1fr; gap: 3cqw; align-items: center; padding-top: 2cqw; }
+  .cap-word { display: flex; justify-content: center; }
+  .cap-word .tile { width: 26cqw; min-height: 11cqw; font-size: 2.6cqw; border-radius: 1.4cqw; }
+  .cap-word .tile.down .n { font-size: 4.4cqw; }
+  .cap-word .tile.found { font-size: 2.4cqw; }
+  .cap-word .tile.found .by { font-size: 1.4cqw; }
+  .cap-word .tile.found .av { --s: 2.8cqw; }
+  .rv-card { position: absolute; z-index: 5; opacity: 0; border-radius: 0.9cqw; display: grid; place-items: center; background: linear-gradient(180deg, #33246e, var(--ww-tile)); border: 0.2cqw solid var(--ww-tile-edge); }
+  .rv-card span { font-family: var(--ww-display); color: var(--ww-gold); font-size: 2.6cqw; text-shadow: 0 0.2cqw 0 var(--ww-gold-deep); }
+  /* The reveal moment's one glow: the new word in the spotlight. */
+  .rv-front { position: absolute; z-index: 6; left: 50%; top: 44%; opacity: 0; transform: translate(-50%, -50%) rotateY(-90deg); padding: 2.6cqw 5cqw 3cqw; border-radius: 2cqw; white-space: nowrap; background: var(--ww-cream); color: var(--ww-cream-ink); font-weight: 900; font-size: 5.6cqw; letter-spacing: -0.03em; line-height: 1; border: 0.3cqw solid var(--ww-gold);
+              box-shadow: 0 0 0 0.4cqw rgba(255, 201, 60, 0.18), 0 1.6cqw 6cqw rgba(255, 201, 60, 0.35); }
+  .rv-front small { display: block; font-family: var(--ww-display); font-weight: 400; font-size: 1.3cqw; letter-spacing: 0.1em; color: var(--ww-gold-deep); text-transform: uppercase; margin-bottom: 1cqw; text-align: center; }
 
-  .elim-tv .tv-inner { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .elim-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqw; align-items: center; }
-  .elim-rail { display: flex; flex-direction: column; gap: 1.4cqw; }
-  .elim-rail .emp { padding: 1.3cqw 1.5cqw; }
-  .elim-rail .emp .lead { --s: 5.2cqw; }
-  .elim-rail .emp .name { font-size: 2.2cqw; }
-  .elim-rail .emp .members .av { --s: 3.8cqw; margin-left: -1cqw; }
-  .elim-rail .emp .size { font-size: 2.8cqw; min-width: 3cqw; }
-  .elim-word { display: flex; flex-direction: column; align-items: center; gap: 1.4cqw; text-align: center; }
-  .elim-word .w { font-size: 3.6cqw; min-height: 12cqw; padding: 1.6cqw 2.6cqw; border-radius: 1.6cqw; }
-  .elim-word .w.claimed .av { --s: 6cqw; }
-  .elim-word .w.claimed .tag { font-size: 1.6cqw; }
-  .elim-word .call { font-size: 2.4cqw; font-weight: 800; letter-spacing: -0.02em; color: var(--em-mint); min-height: 3.2cqw; }
-  .elim-word .call.pending { color: var(--em-text-2); font-weight: 700; }
-
-  .reveal-tv .tv-inner { display: block; }
-  .rv-board { position: absolute; left: 3.6cqw; top: 3.2cqw; right: 3.6cqw; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2cqw; }
-  .rv-board .w { min-height: 6.6cqw; font-size: 1.8cqw; }
-  .rv-deck { position: absolute; left: 3.6cqw; bottom: 3.6cqw; display: flex; align-items: center; gap: 1.4cqw; }
-  .rv-deck .deck-wrap { margin: 0; }
-  .rv-cap { position: absolute; left: 0; right: 0; top: 56%; text-align: center; font-size: 1.7cqw; font-weight: 700;
-    color: var(--em-text-2); opacity: 0; }
-  .rv-card { position: absolute; left: 3.6cqw; bottom: 3.6cqw; width: 9cqw; height: 7.4cqw; perspective: 120cqw; opacity: 0; }
-  .rv-card .side { position: absolute; inset: 0; border-radius: 1.1cqw; display: grid; place-items: center; }
-  .rv-card .back { background: linear-gradient(160deg, #2c2547, #221d38); border: 1px solid #3a3160; color: rgba(226, 224, 240, 0.32); font-size: 3cqw; }
-  /* The face is its own element at reading size, so the word is never a scaled-up bitmap of a small chip.
-     The back card travels and turns edge-on, then the face turns in from the other edge. */
-  .rv-front { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) perspective(120cqw) rotateY(-90deg);
-    opacity: 0; padding: 3.2cqw 5cqw; border-radius: 2.2cqw; white-space: nowrap;
-    background: var(--em-surface-alt); border: 1px solid var(--em-violet);
-    font-weight: 800; font-size: 6.4cqw; letter-spacing: -0.035em; line-height: 1; color: var(--em-text);
-    box-shadow: 0 0 0 0.3cqw rgba(157, 125, 252, 0.2), 0 2cqw 7cqw rgba(157, 125, 252, 0.38); }
-
-  /* ---------- results ---------- */
+  /* Results */
   .results { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; }
-  .panel { background: var(--em-surface); border: 1px solid var(--em-line); border-radius: var(--em-r-lg); padding: 26px; }
-  .panel h3 { display: flex; align-items: center; gap: 8px; color: var(--em-text); font-size: 20px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 4px; }
-  .panel .sub { color: var(--em-muted); font-size: 14px; margin: 0 0 22px; }
-  .podium { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; align-items: end; }
-  .step { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .step .av { --s: 54px; }
-  .step .plinth { width: 100%; border-radius: var(--em-r-md) var(--em-r-md) 6px 6px; background: var(--em-surface-alt);
-    border: 1px solid var(--em-line-strong); display: grid; place-items: center; font-weight: 800; font-size: 26px;
-    font-variant-numeric: tabular-nums; color: var(--em-text-2); }
-  .step .nm { font-weight: 700; font-size: 15px; }
-  .step .note { font-size: 12.5px; color: var(--em-muted); font-weight: 600; margin-top: -6px; }
-  .step.p1 .av { --s: 76px; box-shadow: 0 0 0 3px var(--em-violet), 0 10px 44px rgba(157, 125, 252, 0.6); }
-  .step.p1 .plinth { height: 120px; background: linear-gradient(180deg, #3a2f6b, #2a2350); border-color: rgba(157, 125, 252, 0.55); color: var(--em-text); font-size: 34px; }
-  .step.p1 .nm { font-size: 18px; font-weight: 800; }
-  .step.p2 .plinth { height: 84px; }
-  .step.p3 .plinth { height: 62px; }
+  .panel { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 20px; padding: 26px; position: relative; overflow: hidden; }
+  .panel h3 { margin: 0 0 2px; font-family: var(--ww-display); font-weight: 400; font-size: 22px; color: var(--ww-gold); text-transform: uppercase; letter-spacing: 0.02em; }
+  .panel .sub { color: var(--ww-muted); font-size: 14px; margin: 0 0 24px; font-weight: 600; }
+  .podium { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; align-items: end; position: relative; }
+  .step { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; }
+  .step .av { --s: 54px; z-index: 1; }
+  .step .nm { font-weight: 800; font-size: 15px; z-index: 1; }
+  .step .note { font-size: 12.5px; color: var(--ww-muted); font-weight: 700; margin-top: -6px; z-index: 1; }
+  .step .block { width: 100%; z-index: 1; border-radius: 10px 10px 4px 4px; background: linear-gradient(180deg, var(--ww-cream), var(--ww-cream-2)); color: var(--ww-cream-ink); display: grid; place-items: center; font-family: var(--ww-display); font-size: 26px; }
+  .step.p1 .av { --s: 76px; }
+  .step.p1 .nm { font-size: 18px; }
+  .step.p1 .block { height: 118px; font-size: 36px; background: linear-gradient(180deg, #ffd65e, var(--ww-gold)); color: var(--ww-gold-ink); }
+  .step.p2 .block { height: 82px; } .step.p3 .block { height: 60px; }
+  /* The results screen's one glow: the winner's spotlight. */
+  .step.p1::before { content: ""; position: absolute; left: 50%; bottom: 40px; width: 220px; height: 300px; transform: translateX(-50%); background: linear-gradient(0deg, rgba(255, 201, 60, 0.3), rgba(255, 201, 60, 0) 90%); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); pointer-events: none; }
   .rest { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 6px; }
-  .rest li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--em-r-sm); font-weight: 700; font-size: 15px; }
-  .rest li:nth-child(odd) { background: rgba(255, 255, 255, 0.02); }
-  .rest .rk { width: 22px; color: var(--em-muted); font-variant-numeric: tabular-nums; }
-  .rest .why { margin-left: auto; color: var(--em-muted); font-weight: 600; font-size: 13px; }
-
+  .rest li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; font-weight: 800; font-size: 15px; }
+  .rest li:nth-child(odd) { background: rgba(255, 255, 255, 0.03); }
+  .rest .rk { width: 22px; color: var(--ww-muted); font-variant-numeric: tabular-nums; }
+  .rest .why { margin-left: auto; color: var(--ww-muted); font-weight: 700; font-size: 13px; }
   table.overall { width: 100%; border-collapse: collapse; font-size: 15px; }
-  .overall th { text-align: right; font-size: 12.5px; color: var(--em-muted); font-weight: 700; padding: 0 10px 10px; border-bottom: 1px solid var(--em-line); }
+  .overall th { text-align: right; font-size: 12.5px; color: var(--ww-muted); font-weight: 800; padding: 0 10px 10px; border-bottom: 1px solid var(--ww-line); }
   .overall th:first-child { text-align: left; padding-left: 0; }
-  .overall td { padding: 10px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; border-bottom: 1px solid rgba(45, 44, 68, 0.6); }
+  .overall td { padding: 10px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; border-bottom: 1px solid rgba(58, 42, 110, 0.6); }
   .overall td:first-child { text-align: left; padding-left: 0; }
   .overall .pl { display: flex; align-items: center; gap: 10px; }
-  .overall .acc { display: block; font-size: 12px; color: var(--em-muted); font-weight: 600; }
-  .overall .top { color: var(--em-violet); }
-  .overall .top i { font-size: 14px; vertical-align: -1px; margin-right: 4px; }
+  .overall .acc { display: block; font-size: 12px; color: var(--ww-muted); font-weight: 700; }
+  .overall .lead { color: var(--ww-gold); }
+  .overall .lead i { font-size: 13px; margin-right: 4px; vertical-align: -1px; }
+  .results-host { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
+  .results-host .barry { --s: 92px; }
+  .results-host .bubble { flex: 1; font-size: 17px; }
 
-  /* ---------- motion ---------- */
+  .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .line { background: var(--ww-raised); border: 1px solid var(--ww-line); border-radius: 12px; padding: 14px 16px; }
+  .line .k { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: var(--ww-muted); letter-spacing: 0.03em; text-transform: uppercase; display: flex; gap: 6px; align-items: center; }
+  .line p { margin: 0; font-weight: 700; font-size: 16px; }
+
   @keyframes blink { 50% { opacity: 0; } }
-  @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); }
-    60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
-  .shake { animation: shake 380ms var(--em-ease) 1; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .field .caret { animation: none; }
-    .shake { animation: none; }
-  }
-
-  @media (max-width: 820px) {
-    .mast { grid-template-columns: 1fr; }
-    .mast h1 { font-size: 48px; }
-    .type-row { grid-template-columns: 1fr; gap: 6px; }
-    .t-reveal { font-size: 60px; }
-    .results { grid-template-columns: 1fr; }
-    .copy-list li { grid-template-columns: 1fr; gap: 4px; }
+  @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+  .shake { animation: shake 380ms var(--ww-ease) 1; }
+  @media (prefers-reduced-motion: reduce) { .field .caret, .shake, .barry.talking .mouth { animation: none; } }
+  @media (max-width: 860px) {
+    .mast { grid-template-columns: 1fr; } .logo .l2 { font-size: 46px; }
+    .type-row { grid-template-columns: 1fr; gap: 6px; } .t-display { font-size: 42px; }
+    .results { grid-template-columns: 1fr; } .host-demo { grid-template-columns: 1fr; justify-items: start; }
   }
 </style>
 </head>
 <body>
 <div class="page">
-
   <header class="mast">
-    <div class="emblem" aria-hidden="true">
-      <div class="mask sad"><i class="ph-bold ph-mask-sad"></i></div>
-      <div class="mask happy"><i class="ph-bold ph-mask-happy"></i></div>
-    </div>
-    <div>
-      <h1>Empires</h1>
-      <p>Everyone hides behind a word. Find who wrote it and their whole empire joins yours. The original's violet night and its two masks, rebuilt for a TV and a room full of phones.</p>
+    <div class="marquee"><div class="logo"><span class="l1">Whose</span><span class="l2">Word</span><span class="l3">Is it anyway?</span></div></div>
+    <div class="mast-copy">
+      <p><b>A cheesy late-night quiz show</b> where everyone wrote the questions and nobody remembers them. One spotlight, a big board of words, a podium for every player and a host who would rather be anywhere else.</p>
+      <p>Points totally matter. Barry says so.</p>
     </div>
   </header>
 
-  <!-- ================= PALETTE ================= -->
   <section>
     <h2>Palette</h2>
-    <p class="lede">The ground is the original "Void" theme, unchanged. Violet is the only game accent and the only colour that ever glows. Three outcome inks each mean exactly one thing. Players are never told apart by colour: avatar and name carry identity.</p>
+    <p class="lede">A dark studio lit by one spotlight. Stage gold is the accent and the only thing that ever glows, always as a spotlight. Cream is the physical stuff: podiums, word tiles, Barry's bubble. Three outcome inks, one meaning each. Players are never told apart by colour: every podium is the same.</p>
     <div class="swatches">
-      <div class="sw"><div class="chip" style="background:#16151f;border-bottom:1px solid var(--em-line)"></div><div class="meta"><b>Void</b>#16151f <span>ground</span></div></div>
-      <div class="sw"><div class="chip" style="background:#1e1d2b"></div><div class="meta"><b>Surface</b>#1e1d2b <span>panels, claimed</span></div></div>
-      <div class="sw"><div class="chip" style="background:#242334"></div><div class="meta"><b>Surface alt</b>#242334 <span>open words</span></div></div>
-      <div class="sw"><div class="chip" style="background:linear-gradient(160deg,#2c2547,#221d38)"></div><div class="meta"><b>Mask</b>#2c2547 <span>face-down words</span></div></div>
-      <div class="sw"><div class="chip" style="background:#e2e0f0"></div><div class="meta"><b>Text</b>#e2e0f0 <span>13.9:1 on void</span></div></div>
-      <div class="sw"><div class="chip" style="background:#8f8cb5"></div><div class="meta"><b>Muted</b>#8f8cb5 <span>5.7:1, lifted from #6b6990</span></div></div>
-      <div class="sw"><div class="chip" style="background:#9d7dfc"></div><div class="meta"><b>Violet</b>#9d7dfc <span>the one accent, the one glow</span></div></div>
-      <div class="sw"><div class="chip" style="background:#7af0c0"></div><div class="meta"><b>Mint</b>#7af0c0 <span>correct, captured</span></div></div>
-      <div class="sw"><div class="chip" style="background:#f2c46d"></div><div class="meta"><b>Amber</b>#f2c46d <span>no such word, try again</span></div></div>
-      <div class="sw"><div class="chip" style="background:#ff7d6e"></div><div class="meta"><b>Coral</b>#ff7d6e <span>chose poorly, turn lost</span></div></div>
+      <div class="sw"><div class="chip" style="background:#140c2b;border-bottom:1px solid var(--ww-line)"></div><div class="meta"><b>Studio</b>#140c2b <span>ground</span></div></div>
+      <div class="sw"><div class="chip" style="background:#211543"></div><div class="meta"><b>Stage</b>#211543 <span>panels, phone cards</span></div></div>
+      <div class="sw"><div class="chip" style="background:linear-gradient(180deg,#33246e,#2a1d5c)"></div><div class="meta"><b>Board tile</b>#2a1d5c <span>face-down words</span></div></div>
+      <div class="sw"><div class="chip" style="background:#f4ead6"></div><div class="meta"><b>Podium cream</b>#f4ead6 <span>ink #251a47, 13.4:1</span></div></div>
+      <div class="sw"><div class="chip" style="background:#ffc93c"></div><div class="meta"><b>Stage gold</b>#ffc93c <span>accent, spotlight, 12.2:1</span></div></div>
+      <div class="sw"><div class="chip" style="background:#f6f1ff"></div><div class="meta"><b>Text</b>#f6f1ff <span>16.8:1 on studio</span></div></div>
+      <div class="sw"><div class="chip" style="background:#9a8fc4"></div><div class="meta"><b>Muted</b>#9a8fc4 <span>6.4:1 on studio</span></div></div>
+      <div class="sw"><div class="chip" style="background:#39d98a"></div><div class="meta"><b>Ding green</b>#39d98a <span>correct</span></div></div>
+      <div class="sw"><div class="chip" style="background:#ff4f62"></div><div class="meta"><b>Buzzer red</b>#ff4f62 <span>chose poorly</span></div></div>
+      <div class="sw"><div class="chip" style="background:#b8a5ff"></div><div class="meta"><b>Huh lilac</b>#b8a5ff <span>no such word, retry</span></div></div>
     </div>
   </section>
 
-  <!-- ================= TYPE ================= -->
   <section>
     <h2>Type</h2>
-    <p class="lede">Manrope, the original's heading face, does everything: display, UI and numbers. Weight steps are 600 / 700 / 800, never lighter on the TV. Every score uses tabular numerals so columns never jitter as they count up.</p>
-    <div class="type-row"><div class="spec">Reveal word<br>TV, 800, -0.035em</div><div class="t-reveal">volcano</div></div>
-    <div class="type-row"><div class="spec">Headline<br>TV, 800</div><div class="t-head">Ana's empire is yours</div></div>
-    <div class="type-row"><div class="spec">Turn banner<br>TV, 700</div><div class="t-banner">Marko is guessing</div></div>
-    <div class="type-row"><div class="spec">Word chip<br>TV, 700</div><div class="t-chip">grandma's slippers</div></div>
-    <div class="type-row"><div class="spec">Phone body<br>500 to 700</div><div class="t-body">That word isn't on the board. 2 tries left this turn.</div></div>
-    <div class="type-row"><div class="spec">Numbers<br>800, tabular</div><div class="t-num num">12 &nbsp;7 &nbsp;4/9</div></div>
+    <p class="lede">Bowlby One is the show: the logo, name plates and every big number. Figtree carries the words players wrote and everything you read on a phone, because a player's word has to be legible before it is stylish. Scores use tabular numerals.</p>
+    <div class="type-row"><div class="spec">Show display<br>Bowlby One, caps</div><div class="t-display">Whose word?</div></div>
+    <div class="type-row"><div class="spec">Word tile<br>Figtree 900</div><div class="t-tile">grandma's slippers</div></div>
+    <div class="type-row"><div class="spec">Name plate<br>Bowlby One, caps</div><div class="t-plate">Marko</div></div>
+    <div class="type-row"><div class="spec">Barry's caption<br>Figtree 700</div><div class="t-caption">No. Wrong. Sit down.</div></div>
+    <div class="type-row"><div class="spec">Phone body<br>Figtree 600 to 800</div><div class="t-body">That word isn't on the board. 2 tries left this turn.</div></div>
+    <div class="type-row"><div class="spec">Score<br>Bowlby One, tabular</div><div class="t-num num">7 &nbsp;12 &nbsp;3</div></div>
   </section>
 
-  <!-- ================= WORD CHIPS ================= -->
   <section>
-    <h2>Words</h2>
-    <p class="lede">A word is in one of three states. Face-down is a mask: it says a word sits here and nothing else, which is the memory game. Claimed words unmask to their author.</p>
+    <h2>Barry, your host</h2>
+    <p class="lede">Always grumpy, very rarely impressed. He roasts guesses, memory and slowness, never the words people wrote. His captions type out as he says them, never all at once. In the game his voice is a bundled Piper voice; this page can borrow the browser's voice as a stand-in.</p>
+    <div class="host-demo">
+      <div class="barry" id="barryMain"><div class="suit"></div><div class="shirt"></div><div class="neck"></div><div class="tie"></div><div class="ear l"></div><div class="ear r"></div><div class="head"><div class="tuft l"></div><div class="tuft r"></div><div class="shine"></div><div class="brow l"></div><div class="brow r"></div><div class="eye l"></div><div class="eye r"></div><div class="nose"></div><div class="stache"></div><div class="mouth"></div></div></div>
+      <div>
+        <div class="bubble tail-left"><span class="who" id="mainMoment">Game start</span><span class="cap" id="mainCap">Welcome to Whose Word Is It Anyway. I'm Barry. I was told there'd be snacks.</span></div>
+        <div class="host-controls">
+          <button class="btn-ghost" type="button" id="nextLine"><i class="ph-bold ph-microphone-stage"></i>Next line</button>
+          <label class="switch"><input type="checkbox" id="voiceOn">Read aloud (browser voice stands in for Piper)</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The main screen</h2>
+    <p class="lede">The TV during play. The whole room stands in turn order along the podium row, each with points; lives show as bulbs only when the host turns them on. The active player stands in the spotlight, which is the screen's one glow, and the next player up is tagged. Barry comments from the left, the board holds the words.</p>
+    <div class="tv-toolbar">
+      <p class="label">TV, 16:9. 6 players x 3 words, Memory board, Ivo already captured by Marko</p>
+      <div class="right"><label class="switch"><input type="checkbox" id="livesToggle" checked>Show lives on TV</label><button class="btn-ghost" type="button" id="tvSay"><i class="ph-bold ph-play"></i>Barry speaks</button></div>
+    </div>
+    <div class="tv lives-on" id="tvMain"><div class="tv-inner">
+      <div class="topbar">
+        <div class="mini">Whose Word<small>is it anyway?</small></div>
+        <div class="info"><span><b>10</b> words still hidden</span><div class="timer"><div style="display:flex;justify-content:space-between"><span>Marko's turn</span><b>58s</b></div><div class="bar"><i></i></div></div></div>
+      </div>
+      <div class="mid">
+        <div class="host-col">
+          <div class="bubble"><span class="who">Barry</span><span class="cap" id="tvCap">Marko. Go on then.</span></div>
+          <div class="barry" id="barryTv"><div class="suit"></div><div class="shirt"></div><div class="neck"></div><div class="tie"></div><div class="ear l"></div><div class="ear r"></div><div class="head"><div class="tuft l"></div><div class="tuft r"></div><div class="shine"></div><div class="brow l"></div><div class="brow r"></div><div class="eye l"></div><div class="eye r"></div><div class="nose"></div><div class="stache"></div><div class="mouth"></div></div></div>
+        </div>
+        <div class="board">
+          <div class="tile down"><span class="n">1</span></div>
+          <div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
+          <div class="tile down"><span class="n">3</span></div>
+          <div class="tile down"><span class="n">4</span></div>
+          <div class="tile found">tax returns<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
+          <div class="tile down"><span class="n">6</span></div>
+          <div class="tile down"><span class="n">7</span></div>
+          <div class="tile deck-tile"><b class="num">10</b>still hidden</div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="pod"><span class="av"><i class="ph-fill ph-cat"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb"></b></div><div class="plate">Ana</div><div class="pts num">2<small>points</small></div><div class="caps"></div></div></div>
+        <div class="pod active"><span class="av"><i class="ph-fill ph-dog"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div><div class="plate">Marko</div><div class="pts num">5<small>points</small></div><div class="caps"><span class="av"><i class="ph-fill ph-bird"></i></span></div></div></div>
+        <div class="pod"><span class="next-tag">Next up</span><span class="av"><i class="ph-fill ph-fish"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div><div class="plate">Lea</div><div class="pts num">0<small>points</small></div><div class="caps"></div></div></div>
+        <div class="pod"><span class="av"><i class="ph-fill ph-horse"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div><div class="plate">Joe</div><div class="pts num">1<small>points</small></div><div class="caps"></div></div></div>
+        <div class="pod"><span class="av"><i class="ph-fill ph-rabbit"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div><div class="plate">Sara</div><div class="pts num">0<small>points</small></div><div class="caps"></div></div></div>
+      </div>
+    </div></div>
+  </section>
+  <section>
+    <h2>Board tiles</h2>
+    <p class="lede">Words live on the big board. Face-down is the memory game: a number, so the room can say "number four". Found tiles step back so the live ones lead.</p>
     <div class="specimens">
-      <div class="spec-card">
-        <div class="demo"><div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#3</span></div></div>
-        <p><b>Face-down</b> (Memory board). Shown after the reveal pass. Only a slot number, so people can say "number three".</p>
-      </div>
-      <div class="spec-card">
-        <div class="demo"><div class="w open">volcano</div></div>
-        <p><b>Open</b> (Open board setting, and during a reveal). Printed, author unknown, guessable.</p>
-      </div>
-      <div class="spec-card">
-        <div class="demo"><div class="w claimed"><span class="av"><i class="ph-fill ph-cat"></i></span><span>volcano<span class="tag">Ana's</span></span></div></div>
-        <p><b>Claimed</b>. Author found, no longer guessable. Quietest of the three so live words lead.</p>
-      </div>
-      <div class="spec-card">
-        <div class="demo"><div class="deck-wrap" style="margin:0;font-size:3.5cqw;gap:5cqw"><div class="deck" style="width:34cqw;height:28cqw"><span style="border-radius:4cqw;font-size:11cqw"><i class="ph-fill ph-mask-happy"></i></span><span style="border-radius:4cqw;font-size:11cqw"><i class="ph-fill ph-mask-happy"></i></span><span style="border-radius:4cqw;font-size:11cqw"><i class="ph-fill ph-mask-happy"></i></span></div><div class="cnt num" style="font-size:7cqw">9<small style="font-size:4.6cqw">still hidden</small></div></div></div>
-        <p><b>Hidden pool</b>. A deck with a count. Each elimination deals one card off the top.</p>
-      </div>
+      <div class="spec-card"><div class="demo"><div class="tile down"><span class="n">4</span></div></div><p><b>Face-down</b> (Memory board). After the reveal pass. A number and nothing else.</p></div>
+      <div class="spec-card"><div class="demo"><div class="tile open">volcano</div></div><p><b>Open</b> (Open board, and during a reveal). Printed, author unknown, guessable.</p></div>
+      <div class="spec-card"><div class="demo"><div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div></div><p><b>Found</b>. Author known, one of their lives gone, no longer guessable.</p></div>
+      <div class="spec-card"><div class="demo"><div class="tile deck-tile"><b class="num">10</b>still hidden</div></div><p><b>Hidden pool</b>. Every capture deals one more word from it.</p></div>
     </div>
   </section>
 
-  <!-- ================= BOARD ================= -->
   <section>
-    <h2>The board, turn banner and empires</h2>
-    <p class="lede">The TV during play. The active leader's avatar carries the screen's only glow. The empire rail ranks empires by size; a captured player rides as a small avatar inside their captor's row.</p>
-    <p class="tv-label">TV, 16:9, Memory board, 6 players x 3 words, 5 shown at start, one capture so far</p>
-    <div class="tv">
-      <div class="tv-inner">
-        <div class="banner">
-          <span class="av"><i class="ph-fill ph-dog"></i></span>
-          <div class="who">Marko<small>is guessing, empire of 2</small></div>
-          <div class="timer"><div class="lbl"><span>Turn</span><span class="num">56s</span></div><div class="bar"><i></i></div></div>
-        </div>
-        <div>
-          <div class="board">
-            <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#1</span></div>
-            <div class="w claimed"><span class="av"><i class="ph-fill ph-bird"></i></span><span>volcano<span class="tag">Ivo's</span></span></div>
-            <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#3</span></div>
-            <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#4</span></div>
-            <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#5</span></div>
-            <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#6</span></div>
-          </div>
-          <div class="deck-wrap">
-            <div class="deck"><span><i class="ph-fill ph-mask-happy"></i></span><span><i class="ph-fill ph-mask-happy"></i></span><span><i class="ph-fill ph-mask-happy"></i></span></div>
-            <div class="cnt num">12<small>still hidden</small></div>
-          </div>
-        </div>
-        <div class="rail">
-          <div class="rail-h">Empires</div>
-          <div class="emp active"><span class="av lead"><i class="ph-fill ph-dog"></i></span><span class="name">Marko</span><span class="members"><span class="av"><i class="ph-fill ph-bird"></i></span></span><span class="size">2</span></div>
-          <div class="emp"><span class="av lead"><i class="ph-fill ph-cat"></i></span><span class="name">Ana</span><span class="members"></span><span class="size">1</span></div>
-          <div class="emp"><span class="av lead"><i class="ph-fill ph-fish"></i></span><span class="name">Lea</span><span class="members"></span><span class="size">1</span></div>
-          <div class="emp"><span class="av lead"><i class="ph-fill ph-horse"></i></span><span class="name">Joe</span><span class="members"></span><span class="size">1</span></div>
-          <div class="emp"><span class="av lead"><i class="ph-fill ph-rabbit"></i></span><span class="name">Sara</span><span class="members"></span><span class="size">1</span></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= INPUT SHEET ================= -->
-  <section>
-    <h2>Phone: the input sheet</h2>
-    <p class="lede">It exists only on your turn, and no phone ever lists the words. Pick who, type what, guess. A miss on the word costs nothing but a try; a wrong author costs the turn.</p>
+    <h2>Phones</h2>
+    <p class="lede">The guess sheet exists only on your turn, and no phone ever lists the board. Pick who, type what, hit the buzzer. Your own lives are always on your phone, even when the TV hides them.</p>
     <div class="phones">
-      <div>
-        <p class="phone-cap">Your turn, ready to guess</p>
-        <div class="phone"><div class="screen">
-          <div class="sheet-top"><b>Your turn</b><span class="pill"><i class="ph-bold ph-timer"></i>56s</span></div>
-          <p class="q">Who wrote it?</p>
-          <div class="targets">
-            <div class="tgt sel"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-fish"></i></span>Lea</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-horse"></i></span>Joe</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-rabbit"></i></span>Sara</div>
-          </div>
-          <p class="q">Which word?</p>
-          <div class="field"><span>volcano</span><span class="caret"></span></div>
-          <button class="btn" type="button"><i class="ph-bold ph-crown-simple"></i>Guess</button>
-        </div></div>
-      </div>
-
-      <div>
-        <p class="phone-cap">No such word (private, retry)</p>
-        <div class="phone"><div class="screen">
-          <div class="sheet-top"><b>Your turn</b><span class="pill"><i class="ph-bold ph-timer"></i>48s</span></div>
-          <p class="q">Who wrote it?</p>
-          <div class="targets">
-            <div class="tgt sel"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-fish"></i></span>Lea</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-horse"></i></span>Joe</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-rabbit"></i></span>Sara</div>
-          </div>
-          <p class="q">Which word?</p>
-          <div class="field err-amber" id="shakeField"><span>tornado</span><span class="caret"></span></div>
-          <div class="msg amber"><i class="ph-bold ph-question"></i><span>That word isn't on the board.<small>2 tries left this turn</small></span></div>
-          <button class="btn" type="button"><i class="ph-bold ph-crown-simple"></i>Guess</button>
-        </div></div>
-      </div>
-
-      <div>
-        <p class="phone-cap">Chose poorly (turn passes)</p>
-        <div class="phone"><div class="screen">
-          <div class="full-state poorly">
-            <div class="big-ic"><i class="ph-bold ph-mask-sad"></i></div>
-            <p class="title">You chose poorly</p>
-            <p><em>volcano</em> isn't Ana's.</p>
-            <span class="after">Ana's turn now</span>
-          </div>
-        </div></div>
-      </div>
-
-      <div>
-        <p class="phone-cap">Correct (guess again)</p>
-        <div class="phone"><div class="screen">
-          <div class="full-state gotem">
-            <div class="big-ic"><i class="ph-bold ph-crown-simple"></i></div>
-            <p class="title">Got them!</p>
-            <p>Ana's empire is yours.</p>
-            <span class="after">Guess again in a moment</span>
-          </div>
-        </div></div>
-      </div>
-
-      <div>
-        <p class="phone-cap">Not your turn</p>
-        <div class="phone"><div class="screen">
-          <div class="full-state wait">
-            <div class="big-ic"><i class="ph-bold ph-eye"></i></div>
-            <p class="title">Marko is guessing</p>
-            <p>You lead an empire of 1. Eyes on the TV.</p>
-          </div>
-        </div></div>
-      </div>
-
-      <div>
-        <p class="phone-cap">Guess disabled until both are picked</p>
-        <div class="phone"><div class="screen">
-          <div class="sheet-top"><b>Your turn</b><span class="pill"><i class="ph-bold ph-timer"></i>90s</span></div>
-          <p class="q">Who wrote it?</p>
-          <div class="targets">
-            <div class="tgt"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-fish"></i></span>Lea</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-horse"></i></span>Joe</div>
-            <div class="tgt"><span class="av"><i class="ph-fill ph-rabbit"></i></span>Sara</div>
-          </div>
-          <p class="q">Which word?</p>
-          <div class="field"><span class="placeholder">From memory</span></div>
-          <button class="btn" type="button" disabled>Pick who and what</button>
-        </div></div>
-      </div>
+      <div><p class="label">Your turn</p><div class="phone"><div class="screen">
+        <div class="top"><b>Your turn</b><span class="pill"><i class="ph-bold ph-timer"></i>58s</span></div>
+        <div class="my-lives">Your lives <b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div>
+        <p class="q">Who wrote it?</p>
+        <div class="targets"><div class="tgt sel"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana</div><div class="tgt"><span class="av"><i class="ph-fill ph-fish"></i></span>Lea</div><div class="tgt"><span class="av"><i class="ph-fill ph-horse"></i></span>Joe</div><div class="tgt"><span class="av"><i class="ph-fill ph-rabbit"></i></span>Sara</div></div>
+        <p class="q">Which word?</p>
+        <div class="field"><span>gnome</span><span class="caret"></span></div>
+        <button class="buzzer" type="button"><i class="ph-fill ph-bell-ringing"></i>Guess</button>
+      </div></div></div>
+      <div><p class="label">No such word (private, retry)</p><div class="phone"><div class="screen">
+        <div class="top"><b>Your turn</b><span class="pill"><i class="ph-bold ph-timer"></i>49s</span></div>
+        <div class="my-lives">Your lives <b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div>
+        <p class="q">Who wrote it?</p>
+        <div class="targets"><div class="tgt sel"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana</div><div class="tgt"><span class="av"><i class="ph-fill ph-fish"></i></span>Lea</div><div class="tgt"><span class="av"><i class="ph-fill ph-horse"></i></span>Joe</div><div class="tgt"><span class="av"><i class="ph-fill ph-rabbit"></i></span>Sara</div></div>
+        <p class="q">Which word?</p>
+        <div class="field huh" id="shakeField"><span>tornado</span><span class="caret"></span></div>
+        <div class="msg"><i class="ph-bold ph-question"></i><span>That word isn't on the board.<small>2 tries left this turn</small></span></div>
+        <button class="buzzer" type="button"><i class="ph-fill ph-bell-ringing"></i>Guess</button>
+      </div></div></div>
+      <div><p class="label">Chose poorly (turn passes)</p><div class="phone"><div class="screen"><div class="full poorly">
+        <div class="big-ic"><i class="ph-bold ph-x"></i></div><p class="title">You chose poorly</p><p><em>gnome</em> isn't Ana's.</p><span class="after">Ana's turn now</span>
+      </div></div></div></div>
+      <div><p class="label">Correct (guess again)</p><div class="phone"><div class="screen"><div class="full gotit">
+        <div class="big-ic"><i class="ph-bold ph-check"></i></div><p class="title">Got it!</p><p>Ana loses a life. Guess again.</p><span class="after">+1 point</span>
+      </div></div></div></div>
+      <div><p class="label">Not your turn, Pairs mode</p><div class="phone"><div class="screen">
+        <div class="top"><b>Hang on</b><span class="pill">Team with Joe</span></div>
+        <div class="my-lives">Your lives <b class="bulb on"></b><b class="bulb on"></b><b class="bulb"></b></div>
+        <div class="wait-card"><p class="k">On stage</p><div class="big">Marko is guessing</div></div>
+        <div class="wait-card"><p class="k">Joe wrote (only you can see this)</p><ul class="partner"><li>gnome</li><li>soggy cereal</li><li>my ex</li></ul></div>
+      </div></div></div>
+      <div><p class="label">Write phase</p><div class="phone"><div class="screen">
+        <div class="top"><b>Your words</b><span class="pill">3 of 3</span></div>
+        <p class="q">Nobody sees these until the show</p>
+        <div class="slot"><span class="k">1</span>volcano<span class="cnt">7/24</span></div>
+        <div class="slot"><span class="k">2</span>grandma's slippers<span class="cnt">17/24</span></div>
+        <div class="slot"><span class="k">3</span>tax returns<span class="cnt">11/24</span></div>
+        <button class="buzzer" type="button"><i class="ph-fill ph-seal-check"></i>Lock them in</button>
+      </div></div></div>
     </div>
-
-    <ul class="copy-list">
-      <li><span class="k" style="color:var(--em-amber)"><i class="ph-bold ph-question"></i>No such word</span><span>"That word isn't on the board." Also the answer for a word that is still hidden, so nobody can probe the pool by typing.</span></li>
-      <li><span class="k" style="color:var(--em-amber)"><i class="ph-bold ph-arrows-split"></i>Ambiguous</span><span>"Be more exact, that matches more than one word."</span></li>
-      <li><span class="k" style="color:var(--em-amber)"><i class="ph-bold ph-check-circle"></i>Already found</span><span>"Already found: <b>volcano</b> was Ivo's."</span></li>
-      <li><span class="k" style="color:var(--em-coral)"><i class="ph-bold ph-mask-sad"></i>Chose poorly</span><span>"You chose poorly. <b>volcano</b> isn't Ana's." The turn passes to Ana (or to her leader).</span></li>
-      <li><span class="k" style="color:var(--em-mint)"><i class="ph-bold ph-crown-simple"></i>Correct</span><span>"Got them! Ana's empire is yours." Same player guesses again.</span></li>
-    </ul>
   </section>
-
-  <!-- ================= ELIMINATION ================= -->
   <section>
-    <h2>Elimination</h2>
-    <p class="lede">The claimed word unmasks to its author, then the captured empire's avatars travel into the captor's row and its row folds away. Avatars move, nothing explodes: the room should see exactly who went where.</p>
-    <div class="demo-head"><p class="tv-label">TV, Marko names Ana for "volcano"</p><button class="replay" type="button" id="elimPlay"><i class="ph-bold ph-play"></i>Play</button></div>
-    <div class="tv elim-tv">
-      <div class="tv-inner">
-        <div class="banner">
-          <span class="av"><i class="ph-fill ph-dog"></i></span>
-          <div class="who">Marko<small>names Ana</small></div>
+    <h2>A capture</h2>
+    <p class="lede">Marko finds Ana's last word. The tile flips to her, her last bulb goes out, Barry says his piece, and Ana hops off her podium onto Marko's. Her podium folds away and the row closes up. People move, nothing explodes: the room should see who went where.</p>
+    <div class="demo-head"><p class="label">TV, Marko names Ana for "gnome"</p><button class="btn-ghost" type="button" id="capPlay"><i class="ph-bold ph-play"></i>Play</button></div>
+    <div class="tv lives-on" id="capTv"><div class="tv-inner">
+      <div class="topbar"><div class="mini">Whose Word<small>is it anyway?</small></div><div class="info"><span><b>10</b> words still hidden</span></div></div>
+      <div class="cap-mid">
+        <div class="host-col">
+          <div class="bubble"><span class="who">Barry</span><span class="cap" id="capCap">Marko names Ana. For gnome. Bold.</span></div>
+          <div class="barry" id="barryCap"><div class="suit"></div><div class="shirt"></div><div class="neck"></div><div class="tie"></div><div class="ear l"></div><div class="ear r"></div><div class="head"><div class="tuft l"></div><div class="tuft r"></div><div class="shine"></div><div class="brow l"></div><div class="brow r"></div><div class="eye l"></div><div class="eye r"></div><div class="nose"></div><div class="stache"></div><div class="mouth"></div></div></div>
         </div>
-        <div class="elim-stage">
-          <div class="elim-word">
-            <div class="w face" id="elimWord" style="min-width:24cqw"><i class="ph-fill ph-mask-happy"></i></div>
-            <div class="call pending" id="elimCall">"volcano"</div>
-          </div>
-          <div class="elim-rail">
-            <div class="emp active" id="rowMarko"><span class="av lead"><i class="ph-fill ph-dog"></i></span><span class="name">Marko</span><span class="members" id="markoMembers"><span class="av"><i class="ph-fill ph-bird"></i></span></span><span class="size num" id="markoSize">2</span></div>
-            <div class="emp" id="rowAna"><span class="av lead" id="anaLead"><i class="ph-fill ph-cat"></i></span><span class="name">Ana</span><span class="members" id="anaMembers"><span class="av"><i class="ph-fill ph-fish"></i></span></span><span class="size num">2</span></div>
-            <div class="emp"><span class="av lead"><i class="ph-fill ph-horse"></i></span><span class="name">Joe</span><span class="members"></span><span class="size num">1</span></div>
-          </div>
-        </div>
+        <div class="cap-word"><div class="tile down" id="capTile"><span class="n">4</span></div></div>
       </div>
-    </div>
+      <div class="row" id="capRow">
+        <div class="pod active" id="podMarko"><span class="av"><i class="ph-fill ph-dog"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb on"></b><b class="bulb on"></b></div><div class="plate">Marko</div><div class="pts num" id="markoPts">5<small>points</small></div><div class="caps" id="markoCaps"><span class="av"><i class="ph-fill ph-bird"></i></span></div></div></div>
+        <div class="pod" id="podAna"><span class="av" id="anaAv"><i class="ph-fill ph-cat"></i></span><div class="desk"><div class="bulbs"><b class="bulb"></b><b class="bulb"></b><b class="bulb on" id="anaBulb"></b></div><div class="plate">Ana</div><div class="pts num">2<small>points</small></div><div class="caps"></div></div></div>
+        <div class="pod"><span class="av"><i class="ph-fill ph-horse"></i></span><div class="desk"><div class="bulbs"><b class="bulb on"></b><b class="bulb"></b><b class="bulb"></b></div><div class="plate">Joe</div><div class="pts num">1<small>points</small></div><div class="caps"></div></div></div>
+      </div>
+    </div></div>
   </section>
 
-  <!-- ================= NEW WORD REVEAL ================= -->
   <section>
-    <h2>New word reveal</h2>
-    <p class="lede">After every elimination one card is dealt off the hidden deck: it lifts, flips to the centre at reading size, holds for the room, then (Memory board) turns face-down into the next free slot. It can be anyone's word, captured players included.</p>
-    <div class="demo-head"><p class="tv-label">TV, one word dealt after Ana's empire falls</p><button class="replay" type="button" id="revealPlay"><i class="ph-bold ph-play"></i>Play</button></div>
-    <div class="tv reveal-tv" id="revealTv">
-      <div class="tv-inner">
-        <div class="rv-board">
-          <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#1</span></div>
-          <div class="w claimed"><span class="av" style="--s:3.2cqw"><i class="ph-fill ph-bird"></i></span><span>volcano<span class="tag">Ivo's</span></span></div>
-          <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#3</span></div>
-          <div class="w face"><i class="ph-fill ph-mask-happy"></i><span class="n">#4</span></div>
-          <div class="w face" id="rvSlot" style="opacity:.0"><i class="ph-fill ph-mask-happy"></i><span class="n">#7</span></div>
+    <h2>A new word</h2>
+    <p class="lede">After every capture one card is dealt off the hidden pool. It flies to centre stage, turns over at reading size in the spotlight while Barry reads it, then settles face-down into the next free slot. It can be anyone's word.</p>
+    <div class="demo-head"><p class="label">TV, one word dealt after Ana's capture</p><button class="btn-ghost" type="button" id="rvPlay"><i class="ph-bold ph-play"></i>Play</button></div>
+    <div class="tv" id="rvTv"><div class="tv-inner">
+      <div class="topbar"><div class="mini">Whose Word<small>is it anyway?</small></div><div class="info"><span><b class="num" id="rvCount">10</b> words still hidden</span></div></div>
+      <div class="mid">
+        <div class="host-col">
+          <div class="bubble"><span class="who">Barry</span><span class="cap" id="rvCap">Ana's out. Fine. New word coming.</span></div>
+          <div class="barry" id="barryRv"><div class="suit"></div><div class="shirt"></div><div class="neck"></div><div class="tie"></div><div class="ear l"></div><div class="ear r"></div><div class="head"><div class="tuft l"></div><div class="tuft r"></div><div class="shine"></div><div class="brow l"></div><div class="brow r"></div><div class="eye l"></div><div class="eye r"></div><div class="nose"></div><div class="stache"></div><div class="mouth"></div></div></div>
         </div>
-        <div class="rv-cap" id="rvCap">A new word joins the board</div>
-        <div class="rv-deck"><div class="deck-wrap"><div class="deck"><span><i class="ph-fill ph-mask-happy"></i></span><span><i class="ph-fill ph-mask-happy"></i></span><span><i class="ph-fill ph-mask-happy"></i></span></div><div class="cnt num" id="rvCount">12<small>still hidden</small></div></div></div>
-        <div class="rv-card" id="rvCard"><div class="side back" id="rvBack"><i class="ph-fill ph-mask-happy"></i></div></div>
-        <div class="rv-front" id="rvFront">grandma's slippers</div>
+        <div class="board">
+          <div class="tile down"><span class="n">1</span></div>
+          <div class="tile found">volcano<span class="by"><span class="av"><i class="ph-fill ph-bird"></i></span>Ivo's</span></div>
+          <div class="tile down"><span class="n">3</span></div>
+          <div class="tile found">gnome<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana's</span></div>
+          <div class="tile down"><span class="n">5</span></div>
+          <div class="tile down"><span class="n">6</span></div>
+          <div class="tile down" id="rvSlot" style="opacity:0"><span class="n">7</span></div>
+          <div class="tile deck-tile" id="rvDeck"><b class="num" id="rvDeckN">10</b>still hidden</div>
+        </div>
       </div>
+      <div></div>
+    </div>
+      <div class="rv-card" id="rvCard"><span>?</span></div>
+      <div class="rv-front" id="rvFront"><small>New word</small>soggy cereal</div>
     </div>
   </section>
 
-  <!-- ================= SCOREBOARDS ================= -->
   <section>
     <h2>Two scoreboards</h2>
-    <p class="lede">Results show both. Last Man Standing is the room's moment, so the winner gets the results screen's one glow. Overall rewards the sharpest guesser even if they fell early; column leaders get a small crown, no glow.</p>
+    <p class="lede">Results show both. Last Man Standing is the room's moment, so the winner gets the spotlight, the results screen's one glow. Overall rewards the sharpest guesser even if they fell early; each column's leader gets a small star.</p>
     <div class="results">
       <div class="panel">
-        <h3><i class="ph-bold ph-crown-simple" style="color:var(--em-violet)"></i>Last Man Standing</h3>
+        <h3>Last Man Standing</h3>
         <p class="sub">Ranked by survival</p>
         <div class="podium">
-          <div class="step p2"><span class="av"><i class="ph-fill ph-cat"></i></span><span class="nm">Ana</span><span class="note">fell last</span><div class="plinth num">2</div></div>
-          <div class="step p1"><span class="av"><i class="ph-fill ph-dog"></i></span><span class="nm">Marko</span><span class="note">empire of 6</span><div class="plinth num">1</div></div>
-          <div class="step p3"><span class="av"><i class="ph-fill ph-horse"></i></span><span class="nm">Joe</span><span class="note">4th capture</span><div class="plinth num">3</div></div>
+          <div class="step p2"><span class="av"><i class="ph-fill ph-cat"></i></span><span class="nm">Ana</span><span class="note">fell last</span><div class="block num">2</div></div>
+          <div class="step p1"><span class="av"><i class="ph-fill ph-dog"></i></span><span class="nm">Marko</span><span class="note">owns the room</span><div class="block num">1</div></div>
+          <div class="step p3"><span class="av"><i class="ph-fill ph-horse"></i></span><span class="nm">Joe</span><span class="note">4th captured</span><div class="block num">3</div></div>
         </div>
         <ol class="rest">
-          <li><span class="rk num">4</span><span class="av sm"><i class="ph-fill ph-rabbit"></i></span>Sara<span class="why">3rd capture</span></li>
-          <li><span class="rk num">5</span><span class="av sm"><i class="ph-fill ph-fish"></i></span>Lea<span class="why">2nd capture</span></li>
-          <li><span class="rk num">6</span><span class="av sm"><i class="ph-fill ph-bird"></i></span>Ivo<span class="why">first to fall</span></li>
+          <li><span class="rk num">4</span><span class="av sm"><i class="ph-fill ph-rabbit"></i></span>Sara<span class="why">3rd captured</span></li>
+          <li><span class="rk num">5</span><span class="av sm"><i class="ph-fill ph-fish"></i></span>Lea<span class="why">2nd captured</span></li>
+          <li><span class="rk num">6</span><span class="av sm"><i class="ph-fill ph-bird"></i></span>Ivo<span class="why">first to go</span></li>
         </ol>
+        <div class="results-host">
+          <div class="barry"><div class="suit"></div><div class="shirt"></div><div class="neck"></div><div class="tie"></div><div class="ear l"></div><div class="ear r"></div><div class="head"><div class="tuft l"></div><div class="tuft r"></div><div class="shine"></div><div class="brow l"></div><div class="brow r"></div><div class="eye l"></div><div class="eye r"></div><div class="nose"></div><div class="stache"></div><div class="mouth"></div></div></div>
+          <div class="bubble tail-left"><span class="who">Barry</span>That's the show. Marko owns the room. I'm going home.</div>
+        </div>
       </div>
       <div class="panel">
-        <h3><i class="ph-bold ph-target" style="color:var(--em-text-2)"></i>Overall</h3>
-        <p class="sub">Points = players you captured</p>
+        <h3>Overall</h3>
+        <p class="sub">Points: +1 per word found, +1 per player captured</p>
         <table class="overall">
           <thead><tr><th>Player</th><th>Points</th><th>Guesses</th><th>Correct</th></tr></thead>
           <tbody>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-dog"></i></span>Marko</span></td><td class="top"><i class="ph-fill ph-crown-simple"></i>5</td><td>9</td><td>4<span class="acc">44%</span></td></tr>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-cat"></i></span>Ana</span></td><td>3</td><td class="top"><i class="ph-fill ph-crown-simple"></i>11</td><td>3<span class="acc">27%</span></td></tr>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-fish"></i></span>Lea</span></td><td>2</td><td>4</td><td>2<span class="acc">50%</span></td></tr>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-horse"></i></span>Joe</span></td><td>1</td><td>6</td><td class="top"><i class="ph-fill ph-crown-simple"></i>5<span class="acc">83%</span></td></tr>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-rabbit"></i></span>Sara</span></td><td>0</td><td>3</td><td>0<span class="acc">0%</span></td></tr>
-            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-bird"></i></span>Ivo</span></td><td>0</td><td>1</td><td>0<span class="acc">0%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-dog"></i></span>Marko</span></td><td class="lead"><i class="ph-fill ph-star"></i>14</td><td>13</td><td class="lead"><i class="ph-fill ph-star"></i>9<span class="acc">69%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-cat"></i></span>Ana</span></td><td>6</td><td class="lead"><i class="ph-fill ph-star"></i>15</td><td>5<span class="acc">33%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-horse"></i></span>Joe</span></td><td>5</td><td>6</td><td>4<span class="acc">67%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-fish"></i></span>Lea</span></td><td>2</td><td>5</td><td>2<span class="acc">40%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-rabbit"></i></span>Sara</span></td><td>1</td><td>4</td><td>1<span class="acc">25%</span></td></tr>
+            <tr><td><span class="pl"><span class="av sm"><i class="ph-fill ph-bird"></i></span>Ivo</span></td><td>0</td><td>2</td><td>0<span class="acc">0%</span></td></tr>
           </tbody>
         </table>
       </div>
     </div>
   </section>
 
+  <section>
+    <h2>Barry's lines, a taste</h2>
+    <p class="lede">The full catalog is in the spec, section 8.3. Every moment has several lines and never repeats the last one.</p>
+    <div class="lines">
+      <div class="line"><p class="k"><i class="ph-bold ph-x"></i>Wrong author</p><p>"Bold guess. Bad guess. Ana, it's your turn."</p></div>
+      <div class="line"><p class="k"><i class="ph-bold ph-arrow-counter-clockwise"></i>Repeat of a ruled-out guess</p><p>"Marko. We did this. It was not Joe's then either."</p></div>
+      <div class="line"><p class="k"><i class="ph-bold ph-eye-closed"></i>Obvious</p><p>"Everyone knew that, Lea. Everyone."</p></div>
+      <div class="line"><p class="k"><i class="ph-bold ph-sparkle"></i>Great (rare)</p><p>"...Fine. That was actually good. Don't let it go to your head."</p></div>
+      <div class="line"><p class="k"><i class="ph-bold ph-question"></i>No such word</p><p>"Joe is just typing words now. Any words."</p></div>
+      <div class="line"><p class="k"><i class="ph-bold ph-handshake"></i>Pairs betrayal</p><p>"Ooh, sold out by your own partner. Now that's entertainment."</p></div>
+    </div>
+  </section>
 </div>
-
 <script>
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
   const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+  const voiceBox = document.getElementById("voiceOn");
 
-  // The error field shakes once on load so the state reads as a fresh miss, not a static style.
+  // Captions reveal word by word as Barry speaks: on browser speech, driven by boundary events;
+  // otherwise at a fixed reading pace (about 14 characters per second).
+  const current = new WeakMap();
+  function say(capEl, barryEl, text) {
+    const run = {};
+    current.set(capEl, run);
+    const words = text.split(" ");
+    capEl.innerHTML = words.map((w) => `<span class="w">${w}</span>`).join(" ");
+    const spans = [...capEl.querySelectorAll(".w")];
+    const starts = []; let pos = 0;
+    words.forEach((w) => { starts.push(pos); pos += w.length + 1; });
+    const live = () => current.get(capEl) === run;
+    const showUpTo = (i) => { if (live()) spans.forEach((s, k) => { if (k <= i) s.classList.add("on"); }); };
+    const finish = () => { if (live()) { showUpTo(spans.length - 1); if (barryEl) barryEl.classList.remove("talking"); } };
+    const timed = () => { let t = 0; words.forEach((w, i) => { t += (w.length + 1) / 14 * 1000; setTimeout(() => showUpTo(i), t); }); return t; };
+    if (reduce) { showUpTo(spans.length - 1); return Promise.resolve(); }
+    if (barryEl) barryEl.classList.add("talking");
+    if (voiceBox.checked && "speechSynthesis" in window) {
+      return new Promise((resolve) => {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.02; u.pitch = 0.75;
+        let gotBoundary = false;
+        u.onboundary = (e) => { gotBoundary = true; let i = 0; while (i + 1 < starts.length && starts[i + 1] <= e.charIndex) i++; showUpTo(i); };
+        u.onend = () => { finish(); resolve(); };
+        u.onerror = () => { finish(); resolve(); };
+        speechSynthesis.speak(u);
+        setTimeout(() => { if (!gotBoundary) timed(); }, 700);
+      });
+    }
+    return new Promise((resolve) => { const t = timed(); setTimeout(() => { finish(); resolve(); }, t + 120); });
+  }
+
+  const LINES = [
+    ["Game start", "Welcome to Whose Word Is It Anyway. I'm Barry. I was told there'd be snacks."],
+    ["Turn start", "Lea, you're up. Dazzle me. Or don't. You won't."],
+    ["Wrong author", "No. Wrong. Sit down."],
+    ["Repeat of a ruled-out guess", "Marko. We did this. It was not Joe's then either."],
+    ["Correct, but obvious", "Oh wow, Ana's word was Ana's. Somebody call the papers."],
+    ["No such word", "That word isn't on the board. It isn't anywhere. You made it up."],
+    ["Correct, and great", "...Fine. That was actually good. Don't let it go to your head."],
+    ["Capture", "Ana, pack your things. You're on Marko's team now. Condolences."],
+    ["Write phase, stragglers", "It's three words, Sara, not your memoirs."],
+  ];
+  let li = 0;
+  const mainCap = document.getElementById("mainCap"), mainMoment = document.getElementById("mainMoment"), barryMain = document.getElementById("barryMain");
+  document.getElementById("nextLine").addEventListener("click", () => {
+    li = (li + 1) % LINES.length;
+    mainMoment.textContent = LINES[li][0];
+    say(mainCap, barryMain, LINES[li][1]);
+  });
+  setTimeout(() => say(mainCap, barryMain, LINES[0][1]), 500);
+
+  document.getElementById("livesToggle").addEventListener("change", (e) => document.getElementById("tvMain").classList.toggle("lives-on", e.target.checked));
+  const TV_LINES = ["Marko. Go on then.", "It's Marko's turn. Lower your expectations.", "Marko, you've got a whole board. Pick something."];
+  let ti = 0;
+  document.getElementById("tvSay").addEventListener("click", () => { ti = (ti + 1) % TV_LINES.length; say(document.getElementById("tvCap"), document.getElementById("barryTv"), TV_LINES[ti]); });
+
   const sf = document.getElementById("shakeField");
-  if (sf && !reduce) setTimeout(() => sf.classList.add("shake"), 600);
-
-  // ----- Elimination: unmask the word, then FLIP Ana's empire into Marko's row -----
-  const elim = {
-    word: document.getElementById("elimWord"),
-    call: document.getElementById("elimCall"),
-    rowAna: document.getElementById("rowAna"),
-    anaLead: document.getElementById("anaLead"),
-    anaMembers: document.getElementById("anaMembers"),
-    markoMembers: document.getElementById("markoMembers"),
-    markoSize: document.getElementById("markoSize"),
-  };
-  const elimInitial = {
-    word: elim.word.outerHTML,
-    markoMembers: elim.markoMembers.innerHTML,
-    anaMembers: elim.anaMembers.innerHTML,
-    anaLead: elim.anaLead.outerHTML,
-  };
-  let elimRunning = false;
-
-  function resetElim() {
-    const w = document.getElementById("elimWord");
-    w.outerHTML = elimInitial.word;
-    elim.word = document.getElementById("elimWord");
-    elim.call.textContent = "“volcano”";
-    elim.call.className = "call pending";
-    elim.markoMembers.innerHTML = elimInitial.markoMembers;
-    elim.markoSize.textContent = "2";
-    const row = document.getElementById("rowAna");
-    row.getAnimations().forEach((a) => a.cancel());
-    row.querySelector(".members").innerHTML = elimInitial.anaMembers;
-    const lead = row.querySelector(".lead");
-    if (!lead) row.insertAdjacentHTML("afterbegin", elimInitial.anaLead);
+  if (sf && !reduce) setTimeout(() => sf.classList.add("shake"), 700);
+  // Capture demo
+  const capInit = { tile: document.getElementById("capTile").outerHTML, row: document.getElementById("capRow").innerHTML };
+  let capBusy = false;
+  async function playCapture() {
+    if (capBusy) return; capBusy = true;
+    const row = document.getElementById("capRow");
+    row.innerHTML = capInit.row;
+    document.getElementById("capTile").outerHTML = capInit.tile;
+    const cap = document.getElementById("capCap"), barry = document.getElementById("barryCap");
+    await say(cap, barry, "Marko names Ana. For gnome. Bold.");
+    await wait(200);
+    const tile = document.getElementById("capTile");
+    await tile.animate([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)" }], { duration: reduce ? 1 : 180, easing: "ease-in", fill: "forwards" }).finished;
+    tile.className = "tile found";
+    tile.innerHTML = 'gnome<span class="by"><span class="av"><i class="ph-fill ph-cat"></i></span>Ana’s</span>';
+    await tile.animate([{ transform: "rotateY(-90deg)" }, { transform: "rotateY(0)" }], { duration: reduce ? 1 : 320, easing: EASE, fill: "forwards" }).finished;
+    const bulb = document.getElementById("anaBulb");
+    bulb.classList.remove("on");
+    bulb.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: reduce ? 1 : 260, easing: EASE });
+    const speech = say(cap, barry, "And that's Ana done. Marko's little empire grows. Wonderful.");
+    await wait(900);
+    const av = document.getElementById("anaAv"), caps = document.getElementById("markoCaps");
+    const first = av.getBoundingClientRect();
+    caps.appendChild(av);
+    const last = av.getBoundingClientRect();
+    const dx = first.left - last.left, dy = first.top - last.top, sc = first.width / last.width;
+    const hop = av.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${sc})` },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - last.height * 2.2}px) scale(${(sc + 1) / 2})`, offset: 0.5 },
+      { transform: "none" }
+    ], { duration: reduce ? 1 : 720, easing: EASE, fill: "backwards" }).finished;
+    const pod = document.getElementById("podAna");
+    const w = pod.getBoundingClientRect().width;
+    pod.animate([{ width: w + "px", opacity: 1 }, { width: "0px", opacity: 0, marginLeft: "-1.8cqw" }], { duration: reduce ? 1 : 420, delay: reduce ? 0 : 380, easing: EASE, fill: "forwards" });
+    await hop;
+    const pts = document.getElementById("markoPts");
+    pts.firstChild.nodeValue = "7";
+    pts.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }], { duration: reduce ? 1 : 320, easing: EASE });
+    await speech;
+    capBusy = false;
   }
+  document.getElementById("capPlay").addEventListener("click", playCapture);
 
-  async function playElim() {
-    if (elimRunning) return;
-    elimRunning = true;
-    resetElim();
-    await wait(350);
-
-    // 1. Unmask: the face-down tile flips to the claimed word with its author.
-    const w = elim.word;
-    await w.animate([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)" }], { duration: reduce ? 1 : 180, easing: "ease-in", fill: "forwards" }).finished;
-    w.className = "w claimed";
-    w.innerHTML = '<span class="av"><i class="ph-fill ph-cat"></i></span><span>volcano<span class="tag">Ana’s</span></span>';
-    await w.animate([{ transform: "rotateY(-90deg)" }, { transform: "rotateY(0)" }], { duration: reduce ? 1 : 300, easing: EASE, fill: "forwards" }).finished;
-    elim.call.textContent = "Ana’s empire falls";
-    elim.call.className = "call";
-    await wait(700);
-
-    // 2. FLIP: Ana and her member move into Marko's members strip.
-    const row = document.getElementById("rowAna");
-    const movers = [row.querySelector(".lead"), ...row.querySelectorAll(".members .av")];
-    const first = movers.map((m) => m.getBoundingClientRect());
-    movers.forEach((m) => { m.classList.remove("lead"); elim.markoMembers.appendChild(m); });
-    const last = movers.map((m) => m.getBoundingClientRect());
-    const anims = movers.map((m, i) => {
-      const dx = first[i].left - last[i].left, dy = first[i].top - last[i].top;
-      const sc = first[i].width / last[i].width;
-      return m.animate(
-        [{ transform: `translate(${dx}px, ${dy}px) scale(${sc})` }, { transform: "none" }],
-        { duration: reduce ? 1 : 620, delay: reduce ? 0 : i * 90, easing: EASE, fill: "backwards" }
-      ).finished;
-    });
-    // 3. The emptied row folds away, faster than the arrival.
-    const h = row.offsetHeight;
-    row.animate(
-      [{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "-1.4cqw", borderWidth: "0px" }],
-      { duration: reduce ? 1 : 360, delay: reduce ? 0 : 320, easing: EASE, fill: "forwards" }
-    );
-    await Promise.all(anims);
-    elim.markoSize.textContent = "4";
-    elim.markoSize.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }], { duration: reduce ? 1 : 320, easing: EASE });
-    elimRunning = false;
-  }
-  document.getElementById("elimPlay").addEventListener("click", playElim);
-
-  // ----- New word reveal: deal off the deck, flip to centre, hold, settle face-down into the slot -----
-  let revealRunning = false;
+  // New word demo
+  let rvBusy = false;
   async function playReveal() {
-    if (revealRunning) return;
-    revealRunning = true;
-    const tv = document.getElementById("revealTv");
-    const card = document.getElementById("rvCard");
-    const front = document.getElementById("rvFront");
-    const slot = document.getElementById("rvSlot");
-    const cap = document.getElementById("rvCap");
-    const count = document.getElementById("rvCount");
-    slot.style.opacity = "0";
-    [card, front, cap].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
-    count.firstChild.nodeValue = "12";
-    await wait(250);
-
-    const tvR = tv.getBoundingClientRect();
-    const cardR = card.getBoundingClientRect();
+    if (rvBusy) return; rvBusy = true;
+    const tv = document.getElementById("rvTv"), card = document.getElementById("rvCard"), front = document.getElementById("rvFront");
+    const slot = document.getElementById("rvSlot"), deck = document.getElementById("rvDeck"), deckN = document.getElementById("rvDeckN"), count = document.getElementById("rvCount");
+    const cap = document.getElementById("rvCap"), barry = document.getElementById("barryRv");
+    [card, front].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    slot.style.opacity = "0"; deckN.textContent = "10"; count.textContent = "10";
+    const tvR = tv.getBoundingClientRect(), dR = deck.getBoundingClientRect(), sR = slot.getBoundingClientRect();
+    Object.assign(card.style, { left: (dR.left - tvR.left) + "px", top: (dR.top - tvR.top) + "px", width: dR.width + "px", height: dR.height + "px" });
+    say(cap, barry, "Ana's out. Fine. New word coming.");
+    await wait(700);
+    deckN.textContent = "9"; count.textContent = "9";
     const P = `perspective(${Math.round(tvR.width * 1.2)}px)`;
+    const cx = tvR.width / 2 - (dR.left - tvR.left + dR.width / 2);
+    const cy = tvR.height * 0.44 - (dR.top - tvR.top + dR.height / 2);
     const T = (x, y, s, r) => `${P} translate(${x}px, ${y}px) scale(${s}) rotateY(${r}deg)`;
     const F = (r) => `translate(-50%, -50%) ${P} rotateY(${r}deg)`;
-    // The back card heads for the centre and turns edge-on there; the face then turns in from the other edge.
-    const cx = tvR.left + tvR.width / 2 - (cardR.left + cardR.width / 2);
-    const cy = tvR.top + tvR.height * 0.4 - (cardR.top + cardR.height / 2);
-    const big = 1.9;
-    count.firstChild.nodeValue = "11";
-
-    await card.animate(
-      [
-        { opacity: 1, transform: T(0, 0, 1, 0) },
-        { opacity: 1, transform: T(0, -cardR.height * 0.5, 1.08, 0), offset: 0.3 },
-        { opacity: 1, transform: T(cx, cy, big, 90) },
-      ],
-      { duration: reduce ? 1 : 760, easing: EASE, fill: "forwards" }
-    ).finished;
+    await card.animate([{ opacity: 1, transform: T(0, 0, 1, 0) }, { opacity: 1, transform: T(0, -dR.height * 0.6, 1.08, 0), offset: 0.3 }, { opacity: 1, transform: T(cx, cy, 1.8, 90) }], { duration: reduce ? 1 : 760, easing: EASE, fill: "forwards" }).finished;
     card.animate([{ opacity: 0 }], { duration: 1, fill: "forwards" });
-    await front.animate([{ opacity: 1, transform: F(-90) }, { opacity: 1, transform: F(0) }],
-      { duration: reduce ? 1 : 320, easing: EASE, fill: "forwards" }).finished;
-    cap.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: reduce ? 1 : 300, easing: EASE, fill: "forwards" });
-    await wait(2200);
-
-    // Settle (Memory board): the face turns away, the back turns in and travels into the next free slot.
-    const slotR = slot.getBoundingClientRect();
-    const sx = slotR.left + slotR.width / 2 - (cardR.left + cardR.width / 2);
-    const sy = slotR.top + slotR.height / 2 - (cardR.top + cardR.height / 2);
-    // The back carries only the mask glyph, so a non-uniform scale into the wider slot does not distort a word.
-    const ss = `${slotR.width / cardR.width}, ${slotR.height / cardR.height}`;
-    cap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 160, fill: "forwards" });
-    await front.animate([{ opacity: 1, transform: F(0) }, { opacity: 1, transform: F(90) }],
-      { duration: reduce ? 1 : 200, easing: "ease-in", fill: "forwards" }).finished;
+    await front.animate([{ opacity: 1, transform: F(-90) }, { opacity: 1, transform: F(0) }], { duration: reduce ? 1 : 320, easing: EASE, fill: "forwards" }).finished;
+    await say(cap, barry, "Since someone fell, here's a fresh one: soggy cereal. Try to keep up.");
+    await wait(600);
+    await front.animate([{ opacity: 1, transform: F(0) }, { opacity: 1, transform: F(90) }], { duration: reduce ? 1 : 200, easing: "ease-in", fill: "forwards" }).finished;
     front.animate([{ opacity: 0, transform: F(-90) }], { duration: 1, fill: "forwards" });
-    await card.animate(
-      [{ opacity: 1, transform: T(cx, cy, big, -90) }, { opacity: 1, transform: T(cx, cy, big, 0), offset: 0.3 }, { opacity: 1, transform: T(sx, sy, ss, 0) }],
-      { duration: reduce ? 1 : 760, easing: EASE, fill: "forwards" }
-    ).finished;
+    const sx = sR.left - dR.left + (sR.width - dR.width) / 2, sy = sR.top - dR.top + (sR.height - dR.height) / 2;
+    await card.animate([{ opacity: 1, transform: T(cx, cy, 1.8, -90) }, { opacity: 1, transform: T(cx, cy, 1.8, 0), offset: 0.3 }, { opacity: 1, transform: T(sx, sy, sR.width / dR.width, 0) }], { duration: reduce ? 1 : 700, easing: EASE, fill: "forwards" }).finished;
     slot.style.opacity = "1";
     card.animate([{ opacity: 0 }], { duration: 1, fill: "forwards" });
-    revealRunning = false;
+    rvBusy = false;
   }
-  document.getElementById("revealPlay").addEventListener("click", playReveal);
+  document.getElementById("rvPlay").addEventListener("click", playReveal);
 </script>
 </body>
 </html>

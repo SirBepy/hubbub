@@ -1,6 +1,8 @@
-# Empires v2 for Hubbub - design
+# Whose Word Is It Anyway? (Empires v2) for Hubbub - design
 
 Date: 2026-12-26. Status: design only, no game code yet. Style guide: `docs/design/empires-v2-style-guide.html`.
+
+Working title until now was "Empires v2". Joe renamed it **Whose Word Is It Anyway?** on 2026-12-26: a descriptive, funny name that tells a new player what the game is. Two web searches found no existing game or app with that title; trademark is not checked (it riffs on the improv show's title).
 
 ## 1. The original
 
@@ -21,60 +23,89 @@ What the code does NOT do: there is no player list, no turn order, no guessing, 
 
 **Matching in the original:** none. Humans judge, so it is effectively loose: a misremembered word ("the volcano", "volcanoes") is argued out at the table.
 
-**Original look** (what v2 keeps and polishes): the "Void" theme in `index.html` (`--color-background #16151f`, `--color-surface #1e1d2b`, primary violet `#9d7dfc`, secondary periwinkle `#6e8fff`, mint success `#7af0c0`, text `#e2e0f0`, Manrope headings) and the icon, a comedy mask in front of a tragedy mask on a `#667eea -> #764ba2` tile. The reveal screen is one huge word on a violet gradient card. v2 keeps the dark violet night, the masks (the hidden author) and the "one big word" moment.
+**Original look:** the "Void" theme (dark violet, Manrope, a comedy/tragedy mask icon). Joe rejected a polished version of it on 2026-12-26 as "not artistic, not in line with any theme", so v2 drops it for a game-show world (section 11). Nothing visual carries over.
 
 ## 2. What changes in v2
 
 1. **Phones, not a passed device.** Each phone enters its own words privately. The TV runs the reveal and the board.
-2. **The guess input exists only on your turn.** A phone shows the target picker and the word field only while it is that player's turn. No phone ever lists the words. This stops a player from typing every revealed word into the field (or reading them off their own phone) to rebuild the whole list; the words live on the TV and in people's heads.
+2. **The guess input exists only on your turn.** A phone shows the target picker and the word field only while it is that player's turn. No phone ever lists the board's words. This stops a player from typing every revealed word into the field (or reading them off their own phone) to rebuild the whole list; the words live on the TV and in people's heads.
 3. **Words are checked by the game** (section 5), with two distinct errors: "no such word on the board" and "wrong author, you chose poorly".
-4. **Several words per player, few shown.** Each player submits `wordsPerPlayer` words. Only `startingReveals` of the pool are revealed at the start. Every elimination reveals one new random word from the hidden pool (any player's, not the eliminated player's), so the board refills and captured players' words can still swing the game.
-5. **Two scoreboards:** Last Man Standing (survival order) and Overall (points, guesses, correct guesses).
-6. **Host settings** for words per player and starting reveals (plus two extras, section 7).
+4. **Several words per player, few shown.** Each player submits `wordsPerPlayer` words. Only `startingReveals` of the pool are revealed at the start. Every capture reveals one new random word from the hidden pool (any player's, not the captured player's), so the board refills and the game lasts longer.
+5. **Each of your words is a life** (Joe, 2026-12-26). A found word costs its author one life; losing the last one gets you captured.
+6. **Two scoreboards:** Last Man Standing (survival order) and Overall (points, guesses, correct guesses).
+7. **Team modes:** solo, plus two pair modes where partners secretly share their own words (section 3.4).
+8. **A grumpy game-show host** with a voice reads the words, calls the turns and roasts bad guesses (section 8).
+9. **The TV shows the whole room** in turn order, with points, and lives when the host turns that on.
+10. **Host settings** (section 7).
 
-## 3. Core rules (v2)
+## 3. Core rules
 
-**Players:** min 3, `meta.maxPlayers` 12 (the board and empire rows are designed for 12; above that the TV switches empire rows to compact mode, see 9.4).
+**Players:** min 3, `meta.maxPlayers` 12 (the podium row is designed for 12; above that the TV switches to compact podiums, see 10.4).
 
-**Empire:** every player starts as the leader of an empire of one. An empire is a leader plus captured members. Only leaders take turns.
+### 3.1 Empires, lives and words
 
-**A word on the board** is one of: hidden (not revealed yet, shown only as a count), open (revealed, author unknown, guessable), or claimed (author found, shows the author's avatar, no longer guessable).
+- **Empire:** every player starts as the leader of an empire of one. An empire is a leader plus captured members. Only leaders take turns (in pair modes, teams take turns: 3.4).
+- **Lives:** a player has one life per word they submitted. A found word costs its author one life. A player whose lives reach 0 is **captured**.
+- **A word on the board** is one of:
+  - **hidden:** not revealed yet, shown only as a count on the deck;
+  - **open:** revealed, author unknown, guessable;
+  - **found:** author identified, shows the author's avatar, no longer guessable.
+- A player whose remaining words are all still hidden cannot lose a life until one is revealed. That is fine: reveals keep coming (3.3).
 
-**A turn:** the active leader picks a target player and types a word.
+### 3.2 A turn
 
-- Target picker lists every player who is not in the guesser's own empire (leaders and captured members alike), so a captured member's word is a live target.
+The active leader picks a target player and types a word.
+
+- The **target picker** lists every player not in the guesser's own empire (or team), leaders and captured members alike. A captured member has 0 lives, so naming them is always a wrong author; the picker still lists them so the room's seating stays readable, but greys them with "captured".
 - Outcomes, resolved by the screen:
-  - **Correct** (an open word matches and its author is the target): the word is claimed. The target's whole empire (its leader and every member) joins the guesser's empire. The guesser goes again. That empire's leader is **eliminated** (stops being a leader). One hidden word is revealed.
-  - **Wrong author** (an open word matches, author is not the target): "You chose poorly." The turn passes to the target's leader (classic rule: the person you wrongly accused, or the leader who owns them).
-  - **No such word** (nothing open matches): "That word isn't on the board." Private to the guesser's phone, no turn loss, the field stays open with the typed text. After 3 misses in one turn the turn passes to the next leader clockwise (join order), so a stall cannot freeze the room.
-  - **Already claimed** (the typed word matches a claimed word): treated as "no such word" with its own copy ("Already found: *volcano* was Ana's") and the same retry budget.
-- **Your own word:** if the typed word is the guesser's own open word, or a word by a member of their own empire, it can never be a correct guess (the picker excludes them). It falls through to wrong author against whoever was picked, which is the honest result.
+  - **Correct** (an open word matches and its author is the target): the word is found, the target loses a life, and the guesser goes again.
+    - If that was the target's last life, the target is **captured**: the target and, if they lead an empire, every member join the guesser's empire. This is a **capture event**: one hidden word is revealed (3.3).
+  - **Wrong author** (an open word matches, author is not the target): "You chose poorly." The turn passes to the target's leader (classic rule: the person you wrongly accused, or the leader who owns them). The pair (target, word) is recorded as **ruled out** (3.5).
+  - **No such word** (nothing open matches): private to the guesser's phone, no turn loss, the field stays open with the typed text. After 3 misses in one turn the turn passes to the next leader in turn order, so a stall cannot freeze the room.
+  - **Already found** (the typed word matches a found word): treated as "no such word" with its own copy ("Already found: *volcano* was Ana's") and the same retry budget.
+- **Your own word** (or a word by someone in your own empire) can never be a correct guess, because the picker excludes those authors. It falls through to wrong author against whoever was picked.
 
-**Elimination reveal:** each capture event reveals exactly one hidden word, chosen uniformly at random from the whole hidden pool. Capturing an empire of 4 is one event, one reveal (its members were already eliminated earlier).
+### 3.3 Reveals
 
-**Forced reveal:** if no open words remain but 2+ leaders remain and hidden words exist, reveal one immediately (no capture needed).
+- **Capture reveal:** each capture event reveals exactly one hidden word, chosen uniformly at random from the whole hidden pool (any player's). Capturing a leader with 3 members is one event, one reveal.
+- **Forced reveal:** if no open (unfound) word remains on the board, 2+ leaders remain and hidden words exist, reveal one immediately.
 
-**Game end:**
+### 3.4 Team modes
 
-- One leader remains: they win Last Man Standing.
-- Or no word can still be won: every open word is claimed (or none is open), the hidden pool is empty, and 2+ leaders remain. The game ends; Last Man Standing ranks the surviving leaders by empire size, ties share a place.
-- An open word written by a member of leader A's empire is still winnable by any other leader, so with 2+ leaders an unclaimed open word always has someone who can win it. The builder adds a test for this invariant.
+`mode` setting: **Solo** (default), **Pairs: fall together**, **Pairs: fall apart**. Both pair modes were requested by Joe on 2026-12-26.
+
+- **Pairing:** random at the start of Write; the host can reshuffle from the host phone before words are sealed. Odd player count: one team of three.
+- **Sharing:** after both partners seal, each partner's phone shows the other's words under "Your partner wrote" (private to that phone, and it stays on the not-your-turn screen). The point is the table talk: partners know which words not to guess and can whisper.
+- **Turns:** a team takes one turn slot in turn order. The input sheet goes to the partners alternately, one turn each; the other phone shows "{partner} has the buzzer".
+- **Fall together:** a team is one empire with two (or three) members who are all leaders of it. When **any** partner's lives reach 0, the whole team is captured.
+- **Fall apart:** each partner is captured separately. A captured partner joins the captor's empire and keeps knowing their old partner's words, so they can now whisper them to their new leader. That betrayal is the mode's point; the host gets a line for it.
+- Points and both scoreboards are per player in every mode. Last Man Standing in pair modes ranks teams, with partners sharing a place.
+
+### 3.5 Ruled-out pairs and the host's memory
+
+The screen keeps a set of ruled-out pairs `(target, wordId)` from every wrong-author result, and the set of found words. These change nothing in the rules (a repeat is still a wrong author and still passes the turn) but they drive the host's lines: repeating a ruled-out pair, or guessing a word everyone saw found, gets roasted (section 8.3).
+
+### 3.6 Game end
+
+- One leader (or team) remains: they win Last Man Standing.
+- Or no life can still be taken: the hidden pool is empty, every open word is found, and 2+ leaders remain. The game ends; Last Man Standing ranks the surviving leaders by empire size, ties share a place.
+- An open word by a member of leader A's empire is still winnable by any other leader, so with 2+ leaders an unfound open word always has someone who can win it. The builder adds a test for this invariant.
 
 ## 4. Phases
 
 1. **Lobby** - platform-owned.
 2. **Configure** - host sets the settings (section 7), platform config phase.
-3. **Write** - every phone shows `wordsPerPlayer` input slots. Words are editable until the player taps **Seal my words**. The TV shows each player's avatar with a progress pip per word and a sealed badge. Phase ends when everyone has sealed, or the host taps **Start anyway** (unsealed players' filled slots count, empty slots are dropped; for a player with zero words see edge case 9.3).
-4. **Reveal** - the starting words are drawn at random from the pool and shown on the TV one at a time, huge (the original's one-big-word moment), each for `revealSeconds`, read twice (two passes, classic). Phones show "Eyes on the TV" and nothing else.
-5. **Play** - turns as in section 3. In memory mode the open words are hidden again after the reveal pass (section 7, `boardMode`).
-6. **New-word reveal** (inline in Play) - after a capture, the TV plays the reveal animation for one word, then returns to the board.
-7. **Results** - the two scoreboards, then the platform's end controls (play again with same settings).
+3. **Write** - every phone shows `wordsPerPlayer` input slots. Words are editable until the player taps **Seal my words**. The TV shows every player's podium with a pip per word slot and a sealed badge; the host reads the stragglers' names ("Marko. We're all waiting. Again."). Phase ends when everyone has sealed, or the host taps **Start anyway** (unsealed players' filled slots count, empty slots are dropped; zero-word players see 10.3). Pair modes: partners see each other's words once both have sealed.
+4. **Reveal** - the starting words are drawn at random and shown on the TV's big board one at a time, each for `revealSeconds`, read out by the host, two passes (classic). Phones show "Eyes on the TV" and nothing else.
+5. **Play** - turns as in section 3. In Memory mode the open words flip face-down after the reveal pass (section 7, `boardMode`).
+6. **New-word reveal** (inline in Play) - after a capture, the TV plays the reveal for one word, the host reads it, then back to the board.
+7. **Results** - the two scoreboards, the host's closing line, then the platform's end controls (play again with the same settings).
 
 ## 5. Word matching (decided)
 
 The original had no matching; humans argued. v2 must decide automatically, so:
 
-**Decision: normalised exact match with light typo tolerance, open words only.**
+**Decision: normalised exact match with light typo tolerance, open words only.** (Shown to Joe on 2026-12-26; he did not object.)
 
 Normalise both the stored word and the guess:
 
@@ -86,14 +117,14 @@ Normalise both the stored word and the guess:
 Then compare against **open words only**:
 
 - Normalised equal: match.
-- Otherwise Damerau-Levenshtein distance (transpositions count as 1): allow 1 edit when the normalised word is 5-8 chars, 2 edits when 9+ chars, 0 below 5 (short words are too easy to collide: `cat`/`car`).
+- Otherwise Damerau-Levenshtein distance (transpositions count as 1): allow 1 edit when the normalised word is 5-8 chars, 2 edits when 9+ chars, 0 below 5 (short words collide too easily: `cat`/`car`).
 - If more than one distinct open word is within tolerance, the closest wins; a tie at the same distance is "no such word" with copy "Be more exact, that matches more than one word".
 - Exact matches always beat fuzzy ones.
-- Plurals are not special-cased: `volcanoes` vs `volcano` is 2 edits on a 7-char word, so it misses. The submit-side rule below makes that fair.
+- Plurals are not special-cased: `volcanoes` vs `volcano` is 2 edits on a 7-char word, so it misses.
 
-**Hidden words never match.** A guess that happens to equal a still-hidden word returns "no such word". Otherwise a player could probe the hidden pool by typing.
+**Hidden words never match.** A guess equal to a still-hidden word returns "no such word". Otherwise a player could probe the hidden pool by typing.
 
-**Duplicates:** two players may submit the same word (rejecting it would tell the second player someone else wrote it). A guess matching several identical open words is correct if any copy's author is the target; that copy is claimed.
+**Duplicates:** two players may submit the same word (rejecting it would tell the second player someone else wrote it). A guess matching several identical open words is correct if any copy's author is the target; that copy is found.
 
 **Submit-side limits:** 1-24 characters after trim, at most 3 words (spaces) per entry, at least one letter. A player's own entries must be distinct after normalisation (checked on their phone, no information leak).
 
@@ -103,17 +134,19 @@ Then compare against **open words only**:
 
 Two boards, both on the Results screen.
 
-**Last Man Standing** - ranked by survival. The winner is the final leader. Everyone else ranks by the order they were eliminated, latest eliminated ranks higher. If the game ended on pool exhaustion, surviving leaders rank above all eliminated players, ordered by empire size. Shown as a podium of the top 3 plus the rest as a list. Reported to the platform as `GameResult.standings`.
+**Last Man Standing** - ranked by survival. The winner is the final leader (or team). Everyone else ranks by capture order, latest captured ranks higher. If the game ended on pool exhaustion, surviving leaders rank above all captured players, ordered by empire size. Shown as a podium of the top 3 plus the rest as a list. Reported to the platform as `GameResult.standings`.
 
 **Overall** - one table, all players, three columns:
 
 | Column | Counts |
 |---|---|
-| Points | +1 per player brought into your empire by your correct guesses (capturing an empire of 3 = +3). |
+| Points | +1 per word you found, +1 per player your captures brought into your empire (capturing a leader with 2 members = +3). |
 | Guesses | every resolved guess (correct or wrong author; "no such word" retries do not count). |
 | Correct | correct guesses. Accuracy (`correct / guesses`) is shown small beside it. |
 
-The Overall board highlights the leader of each column with one marker (a small crown glyph on the cell, no extra glow: the screen's one glow is the Last Man Standing winner). Ties share the marker.
+Points also show live on each podium during play (always visible; only lives have a visibility setting).
+
+The Overall board marks the leader of each column with a small star on the cell, no glow (the results screen's one glow is the Last Man Standing winner's spotlight). Ties share the star.
 
 ## 7. Settings (host)
 
@@ -121,75 +154,171 @@ Settings are platform `choice` fields (strings, D-pad cyclable, `packages/sdk/sr
 
 | Key | Label | Options | Default | Notes |
 |---|---|---|---|---|
-| `wordsPerPlayer` | Words per player | 1, 2, 3, 4, 5 | 3 | Joe's setting. 1 = the classic game. |
-| `startingReveals` | Words shown at start | 3, 4, 5, 6, 8, 10, "One per player" | One per player | Joe's setting. Clamped at runtime to the pool size and to at least 2. |
-| `boardMode` | Board | Memory, Open | Memory | Extra. Memory: open words show during reveal then turn face-down (count only), the classic "read it, then remember it". Open: open words stay printed on the board, easier and kinder for new groups. |
-| `turnTimer` | Turn timer | Off, 45s, 90s | 90s | Extra. On expiry the turn passes clockwise, logged as no guess. |
+| `mode` | Mode | Solo, Pairs: fall together, Pairs: fall apart | Solo | Joe, 2026-12-26 (section 3.4). |
+| `wordsPerPlayer` | Words per player | 1, 2, 3, 4, 5 | 3 | Joe's setting. Also each player's lives. 1 = the classic game. |
+| `startingReveals` | Words shown at start | 3, 4, 5, 6, 8, 10, One per player | One per player | Joe's setting. Clamped at runtime to the pool size and to at least 2. |
+| `showLives` | Show lives on TV | Off, On | Off | Joe, 2026-12-26: hidden by default "because it adds more chaos, people forget how many lives a person has left". Every phone always shows its own lives (and in pair modes the partner's). |
+| `host` | Host | Voice and captions, Captions only, Off | Voice and captions | Off silences Barry and hides his bubble; the game plays the same. |
+| `boardMode` | Board | Memory, Open | Memory | Extra, shown to Joe 2026-12-26 with no objection. Memory: open words show during reveal then turn face-down (a number only). Open: open words stay printed. |
+| `turnTimer` | Turn timer | Off, 45s, 90s | 90s | Extra, same status. On expiry the turn passes, logged as no guess. |
 
-`revealSeconds` is fixed at 4s per word per pass, not a setting.
+`revealSeconds` is fixed at 4s per word per pass (longer if the host's line for it runs longer), not a setting.
 
-The two extras are flagged for Joe's approval; if he drops them, Memory and Off are the fixed behaviour.
+## 8. The host: Barry
 
-## 8. Screens
+### 8.1 Character
 
-### 8.1 TV
+Barry is the show's host and he would rather be anywhere else. **Always grumpy** (Joe, 2026-12-26): sarcastic, easily annoyed, sick of all of you. Very rarely a great guess forces reluctant praise out of him, and the rarity is the joke. He never insults a player's word itself (players wrote those, a jab at them kills the fun); he roasts guesses, memory and slowness.
 
-- **Write:** headline "Write your words", a row of player avatars, under each a pip per word slot (empty / filled / sealed). Sealed players get the mask badge. Host hint on the TV: "Start anyway" is on the host phone.
-- **Reveal:** one word at a time, centred, at display size (the original's big word), a quiet "2 / 5 - first read" counter. No author, no board. The second pass uses the same layout with "second read".
-- **Board (Play):**
-  - Top: the **turn banner** - the active leader's avatar and name, "is guessing", the turn timer as a thin draining bar under it.
-  - Centre: the **word board**. Open words as chips (Open mode: the word printed; Memory mode: a face-down mask tile showing a number only). Claimed words show the word plus the author's avatar. Hidden pool as a stacked deck with a count ("9 still hidden").
-  - Side / bottom: the **empire rail** - one row per leader: leader avatar, then captured member avatars stacked, empire size number. Eliminated leaders' rows collapse into their captor's.
-- **Guess result moments** (2.5s each, then back to the board):
-  - Correct: the claimed chip flips to show the author, the captured empire's row slides into the guesser's row (the elimination animation).
-  - Wrong author: "{guesser} chose poorly" with the wrongly accused avatar; the turn banner then moves to the new leader.
-  - No such word: nothing on the TV beyond a small "thinking" dot on the banner (private to the phone).
-- **New-word reveal:** a hidden tile lifts off the deck, flips, and shows the word big for `revealSeconds` (Memory mode: then it turns face-down into the board like the others).
-- **Results:** Last Man Standing podium (the screen's one glow on the winner), then Overall table.
+### 8.2 Voice and captions
 
-### 8.2 Phone
+- **Voice:** a bundled neural voice, Piper, run in the screen app via WebAssembly (Joe's pick on 2026-12-26 over the browser's built-in voice). Only the TV speaks; phones are silent.
+  - Size: one Piper voice model is about 60-75 MB per the sources found on 2026-12-26 (approximate). It ships inside the desktop host app and is served from the same origin in cloud mode. Offline LAN: no CDN, the model and the onnx/phonemizer wasm files are local assets.
+  - UNVERIFIED risk for cloud mode: whether a 60+ MB file fits the Cloudflare static-asset per-file limit; would check the current Workers static assets limits page. If it does not fit, the model is split into chunks and reassembled in the browser, cached with the Cache API after the first load.
+  - Lines with no player text (most of the catalog) are synthesised once per session and cached. Lines that read a player's word are synthesised on demand.
+  - If the model fails to load, the host drops to captions only, silently, and the game is unaffected.
+- **Captions:** his line is **typed out as he says it**, never shown whole up front (Joe, 2026-12-26). The caption reveals word by word in step with the audio: with Piper, the reveal rate is the clip's duration divided by its characters (exact word timings from Piper are UNVERIFIED; if its output exposes phoneme durations, use those instead). With voice off, the caption types at a fixed reading pace (about 14 characters per second).
+- **Never blocks play.** A line starts on the event and the game state moves on underneath. The turn timer pauses while Barry speaks. One line per event; a newer event cuts the current line off mid-word ("Wrong, obviously, and-" is part of his charm). The reveal hold waits for the word's line to finish.
 
-- **Write:** `wordsPerPlayer` text fields, each with a character counter, inline validation (duplicate of your own, too long). **Seal my words** primary button; after sealing, a read-only "Sealed" state with **Edit** until the phase ends.
+### 8.3 Line catalog (first pass)
+
+Placeholders: `{guesser}`, `{target}`, `{word}`, `{leader}`, `{n}`. Each moment picks a random line, never the same one twice in a row. The builder may add lines; this is the tone reference.
+
+**Game start**
+- "Welcome to Whose Word Is It Anyway. I'm Barry. I was told there'd be snacks."
+- "Another night, another room full of people who can't remember anything. Let's go."
+- "Rules: guess who wrote what. Try not to embarrass yourselves. Too much."
+
+**Write phase, stragglers**
+- "{leader}. We're all waiting. Again."
+- "It's {n} words, {leader}, not your memoirs."
+
+**Reading a word (reveal)**
+- "{word}." (pause) "Somebody wrote that. On purpose."
+- "Next word: {word}. Memorise it. I won't say it again. Probably."
+- "{word}. Okay."
+
+**Turn start**
+- "{guesser}, you're up. Dazzle me. Or don't. You won't."
+- "{guesser}. Go on then."
+- "It's {guesser}'s turn. Lower your expectations."
+
+**Correct (ordinary)**
+- "Yes. {target} wrote {word}. Moving on."
+- "Correct. Don't get excited."
+- "That's right. {target} loses a life. Thrilling."
+
+**Correct but obvious** (the target was the only author left for that word, or it was the only open word on the board)
+- "Oh wow, {target}'s word was {target}'s. Somebody call the papers."
+- "Everyone knew that, {guesser}. Everyone."
+- "Congratulations on guessing the one thing we all already knew."
+
+**Correct and great** (the word had been wrongly attributed at least twice before, or it is the guesser's third correct in a row) - rare by design
+- "...Fine. That was actually good. Don't let it go to your head."
+- "Huh. Okay. I'm almost impressed. Almost."
+- "{guesser}, that was clever. I hate it."
+
+**Capture**
+- "{target} is out of lives. Off you go, you work for {guesser} now."
+- "And that's {target} done. {guesser}'s little empire grows. Wonderful."
+- "{target}, pack your things. You're on {guesser}'s team now. Condolences."
+
+**New word revealed**
+- "Since someone fell, here's a fresh one: {word}. Try to keep up."
+- "New word on the board: {word}. You're welcome."
+
+**Wrong author**
+- "No. Wrong. Sit down."
+- "{word} isn't {target}'s. Nice try. Not really."
+- "Bold guess. Bad guess. {target}, it's your turn."
+
+**Repeat of a ruled-out pair**
+- "{guesser}. We did this. It was not {target}'s then either."
+- "Were you asleep? Someone already tried {target} for {word}."
+- "Same guess, same answer. Amazing."
+
+**No such word** (TV-only reaction; the phone has the real message)
+- "That word isn't on the board. It isn't anywhere. You made it up."
+- "{guesser} is just typing words now. Any words."
+
+**Already found**
+- "{word} was found ages ago. Keep up."
+
+**Timer ran out**
+- "And {guesser} has frozen solid. Next."
+
+**Pair mode: betrayal** (fall apart, a captured partner's knowledge helps capture their old partner)
+- "Ooh, sold out by your own partner. Now that's entertainment."
+
+**Game end**
+- "{leader} wins. The rest of you, there's always next time. There isn't."
+- "That's the show. {leader} owns the room. I'm going home."
+
+## 9. Screens
+
+### 9.1 TV
+
+The stage: a dark studio set with a spotlight. Layout of the board (Play) screen, top to bottom:
+
+- **Top strip:** the show logo (small), the round's state ("9 words still hidden"), the turn timer as a draining bar.
+- **Barry** (left of the board) with his speech bubble, captions typed as he speaks (8.2).
+- **The big board** (centre): word tiles in a grid. Hidden words are the deck with a count. Open tiles show the word (Open mode) or a face-down tile with a number (Memory mode). Found tiles show the word plus the author's avatar.
+- **The podium row** (bottom), the whole room in **turn order** left to right (join order, wrapping): one podium per leader (per team in pair modes). Each podium: avatar, name plate, points (big), lives as small bulbs when `showLives` is On, captured members as small faces pinned on the podium front. The active podium is under the spotlight (the screen's one glow); the next one up has a small "next" tag.
+- **Guess result moments** (about 2.5s, then back to the board):
+  - Correct: the tile flips to show the author's avatar; the target's podium bulb goes out (if lives are shown) and a point ticks onto the guesser's podium.
+  - Capture: the captured podium rolls over and shrinks into a face on the captor's podium; the row closes the gap.
+  - Wrong author: a buzzer flash on the guesser's podium; the spotlight swings to the new leader's podium.
+  - No such word: the TV shows only Barry's line, never the typed word.
+- **New-word reveal:** a card lifts off the deck, flips at reading size centre stage while Barry reads it, then settles into the board (face-down in Memory mode).
+- **Results:** Last Man Standing podium (the winner in the spotlight, the screen's one glow), then the Overall table, then Barry's closing line.
+
+### 9.2 Phone
+
+- **Write:** `wordsPerPlayer` text fields with character counters and inline validation (duplicate of your own, too long). **Seal my words**; after sealing, a read-only "Sealed" state with **Edit** until the phase ends. Pair modes: then "Your partner wrote" with the partner's words.
 - **Reveal:** "Eyes on the TV". No words.
-- **Not your turn:** your status (Leader of an empire of N / Captured by {leader}), "{leader} is guessing". No input. Captured players also see "Whisper to {leader}".
+- **Not your turn:** your lives (always, as bulbs, regardless of `showLives`), your status (Leader of an empire of N / Captured by {leader}), "{leader} is guessing". Captured players also see "Whisper to {leader}". Pair modes: the partner's words stay listed here.
 - **Your turn (the input sheet):**
-  1. Target picker: avatar grid of every valid target (section 3). One tap selects.
-  2. Word field: single line, autocapitalise off, autocorrect off, spellcheck off (the OS suggestion bar must not reveal anything nor rewrite the word).
-  3. **Guess** button, disabled until both a target and a non-empty word exist.
+  1. Target picker: avatar grid of every valid target (3.2). One tap selects.
+  2. Word field: single line, autocapitalise off, autocorrect off, spellcheck off (the OS suggestion bar must not reveal or rewrite anything).
+  3. **Guess** button (the buzzer), disabled until both a target and a non-empty word exist.
   - Error states, inline on the sheet:
-    - No such word: field shakes, red hairline, copy "That word isn't on the board." plus "2 tries left this turn".
+    - No such word: field shakes, copy "That word isn't on the board." plus "2 tries left this turn".
     - Ambiguous: "Be more exact, that matches more than one word."
-    - Already claimed: "Already found: *volcano* was Ana's."
+    - Already found: "Already found: *volcano* was Ana's."
     - Wrong author (turn over): the sheet is replaced by "You chose poorly. *volcano* isn't Ana's." then the not-your-turn view.
-    - Correct: "Got them! Ana's empire is yours." then the sheet resets for the next guess.
+    - Correct: "Got it! Ana loses a life." (or "Got them! Ana is on your team now." on a capture), then the sheet resets for the next guess.
   - The typed text is kept after a "no such word" miss so a one-letter fix is fast.
-- **Results:** your own line from both boards (rank, points, guesses, correct), since the TV shows the room's outcome.
+- **Results:** your own line from both boards (rank, points, guesses, correct).
 
-## 9. Edge cases
+## 10. Edge cases
 
-1. **Disconnect mid-turn:** the turn timer keeps running; with timer Off, the turn passes after 30s disconnected. A reconnect (platform token) restores the sheet with the typed text cleared.
-2. **Player leaves for good:** their open and hidden words stay in the pool (they are still a valid answer); they cannot be the active leader. If they were a leader, their empire's members become leaders of empires of one again (the empire dissolves, nobody is eliminated by it, no reveal).
-3. **Player with zero words** (host started anyway): no word is theirs, so no guess naming them can be correct; they are captured only when an empire they belong to is captured, and as a leader they can only lose by being outlasted. They still take turns. Acceptable, because the Write phase TV shows who is missing words before the host overrides.
-4. **More than 12 players:** empire rail switches to compact rows (avatars only, no names) and the board chips shrink a step; above 16 the host is warned at Configure.
+1. **Disconnect mid-turn:** the turn timer keeps running; with timer Off, the turn passes after 30s disconnected. A reconnect (platform token) restores the sheet with the typed text cleared. Pair modes: the sheet moves to the connected partner.
+2. **Player leaves for good:** their open and hidden words stay in the pool (still valid answers, still costing the absent player lives); they cannot be the active leader. If they were a leader, their empire's members become leaders of empires of one again (the empire dissolves, nobody is captured by it, no reveal).
+3. **Player with zero words** (host started anyway): they have 0 lives but are not captured by that; they can only be captured as part of an empire, and they still take turns. The Write TV shows who is missing words before the host overrides.
+4. **More than 12 players:** compact podiums (avatar and points only, no name plate) and board tiles shrink a step; above 16 the host is warned at Configure.
 5. **Pool smaller than `startingReveals`:** clamp to pool size; with a pool of 2 or fewer the game cannot start, Configure says why.
-6. **All open words claimed and pool empty with 2+ leaders:** game ends (section 3).
-7. **Simultaneous submit:** only the active leader's phone can send `guess`; the screen ignores any other `guess` action and any `guess` after the turn moved.
+6. **Pool exhausted with 2+ leaders:** game ends (3.6).
+7. **Simultaneous submit:** only the phone holding the sheet can send `guess`; the screen ignores any other `guess` and any `guess` after the turn moved.
 8. **Turn passes to a captured target:** the turn goes to the target's leader, never to a captured member.
-9. **Privacy of words on phones:** UNVERIFIED whether a controller receives the full game state (and so every word) from the relay; would check `packages/relay` and the controller state hook. If it does, a player could read the pool from devtools. Accept for v1 (couch honor system) unless the SDK grows a per-player state projection; the builder must check before Phase 2.
-
-## 10. Build phases
-
-1. **Logic + tests:** state machine, matching (normalise + Damerau-Levenshtein, unit tests with Croatian diacritics, transpositions, ties, hidden-word probe), capture and reveal rules, scoring, `GameResult.standings`. No UI.
-2. **Phone controller:** write, wait, input sheet with every error state, results line.
-3. **TV screen:** write progress, reveal, board, empire rail, turn banner, result moments, new-word reveal, results.
-4. **Polish:** motion from the style guide, Memory vs Open mode, compact mode, reduced-motion fallbacks.
-
-Repo: a new sibling game repo via `/create-game`, registered in `packages/games-manifest/scripts/generate.mjs` (the roster is generated; never edit its output).
+9. **Privacy of words on phones:** UNVERIFIED whether a controller receives the full game state (and so every word) from the relay; would check `packages/relay` and the controller state hook. If it does, a player could read the pool from devtools. Accept for v1 (couch honour system) unless the SDK grows a per-player state projection; the builder must check before Phase 2. Pair modes make this matter more (a partner's words are meant for one phone only).
+10. **Voice model still downloading** when the game starts: captions only until it is ready, then Barry starts talking mid-game.
 
 ## 11. Visual identity (summary; the style guide is the reference)
 
-- **World:** the original Void night: ink-violet ground `#16151f`, violet `#9d7dfc` as the one game accent, mint `#7af0c0` for correct, a warm coral for "chose poorly", periwinkle `#6e8fff` for info. Masks (comedy in front, tragedy behind) are the emblem: an open word is a face-down mask, a claimed word unmasks to its author.
-- **Type:** Manrope (the original's heading face) for display and UI, bundled via `@fontsource/manrope` at build time (Offline LAN: no CDN). Tabular numerals on every score.
+- **World:** a cheesy TV quiz show at night. A deep indigo studio, one spotlight, warm stage gold, cream podium fronts with bulb-lit name plates, a big board of word tiles. Lighthearted, a bit retro, never gaudy.
+- **Palette:** studio indigo `#140c2b` ground, raised stage `#211543`, podium cream `#f4ead6` with ink `#251a47`, stage gold `#ffc93c` (the accent and the spotlight), ding green `#39d98a` (correct), buzzer red `#ff4f62` (chose poorly), lilac `#b8a5ff` ("huh?", no such word).
+- **Type:** Bowlby One for the logo, board tiles and big numbers; Figtree for UI and captions. Bundled at build via Fontsource (`@fontsource/bowlby-one`, `@fontsource/figtree`; package names UNVERIFIED, the builder checks them and runs the package-safety check). Offline LAN: no CDN. Tabular numerals on every score.
 - **Icons:** Phosphor (`@phosphor-icons/react`, already a dependency of screen and controller).
-- **Discipline:** one glow per screen: the active turn banner on the board, the winner on results. Everything else is flat surfaces with soft offset shadows.
-- Player identity is the platform avatar plus name, never a colour (PRODUCT.md). Empires are told apart by their leader's avatar, not by hue.
+- **Barry:** the style guide draws a placeholder in CSS shapes (bald head, heavy-lidded eyes, moustache, bow tie). Real character art is a separate task before the TV build (find or commission, never a recreation of an existing character).
+- **Discipline:** one glow per screen, and it is always the spotlight: the active podium during play, the reveal card during a reveal, the winner on results. Bulbs are flat gold dots, not glows.
+- Player identity is the platform avatar plus name, never a colour (PRODUCT.md). Podiums all share one colour.
+
+## 12. Build phases
+
+1. **Logic + tests:** state machine, lives, matching (normalise + Damerau-Levenshtein, unit tests with Croatian diacritics, transpositions, ties, hidden-word probe), capture and reveal rules, the three modes, ruled-out pairs and host-event classification (obvious / great / repeat), scoring, `GameResult.standings`. No UI.
+2. **Phone controller:** write (with partner reveal), wait, input sheet with every error state, own lives, results line.
+3. **TV screen:** write progress, reveal, board, podium row, Barry with typed captions (fixed pace first), result moments, new-word reveal, results.
+4. **Voice:** Piper in the screen app, asset hosting (8.2 risk), cache, caption sync, fallback.
+5. **Polish:** motion from the style guide, Memory vs Open, compact podiums, reduced-motion fallbacks, Barry's character art.
+
+Repo: a new sibling game repo via `/create-game`, registered in `packages/games-manifest/scripts/generate.mjs` (the roster is generated; never edit its output).
