@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { playerCountLabel, playerRange, votedGames as rankVotedGames, type GameSummary, type Player, type Suggestion } from "@hubbub/protocol";
 import { Avatar, KeyArt, colorHex, gameKeyArtHexes } from "@hubbub/ui";
 import { sfx } from "@hubbub/sdk/sfx";
@@ -8,6 +8,51 @@ import { User } from "@phosphor-icons/react/dist/csr/User";
  * people already seated doesn't fire twelve overlapping join chimes at once. */
 const FIRST_MOUNT_JOIN_SOUND_CAP = 8;
 const FIRST_MOUNT_JOIN_STEP_MS = 70;
+
+/** First-paint stagger stops here so a full room doesn't take a second to deal in. */
+const STAGGER_CAP = 5;
+const EASE_OUT = "cubic-bezier(0.16,1,0.3,1)";
+
+type VoteRow = { game: GameSummary; voters: Player[] };
+
+/** A count that pulses when it changes. Keying the element on the count remounts it, which replays
+ * the pulse; the first mount stays still, and an unrelated re-render with the same count never
+ * restarts it. */
+function Tally({ count, as: Tag = "span", style, children }: { count: number; as?: "span" | "b" | "div"; style?: CSSProperties; children: ReactNode }) {
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+  }, []);
+  return (
+    <Tag key={count} className={live.current ? "hb-anim-pulse" : undefined} style={style}>
+      {children}
+    </Tag>
+  );
+}
+
+/** Rows that just left the vote rack, kept mounted (as `ghosts`) until their exit animation ends,
+ * and merged back at the position they held so the rows around them don't jump. */
+function useLeavingRows(rows: VoteRow[]) {
+  const [ghosts, setGhosts] = useState<(VoteRow & { at: number })[]>([]);
+  const prevRef = useRef<VoteRow[]>([]);
+  useLayoutEffect(() => {
+    const ids = new Set(rows.map((r) => r.game.id));
+    const gone = prevRef.current.map((r, at) => ({ ...r, at })).filter((r) => !ids.has(r.game.id));
+    setGhosts((cur) => {
+      const kept = cur.filter((g) => !ids.has(g.game.id));
+      const fresh = gone.filter((g) => !kept.some((k) => k.game.id === g.game.id));
+      return kept.length === cur.length && fresh.length === 0 ? cur : [...kept, ...fresh];
+    });
+    prevRef.current = rows;
+  }, [rows]);
+  const merged: (VoteRow & { leaving: boolean })[] = rows.map((r) => ({ ...r, leaving: false }));
+  for (const g of ghosts) {
+    if (merged.some((r) => r.game.id === g.game.id)) continue;
+    merged.splice(Math.min(g.at, merged.length), 0, { game: g.game, voters: g.voters, leaving: true });
+  }
+  const release = (id: string) =>  setGhosts((cur) => cur.filter((g) => g.game.id !== id));
+  return { merged, release };
+}
 
 function tileMeta(g: GameSummary): string {
   const range = playerRange(g);
@@ -33,7 +78,7 @@ export function Lobby({
   const connectedCount = players.filter((p) => p.connected).length;
   const focused = games[cursorIndex] ?? null;
   const voteCountOf = (gameId: string) => suggestions.filter((s) => s.gameId === gameId).length;
-  const votedGames = rankVotedGames(games, suggestions, players);
+  const { merged: voteRows, release: releaseVoteRow } = useLeavingRows(rankVotedGames(games, suggestions, players));
 
   // null until the first roster-diff effect runs, which is exactly "have we painted once yet" -
   // read here (render) rather than only in the effect below so this same render can decide each
@@ -46,7 +91,7 @@ export function Lobby({
   // every pill on first paint (staggered), or a lone arrival since (no stagger, --i defaults 0).
   const dealIndexById = new Map<string, number>();
   if (isFirstPaint) {
-    players.forEach((p, i) => dealIndexById.set(p.id, i));
+    players.forEach((p, i) => dealIndexById.set(p.id, Math.min(i, STAGGER_CAP)));
   } else {
     for (const p of players) if (!prevIds!.has(p.id)) dealIndexById.set(p.id, 0);
   }
@@ -129,10 +174,11 @@ export function Lobby({
         </div>
       </div>
 
-      {/* Hero: focused game */}
+      {/* Hero: focused game. Keyed by game id so a cursor move cross-fades the whole panel; opacity
+          only, since the cursor moves often. */}
       <div
         style={{
-          gridArea: "hero", display: "grid", gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr)",
+          gridArea: "hero", display: "grid", gridTemplateColumns: "minmax(0,1fr)", gridTemplateRows: "minmax(0,1fr)",
           overflow: "hidden", borderRadius: "calc(var(--u)*.7)", border: "1px solid rgba(0,0,0,.6)",
           background: "linear-gradient(180deg,#2a2118,#1b1610)",
           boxShadow: "0 calc(var(--u)*1) calc(var(--u)*2.4) rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.07)",
@@ -140,7 +186,14 @@ export function Lobby({
         }}
       >
         {focused ? (
-          <>
+          <div
+            key={focused.id}
+            data-testid="featured"
+            style={{
+              display: "grid", gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr)", minWidth: 0, minHeight: 0,
+              animation: `hb-fade-in 180ms ${EASE_OUT} 1 both`,
+            }}
+          >
             <div style={{ minWidth: 0, minHeight: 0, overflow: "hidden", padding: "calc(var(--u)*1.5)", display: "flex", flexDirection: "column", justifyContent: "center", gap: "calc(var(--u)*.6)" }}>
               <div style={{ fontSize: "calc(var(--u)*.8)", letterSpacing: "0.3em", fontWeight: 700, color: "var(--accent)", textTransform: "uppercase" }}>
                 {focused.category ? `${focused.category} · ${playerCountLabel(focused)}` : playerCountLabel(focused)}
@@ -172,14 +225,14 @@ export function Lobby({
               </div>
             </div>
             <KeyArt pairHexes={gamePairHexes(focused)} title={focused.name} style={{ minWidth: 0, minHeight: 0 }} />
-          </>
+          </div>
         ) : null}
       </div>
 
       {/* Vote rack: color swatch, name, voter names, tally - no "votes" label */}
       <div style={{ gridArea: "votes", display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, minHeight: 0 }}>
         <div style={{ marginTop: "calc(var(--u)*.7)", display: "flex", flexDirection: "column", gap: "calc(var(--u)*.55)", overflow: "hidden", minHeight: 0 }}>
-          {votedGames.length === 0 ? (
+          {voteRows.length === 0 ? (
             <div
               style={{
                 flex: "none", padding: "calc(var(--u)*.5) calc(var(--u)*.7)", borderRadius: "calc(var(--u)*.35)",
@@ -190,17 +243,23 @@ export function Lobby({
               No suggestions yet. Players vote from their phones.
             </div>
           ) : null}
-          {votedGames.map(({ game, voters }) => {
+          {voteRows.map(({ game, voters, leaving }, i) => {
             const [hexA, hexB] = gamePairHexes(game);
             return (
               <div
                 key={game.id}
+                data-testid={`vote-${game.id}`}
+                className={leaving ? undefined : "hb-anim-deal"}
+                onAnimationEnd={leaving ? (e) => { if (e.target === e.currentTarget) releaseVoteRow(game.id); } : undefined}
                 style={{
+                  "--i": isFirstPaint ? Math.min(i, STAGGER_CAP) : 0,
+                  // Exits faster than the 300ms enter; the node stays mounted until animationend.
+                  ...(leaving ? { animation: `hb-drop-out 160ms ${EASE_OUT} 1 both`, pointerEvents: "none" } : null),
                   display: "flex", alignItems: "center", gap: "calc(var(--u)*.65)", flex: "none",
                   padding: "calc(var(--u)*.5) calc(var(--u)*.7)", borderRadius: "calc(var(--u)*.35)",
                   background: "linear-gradient(180deg,var(--kraft-light),var(--kraft-vote-dark))", color: "var(--kraft-ink)",
                   boxShadow: "0 calc(var(--u)*.35) calc(var(--u)*.8) rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.4)",
-                }}
+                } as CSSProperties}
               >
                 <span style={{ flex: "none", width: "calc(var(--u)*1.3)", height: "calc(var(--u)*1.7)", borderRadius: "calc(var(--u)*.15)", background: `linear-gradient(180deg,${hexA},${hexB})` }} />
                 <span style={{ flex: 1, minWidth: 0 }}>
@@ -217,7 +276,8 @@ export function Lobby({
                     {voters.map((v) => v.name).join(", ")}
                   </span>
                 </span>
-                <span
+                <Tally
+                  count={voters.length}
                   style={{
                     flex: "none", display: "flex", alignItems: "center", gap: "calc(var(--u)*.22)",
                     padding: "calc(var(--u)*.22) calc(var(--u)*.55)", borderRadius: "999px", background: "var(--kraft-ink)",
@@ -226,7 +286,7 @@ export function Lobby({
                 >
                   <User weight="fill" size="1em" style={{ fontSize: "calc(var(--u)*.9)" }} />
                   {voters.length}
-                </span>
+                </Tally>
               </div>
             );
           })}
@@ -248,17 +308,22 @@ export function Lobby({
             return (
               <div
                 key={g.id}
+                data-testid={`tile-${g.id}`}
                 style={{
                   position: "relative", flex: "none", width: "calc(var(--u)*10.5)", borderRadius: "calc(var(--u)*.4)",
                   overflow: "hidden",
-                  background: isFocused ? "color-mix(in srgb, var(--ink-amber-highlight) 10%, transparent)" : "rgba(242,234,217,.05)",
-                  border: isFocused ? "1px solid var(--ink-amber-highlight)" : "1px solid var(--divider)",
-                  boxShadow: isFocused ? "0 0 calc(var(--u)*1.6) color-mix(in srgb, var(--ink-amber-highlight) 25%, transparent)" : "none",
+                  backgroundColor: isFocused ? "color-mix(in srgb, var(--ink-amber-highlight) 10%, transparent)" : "rgba(242,234,217,.05)",
+                  border: "1px solid",
+                  // The amber border is the one focus signal on the shelf; colours only, never box-shadow.
+                  borderColor: isFocused ? "var(--ink-amber-highlight)" : "var(--divider)",
+                  transition: `border-color 150ms ease-out, background-color 150ms ease-out`,
                 }}
               >
                 <div style={{ height: "calc(var(--u)*3.2)", background: `linear-gradient(160deg,${hexA},${hexB})` }} />
                 {votes > 0 ? (
-                  <div
+                  <Tally
+                    count={votes}
+                    as="div"
                     style={{
                       position: "absolute", top: "calc(var(--u)*.4)", right: "calc(var(--u)*.4)", display: "flex",
                       alignItems: "center", gap: "calc(var(--u)*.2)", padding: "calc(var(--u)*.16) calc(var(--u)*.45)",
@@ -268,7 +333,7 @@ export function Lobby({
                   >
                     <User weight="fill" size="1em" style={{ fontSize: "calc(var(--u)*.78)" }} />
                     {votes}
-                  </div>
+                  </Tally>
                 ) : null}
                 <div style={{ padding: "calc(var(--u)*.45) calc(var(--u)*.6) calc(var(--u)*.6)" }}>
                   <b style={{ display: "block", fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*.92)", lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -292,7 +357,7 @@ export function Lobby({
         }}
       >
         <div style={{ flex: "none" }}>
-          <b style={{ display: "block", fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*1.9)", lineHeight: 1, color: "#f7f1e2" }}>{connectedCount}</b>
+          <Tally as="b" count={connectedCount} style={{ display: "block", fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*1.9)", lineHeight: 1, color: "#f7f1e2" }}>{connectedCount}</Tally>
           <span style={{ display: "block", fontSize: "calc(var(--u)*.72)", letterSpacing: "0.2em", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" }}>
             at the table
           </span>
@@ -307,6 +372,7 @@ export function Lobby({
               style={
                 {
                   flex: "none", width: "calc(var(--u)*3)", textAlign: "center", opacity: p.connected ? 1 : 0.32,
+                  transition: `opacity 160ms ease-out`,
                   "--i": dealIndex ?? 0,
                 } as CSSProperties
               }

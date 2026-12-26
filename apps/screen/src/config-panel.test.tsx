@@ -33,6 +33,13 @@ describe("ConfigPanel summary", () => {
     expect(screen.getByText("Not set")).toBeTruthy();
   });
 
+  it("fades a collapsing row with the platform ease-out, not the generic ease", () => {
+    render(<ConfigPanel {...base} fields={SCHEMA} values={{ source: "oldies", playlistUrl: "", roundCount: "10" }} />);
+    const t = (screen.getByText("Playlist URL").closest("[aria-hidden]") as HTMLElement).style.transition;
+    expect(t).toContain("opacity 200ms cubic-bezier(0.16,1,0.3,1)");
+    expect(t).not.toMatch(/opacity 200ms ease(,|$)/);
+  });
+
   it("lands only the value that changed, never every value on first paint", () => {
     const values = { source: "oldies", playlistUrl: "", roundCount: "10" };
     const { rerender } = render(<ConfigPanel {...base} fields={SCHEMA} values={values} />);

@@ -32,6 +32,16 @@ describe("Hero loading state", () => {
     expect(img.style.animation).toContain("hb-fade-in");
   });
 
+  it("shows the QR and code as the card lands, with no extra delay and no px size caps", () => {
+    const { container } = render(<Hero code="ABCD" qr="data:image/png;base64,AAAA" />);
+    const img = container.querySelector<HTMLImageElement>("img")!;
+    expect(img.style.animation).toBe("hb-fade-in 300ms ease-out 1 both");
+    expect(codeNode(container).parentElement!.style.animation).toBe("hb-fade-in 300ms ease-out 1 both");
+    // A px cap would pin the hero to its 1080p size on a 4K screen.
+    expect(codeNode(container).style.fontSize).toBe("17.96vh");
+    expect(card(container).style.maxHeight).toBe("");
+  });
+
   it("still shows the code if the QR never arrives", () => {
     const { container } = render(<Hero code="ABCD" qr="" />);
     expect(card(container).style.opacity).toBe("");

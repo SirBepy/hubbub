@@ -112,7 +112,7 @@ export function ConfigPanel({
                 aria-hidden={!open}
                 style={{
                   display: "grid", gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0,
-                  transition: "grid-template-rows 280ms cubic-bezier(0.22,1,0.36,1), opacity 200ms ease",
+                  transition: "grid-template-rows 280ms cubic-bezier(0.22,1,0.36,1), opacity 200ms cubic-bezier(0.16,1,0.3,1)",
                 }}
               >
                 <div style={{ minHeight: 0, overflow: "hidden" }}>
