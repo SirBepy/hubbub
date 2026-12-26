@@ -22,6 +22,9 @@ const UI_ACTION_LIMIT: RateLimitConfig = { max: 20, windowMs: 1_000 };
 // window are the same intent, not N relaunches.
 const REMATCH_COOLDOWN_MS = 2_000;
 const RTC_SIGNAL_LIMIT: RateLimitConfig = { max: 60, windowMs: 1_000 };
+// Music Guesser's setup makes a few dozen sequential Deezer fetches, a couple of seconds on a
+// good day; past this the upstream is not coming back and the host should get to try again.
+export const SETUP_TIMEOUT_MS = 20_000;
 // Host-only messages each broadcast a full roomState to every connection, and "host" is only the
 // oldest connected player, so anyone holding the code can end up with it. One budget shared by
 // every host-gated type, counted before the host check so a non-host spamming them is too.
@@ -320,6 +323,7 @@ export class Room {
         return this.launch(summary.id, msg.options, connId, now);
       }
       if (msg.t === "returnToLobby") {
+        this.abandonLaunch();
         this.info(`game finished gameId=${this.data.currentGameId}`);
         this.data.lastGameState = null;
         this.data.failedGameId = null;
@@ -331,6 +335,7 @@ export class Room {
       if (msg.t === "transferHost") {
         const target = this.data.players[msg.toPlayerId];
         if (!target?.connected) return [];
+        this.abandonLaunch();
         this.data.hostId = msg.toPlayerId;
         this.data.inputLegend = null;
         return this.broadcastRoomState();
@@ -393,6 +398,7 @@ export class Room {
         return this.launch(cfg.gameId, { ...cfg.values }, connId, now);
       }
       // configCancel
+      this.abandonLaunch();
       this.data.mode = "lobby";
       this.data.config = null;
       return this.broadcastRoomState();
@@ -505,25 +511,48 @@ export class Room {
     for (const perConn of Object.values(this.msgHits)) delete perConn[connId];
   }
 
-  // setup() can await a network fetch for seconds; without this a second launch request arriving
-  // during it starts a second setup and a second gameLaunch.
-  private launching = false;
+  // setup() can await a network fetch for seconds, and other messages are handled meanwhile. The
+  // epoch identifies one launch attempt: a second launch request is dropped while one is in
+  // flight, and anything that walks the room away from it (cancel, return to lobby, a new host)
+  // bumps the epoch, so the attempt's own result is discarded when setup finally settles.
+  private launchEpoch = 0;
+  private launchInFlight: number | null = null;
   private lastLaunchAt = Number.NEGATIVE_INFINITY;
 
+  private abandonLaunch(): void {
+    if (this.launchInFlight === null) return;
+    this.info("launch abandoned while setup was running");
+    this.launchEpoch++;
+    this.launchInFlight = null;
+  }
+
   private async launch(gameId: string, options: unknown, notifyConnId: string | undefined, now: number): Promise<Outbound[]> {
-    if (this.launching) return [];
-    this.launching = true;
+    if (this.launchInFlight !== null) return [];
+    const epoch = ++this.launchEpoch;
+    this.launchInFlight = epoch;
     try {
-      return await this.launchInner(gameId, options, notifyConnId, now);
+      return await this.launchInner(gameId, options, notifyConnId, now, epoch);
     } finally {
-      this.launching = false;
+      if (this.launchInFlight === epoch) this.launchInFlight = null;
     }
   }
 
-  private async launchInner(gameId: string, options: unknown, notifyConnId: string | undefined, now: number): Promise<Outbound[]> {
+  /** Races setup() against SETUP_TIMEOUT_MS, so an upstream that never answers cannot hold the
+   * room's one launch slot forever. The losing setup keeps running; its result is ignored. */
+  private setupWithTimeout(gameId: string, options: unknown, players: { id: string; name: string }[]): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("The game took too long to start. Try again.")), SETUP_TIMEOUT_MS);
+    });
+    return Promise.race([this.catalog.setup(gameId, options, players), timeout]).finally(() => clearTimeout(timer));
+  }
+
+  private async launchInner(gameId: string, options: unknown, notifyConnId: string | undefined, now: number, epoch: number): Promise<Outbound[]> {
     const summary = this.catalog.summaries.find((s) => s.id === gameId);
     if (!summary) return [];
-    const players = Object.values(this.data.players).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name }));
+    const startMode = this.data.mode;
+    const startHost = this.data.hostId;
+    let players = Object.values(this.data.players).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name }));
     if (players.length < summary.minPlayers) return [];
     if (summary.maxPlayers !== undefined && players.length > summary.maxPlayers) {
       // setup_failed, not a new code: both clients already show it where the room is looking
@@ -536,12 +565,25 @@ export class Room {
     // it, so a game whose init starts a clock would begin its first round already that far
     // behind. Elapsed, not a wall clock: the room still never reads the time itself.
     const setupStartedAt = performance.now();
+    let failure: string | null = null;
     try {
-      setupData = await this.catalog.setup(gameId, options, players);
+      setupData = await this.setupWithTimeout(gameId, options, players);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Game setup failed";
-      this.info(`setup_failed gameId=${gameId} reason=${message}`);
-      return this.launchFailed(notifyConnId, message);
+      failure = err instanceof Error ? err.message : "Game setup failed";
+    }
+    if (epoch !== this.launchEpoch || this.data.mode !== startMode || this.data.hostId !== startHost) {
+      this.info(`launch discarded gameId=${gameId}: the room moved on during setup`);
+      return [];
+    }
+    if (failure !== null) {
+      this.info(`setup_failed gameId=${gameId} reason=${failure}`);
+      return this.launchFailed(notifyConnId, failure);
+    }
+    // setupData was built for the roster setup saw; anyone who left meanwhile is not seated. A
+    // player who joined meanwhile is not either, since setup never planned for them.
+    players = players.filter((p) => this.data.players[p.id]?.connected);
+    if (players.length < summary.minPlayers) {
+      return this.launchFailed(notifyConnId, `${summary.name} needs at least ${summary.minPlayers} players; someone left while it was starting.`);
     }
     this.info(`game launched gameId=${gameId}`);
     this.lastLaunchAt = now;

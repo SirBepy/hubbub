@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, type GameSummary } from "@hubbub/protocol";
 import { createLogger } from "./log.js";
-import { Room, timingSafeEqual } from "./room.js";
+import { Room, SETUP_TIMEOUT_MS, timingSafeEqual } from "./room.js";
 import type { GameCatalog, Outbound, TokenSource } from "./types.js";
 
 function capturingLogger(level: "info" | "debug" = "info") {
@@ -667,6 +667,66 @@ describe("Room", () => {
       for (let i = 0; i < 121; i++) results.push(await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: i } }, 1_000));
       expect(findAll(results[119], "gameState")).toBeDefined();
       expect(results[120]).toEqual([]);
+    });
+  });
+
+  describe("launch while setup is still running", () => {
+    function deferredSetup() {
+      let release!: (v: unknown) => void;
+      const calls: number[] = [];
+      const setup: GameCatalog["setup"] = (_id, options) => {
+        calls.push(1);
+        return calls.length === 1 ? new Promise((r) => (release = () => r(options))) : Promise.resolve(options);
+      };
+      return { setup, release: () => release(undefined), calls };
+    }
+    const SCHEMA = [{ key: "rounds", type: "choice" as const, default: "5", options: [{ value: "5", label: "5" }] }];
+
+    it("a configCancel during setup leaves the room in the lobby and sends no gameLaunch", async () => {
+      const d = deferredSetup();
+      const room = Room.create("ABCD", fakeCatalog({ setup: d.setup, settingsSchema: () => SCHEMA }), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c1", { t: "configStart" }, 0);
+      const launching = room.handleMessage("c1", { t: "configConfirm" }, 0);
+      await room.handleMessage("c1", { t: "configCancel" }, 0);
+      d.release();
+      expect(findConn(await launching, "s", "gameLaunch")).toBeUndefined();
+      expect(room.snapshot().mode).toBe("lobby");
+    });
+
+    it("a player who leaves during setup is not seated in gameLaunch", async () => {
+      const d = deferredSetup();
+      const room = Room.create("ABCD", fakeCatalog({ setup: d.setup }), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      const bo = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
+      const launching = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      room.handleDisconnect("c2");
+      d.release();
+      const launch = findConn(await launching, "s", "gameLaunch");
+      expect(launch.players.map((p: { id: string }) => p.id)).not.toContain(bo.playerId);
+      expect(launch.players).toHaveLength(1);
+    });
+
+    it("a setup that never resolves fails after SETUP_TIMEOUT_MS and frees the room to launch again", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const d = deferredSetup();
+        const room = Room.create("ABCD", fakeCatalog({ setup: d.setup }), fakeTokens());
+        await room.handleMessage("s", { t: "attachScreen" }, 0);
+        await room.handleMessage("c1", join("Ann"), 0);
+        const hung = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+        await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS);
+        const out = await hung;
+        expect(findConn(out, "c1", "error")?.code).toBe("setup_failed");
+        expect(room.snapshot().mode).toBe("lobby");
+
+        const retry = await room.handleMessage("c1", { t: "lobbyConfirm" }, 30_000);
+        expect(findConn(retry, "s", "gameLaunch")).toBeDefined();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
