@@ -10,6 +10,12 @@ describe("unknown room code", () => {
     expect(res.webSocket).toBeNull();
   });
 
+  it("answers a malformed percent-escape in the code with 404, not a thrown URIError", async () => {
+    const res = await SELF.fetch("http://worker.local/room/%ZZ", { headers: { Upgrade: "websocket" } });
+    expect(res.status).toBe(404);
+    expect(res.webSocket).toBeNull();
+  });
+
   it("OPTIONS /api/rooms returns 204 with CORS headers", async () => {
     const res = await SELF.fetch("http://worker.local/api/rooms", { method: "OPTIONS" });
     expect(res.status).toBe(204);

@@ -1,12 +1,12 @@
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { parseClientMessage, type ServerMessage } from "@hubbub/protocol";
+import { MAX_MESSAGE_BYTES, parseClientMessage, type ServerMessage } from "@hubbub/protocol";
 import { newToken } from "@hubbub/protocol/tokens";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { gameSummaries, type GameRegistry } from "@hubbub/sdk";
 import { getSettingsSchema } from "@hubbub/games-manifest/settings";
-import { createLogger, toCatalog, type LogLevel, type RelayLogger } from "@hubbub/relay";
+import { createLogger, roomCodeFromPath, toCatalog, type LogLevel, type RelayLogger } from "@hubbub/relay";
 import { RoomManager } from "./rooms.js";
 
 // LOG_LEVEL=debug also emits per-gameStatePush lines (noisy for a tickRateHz game); default
@@ -46,8 +46,7 @@ function clientIp(req: IncomingMessage): string {
 }
 
 function roomCodeFromUrl(url: string | undefined): string | null {
-  const match = (url ?? "").split("?")[0].match(/^\/room\/([^/]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
+  return roomCodeFromPath((url ?? "").split("?")[0]);
 }
 
 export function createServer(
@@ -57,7 +56,9 @@ export function createServer(
   logger: RelayLogger = defaultLogger(),
   settingsSchema: (gameId: string) => ReturnType<typeof getSettingsSchema> = getSettingsSchema,
 ) {
-  const wss = new WebSocketServer({ noServer: true });
+  // ws's own default is 100 MiB, buffered and JSON.parsed per message. Over the cap, ws closes
+  // that one socket with 1009 and emits its "error", which the per-socket listener below absorbs.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   // Separate counters for POST /api/rooms vs the /room/:code upgrade: a screen's own room
   // creation must not eat into the budget the join-flood limiter guards.
   const ipLimitedCreate = createLimiter(rateLimit.perIp ?? DEFAULT_PER_IP);
@@ -124,6 +125,8 @@ export function createServer(
   }
 
   http.on("upgrade", (req, socket, head) => {
+    // A client resetting mid-reject must not surface as an unhandled socket error.
+    socket.on("error", () => {});
     const code = roomCodeFromUrl(req.url);
     if (!code) { rejectUpgrade(socket, 404, "Not Found"); return; }
     const now = Date.now();
@@ -138,10 +141,17 @@ export function createServer(
   });
   http.listen(port);
 
+  wss.on("error", (err) => logger.info(`ws server error: ${err.message}`));
   wss.on("connection", (ws, req: IncomingMessage) => {
     const code = roomCodeFromUrl(req.url)!;
     const connId = newToken();
     sockets.set(connId, ws);
+
+    // ws emits "error" on any protocol violation (invalid UTF-8, a bad opcode, a frame over
+    // maxPayload) and then closes the socket; with no listener the EventEmitter throws instead,
+    // and one malformed frame from any LAN device ends this process and the desktop host with it.
+    // Cleanup stays in "close", which always follows.
+    ws.on("error", (err) => logger.info(`socket error connId=${connId}: ${err.message}`));
 
     ws.on("message", async (raw) => {
       let msg;

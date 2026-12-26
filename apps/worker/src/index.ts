@@ -1,4 +1,5 @@
 import { newRoomCode } from "@hubbub/protocol/tokens";
+import { roomCodeFromPath } from "@hubbub/relay";
 import type { WorkerEnv } from "./env.js";
 
 export { RoomDO } from "./room-do.js";
@@ -16,11 +17,6 @@ const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
 // the real client IP (req.socket.remoteAddress is meaningless here, unlike the Node server).
 function clientIp(request: Request): string {
   return request.headers.get("CF-Connecting-IP") ?? "unknown";
-}
-
-function roomCodeFromPath(pathname: string): string | null {
-  const match = pathname.match(/^\/room\/([^/]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
 }
 
 const DEEZER_ORIGIN = "https://api.deezer.com";
@@ -147,8 +143,9 @@ export default {
       if (!path) return new Response(null, { status: 404, headers: CORS_HEADERS });
       return handleDeezerProxy(request, env, path);
     }
-    const code = roomCodeFromPath(url.pathname);
-    if (code && request.headers.get("Upgrade") === "websocket") {
+    if (url.pathname.startsWith("/room/") && request.headers.get("Upgrade") === "websocket") {
+      const code = roomCodeFromPath(url.pathname);
+      if (!code) return new Response(null, { status: 404 });
       return handleRoomUpgrade(request, env, code);
     }
     // Single origin: everything else is apps/web's built static app (Workers Assets binding).
