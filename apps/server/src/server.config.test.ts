@@ -48,10 +48,8 @@ function schemaField(key: string) {
 }
 const roundModeField = schemaField("roundMode");
 const roundModeValues = (roundModeField.options ?? []).map((o) => o.value);
-const cycleRoundMode = (from: string, dir: 1 | -1) =>
-  roundModeValues[(roundModeValues.indexOf(from) + dir + roundModeValues.length) % roundModeValues.length];
-const sourceField = schemaField("source");
-const sourceOptionCount = sourceField.options?.length ?? 0;
+// Any option other than the default, so a set is observable as a change.
+const otherRoundMode = roundModeValues.find((v) => v !== roundModeField.default)!;
 const revealSourceValue = schemaField("playlistUrl").showIf?.value;
 if (!revealSourceValue) throw new Error("fixture schema's playlistUrl field has no showIf to derive the reveal value from");
 
@@ -113,7 +111,7 @@ describe("config phase", () => {
     const { screen, host } = await setup();
     const room = await startConfiguring(screen, host); // cursor already at index 0, "fixture-configurable"
     expect(room.config.gameId).toBe("fixture-configurable");
-    expect(room.config.cursorIndex).toBe(0);
+    expect(room.config).not.toHaveProperty("cursorIndex");
     expect(room.config.values.roundMode).toBe(roundModeField.default);
     screen.close(); host.close();
   });
@@ -125,76 +123,50 @@ describe("config phase", () => {
     await settle(150);
     await startConfiguring(screen, host);
 
-    guest.send(JSON.stringify({ t: "configCursor", dir: "down" }));
-    guest.send(JSON.stringify({ t: "configAdjust", field: "roundMode", dir: "right" }));
+    guest.send(JSON.stringify({ t: "configSet", field: "roundMode", value: otherRoundMode }));
     guest.send(JSON.stringify({ t: "configConfirm" }));
     await settle(200);
 
-    host.send(JSON.stringify({ t: "configConfirm" })); // launches with untouched defaults
-    const gs = await nextOf(screen, "gameState");
+    const launched = Promise.all([untilRoomState(screen, (r) => r.mode === "in-game"), nextOf(screen, "gameState")]);
+    host.send(JSON.stringify({ t: "configConfirm" }));
+    const [, gs] = await launched;
     expect(gs.gameId).toBe("fixture-configurable");
+    expect(gs.state.launchedWith).toMatchObject({ roundMode: roundModeField.default }); // the guest's set never landed
     screen.close(); host.close(); guest.close();
   });
 
-  it("configCursor moves the draft's field cursor, clamped to the visible field count", async () => {
+  it("configSet sets a choice field to the named option and refuses one that is not offered", async () => {
     const { screen, host } = await setup();
     await startConfiguring(screen, host);
-    host.send(JSON.stringify({ t: "configCursor", dir: "up" })); // already at 0, clamps
-    let room = await nextOf(screen, "roomState");
-    expect(room.config.cursorIndex).toBe(0);
-    // playlistUrl is hidden by default (source != custom), so index 1 is "roundMode"
-    host.send(JSON.stringify({ t: "configCursor", dir: "down" }));
-    room = await nextOf(screen, "roomState");
-    expect(room.config.cursorIndex).toBe(1);
+    host.send(JSON.stringify({ t: "configSet", field: "roundMode", value: "bogus" }));
+    host.send(JSON.stringify({ t: "configSet", field: "roundMode", value: otherRoundMode }));
+    // The bogus set broadcasts nothing, so the first roomState after it is the valid one.
+    const room = await nextOf(screen, "roomState");
+    expect(room.config.values.roundMode).toBe(otherRoundMode);
     screen.close(); host.close();
   });
 
-  it("configAdjust cycles a choice field's value, wrapping both directions", async () => {
+  it("selecting the custom source reveals playlistUrl, settable via configSet", async () => {
     const { screen, host } = await setup();
     await startConfiguring(screen, host);
-    const afterRight = cycleRoundMode(roundModeField.default, 1);
-    host.send(JSON.stringify({ t: "configAdjust", field: "roundMode", dir: "right" }));
-    let room = await untilRoomState(screen, (r) => r.config.values.roundMode !== roundModeField.default);
-    expect(room.config.values.roundMode).toBe(afterRight);
-    host.send(JSON.stringify({ t: "configAdjust", field: "roundMode", dir: "left" }));
-    room = await untilRoomState(screen, (r) => r.config.values.roundMode !== afterRight);
-    expect(room.config.values.roundMode).toBe(roundModeField.default);
-    const afterWrapLeft = cycleRoundMode(roundModeField.default, -1);
-    host.send(JSON.stringify({ t: "configAdjust", field: "roundMode", dir: "left" }));
-    room = await untilRoomState(screen, (r) => r.config.values.roundMode !== roundModeField.default);
-    expect(room.config.values.roundMode).toBe(afterWrapLeft);
-    screen.close(); host.close();
-  });
-
-  it("selecting the custom source reveals playlistUrl, settable via configSet (text fields only)", async () => {
-    const { screen, host } = await setup();
-    await startConfiguring(screen, host);
-    let room: any;
-    for (let i = 0; i < sourceOptionCount; i++) {
-      host.send(JSON.stringify({ t: "configAdjust", field: "source", dir: "right" }));
-      room = await nextOf(screen, "roomState");
-      if (room.config.values.source === revealSourceValue) break;
-    }
-    expect(room.config.values.source).toBe(revealSourceValue);
+    host.send(JSON.stringify({ t: "configSet", field: "source", value: revealSourceValue }));
+    let room = await untilRoomState(screen, (r) => r.config.values.source === revealSourceValue);
     host.send(JSON.stringify({ t: "configSet", field: "playlistUrl", value: "https://deezer.com/playlist/42" }));
     room = await untilRoomState(screen, (r) => r.config.values.playlistUrl === "https://deezer.com/playlist/42");
-    // configSet is a no-op on a choice field
-    host.send(JSON.stringify({ t: "configSet", field: "roundMode", value: "bogus" }));
-    await settle(150);
+    expect(room.config.values.source).toBe(revealSourceValue);
     screen.close(); host.close();
   });
 
   it("configConfirm assembles the draft's values into options and feeds the game's setup", async () => {
     const { screen, host } = await setup();
     await startConfiguring(screen, host);
-    const afterRight = cycleRoundMode(roundModeField.default, 1);
-    host.send(JSON.stringify({ t: "configAdjust", field: "roundMode", dir: "right" }));
-    await untilRoomState(screen, (r) => r.config.values.roundMode === afterRight);
+    host.send(JSON.stringify({ t: "configSet", field: "roundMode", value: otherRoundMode }));
+    await untilRoomState(screen, (r) => r.config.values.roundMode === otherRoundMode);
     const launched = Promise.all([untilRoomState(screen, (r) => r.mode === "in-game"), nextOf(screen, "gameState")]);
     host.send(JSON.stringify({ t: "configConfirm" }));
     const [room, gs] = await launched;
     expect(room.config).toBeNull();
-    expect(gs.state.launchedWith).toMatchObject({ roundMode: afterRight });
+    expect(gs.state.launchedWith).toMatchObject({ roundMode: otherRoundMode });
     screen.close(); host.close();
   });
 

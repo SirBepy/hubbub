@@ -43,41 +43,29 @@
       "type": "clickRole",
       "page": "host",
       "role": "button",
-      "name": "Field down"
+      "name": "Less Rounds"
     },
     {
       "type": "clickRole",
       "page": "host",
       "role": "button",
-      "name": "Field down"
+      "name": "Less Clip length"
     },
     {
       "type": "clickRole",
       "page": "host",
       "role": "button",
-      "name": "Previous"
+      "name": "Less Clip length"
     },
     {
-      "type": "clickRole",
-      "page": "host",
-      "role": "button",
-      "name": "Field down"
-    },
-    {
-      "type": "clickRole",
-      "page": "host",
-      "role": "button",
-      "name": "Next"
-    },
-    {
-      "type": "clickRole",
-      "page": "host",
-      "role": "button",
-      "name": "Next"
+      "type": "waitText",
+      "page": "tv",
+      "text": "5s"
     },
     {
       "type": "pressStart",
-      "page": "host"
+      "page": "host",
+      "timeout": 90000
     },
     {
       "type": "screenshot",

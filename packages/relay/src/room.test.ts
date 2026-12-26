@@ -422,10 +422,11 @@ describe("Room", () => {
     });
   });
 
-  describe("configAdjust without a field", () => {
+  describe("configSet", () => {
     const SCHEMA = [
       { key: "rounds", type: "choice" as const, default: "5", options: ["5", "10", "15"].map((v) => ({ value: v, label: v })) },
       { key: "mode", type: "choice" as const, default: "a", options: ["a", "b"].map((v) => ({ value: v, label: v })) },
+      { key: "url", type: "text" as const, default: "" },
     ];
     async function configuring() {
       const room = Room.create("ABCD", fakeCatalog({ settingsSchema: () => SCHEMA }), fakeTokens());
@@ -435,18 +436,36 @@ describe("Room", () => {
       return room;
     }
 
-    it("adjusts the field under the relay's cursor, so a press cannot land on a field the phone had not caught up to", async () => {
+    it("sets a choice field straight to the named option, with no cursor in the draft", async () => {
       const room = await configuring();
-      // The phone sends both presses before the roomState for the first one reaches it.
-      await room.handleMessage("c1", { t: "configCursor", dir: "down" }, 0);
-      await room.handleMessage("c1", { t: "configAdjust", dir: "right" }, 0);
-      expect(room.snapshot().config?.values).toEqual({ rounds: "5", mode: "b" });
+      await room.handleMessage("c1", { t: "configSet", field: "rounds", value: "15" }, 0);
+      await room.handleMessage("c1", { t: "configSet", field: "mode", value: "b" }, 0);
+      expect(room.snapshot().config).toEqual({ gameId: expect.any(String), values: { rounds: "15", mode: "b", url: "" } });
     });
 
-    it("still honours an explicit field", async () => {
+    it("two taps that outrun the round trip land on the value each named, never a double step", async () => {
       const room = await configuring();
-      await room.handleMessage("c1", { t: "configAdjust", field: "rounds", dir: "right" }, 0);
-      expect(room.snapshot().config?.values).toEqual({ rounds: "10", mode: "a" });
+      await room.handleMessage("c1", { t: "configSet", field: "rounds", value: "10" }, 0);
+      await room.handleMessage("c1", { t: "configSet", field: "rounds", value: "10" }, 0);
+      expect(room.snapshot().config?.values.rounds).toBe("10");
+    });
+
+    it("refuses a value that is not one of the choice's options", async () => {
+      const room = await configuring();
+      expect(await room.handleMessage("c1", { t: "configSet", field: "rounds", value: "999" }, 0)).toEqual([]);
+      expect(room.snapshot().config?.values.rounds).toBe("5");
+    });
+
+    it("accepts free text on a text field and ignores an unknown field", async () => {
+      const room = await configuring();
+      await room.handleMessage("c1", { t: "configSet", field: "url", value: "https://deezer.com/playlist/1" }, 0);
+      expect(await room.handleMessage("c1", { t: "configSet", field: "nope", value: "x" }, 0)).toEqual([]);
+      expect(room.snapshot().config?.values).toEqual({ rounds: "5", mode: "a", url: "https://deezer.com/playlist/1" });
+    });
+
+    it("an unchanged value broadcasts nothing", async () => {
+      const room = await configuring();
+      expect(await room.handleMessage("c1", { t: "configSet", field: "mode", value: "a" }, 0)).toEqual([]);
     });
   });
 

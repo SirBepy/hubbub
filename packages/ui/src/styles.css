@@ -180,6 +180,10 @@ body {
   .hb-anim-pulse {
     animation: none !important;
   }
+  /* A fade instead of the rise, so the changed line still arrives rather than snapping. */
+  .hb-anim-land {
+    animation: hb-fade-in 300ms ease 1 !important;
+  }
   .hb-anim-confetti {
     display: none !important;
   }
@@ -258,6 +262,25 @@ body {
   }
 }
 
+/* A read-only value the room just watched change (the TV's config summary): it rises into place
+   in the accent ink and cools to the text colour, so heads turning to the TV catch which line moved. */
+@keyframes hb-land {
+  0% {
+    transform: translateY(calc(var(--u) * 0.45));
+    opacity: 0;
+    color: var(--ink-amber-highlight);
+  }
+  35% {
+    transform: none;
+    opacity: 1;
+    color: var(--ink-amber-highlight);
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 /* Stagger index is set per-element via style={{ "--i": i }}; each utility picks its own step so
    a long roster and a short medallion sequence read at different paces. */
 .hb-anim-deal {
@@ -270,6 +293,9 @@ body {
 }
 .hb-anim-pulse {
   animation: hb-pulse-once 320ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+.hb-anim-land {
+  animation: hb-land 900ms cubic-bezier(0.16, 1, 0.3, 1) 1;
 }
 
 /* Page swap as a dealt card: the outgoing view drops away fast, the incoming one lands with the

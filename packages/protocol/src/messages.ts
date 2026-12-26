@@ -45,7 +45,6 @@ export type Suggestion = z.infer<typeof SuggestionSchema>;
 // coerces them (see hubbub-game-music-guesser's setup.ts).
 export const RoomConfigSchema = z.object({
   gameId: z.string(),
-  cursorIndex: z.number().int(),
   values: z.record(z.string()),
 });
 export type RoomConfig = z.infer<typeof RoomConfigSchema>;
@@ -93,13 +92,12 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   // overlay has been read and is the beat that actually returns the room to the lobby.
   z.object({ t: z.literal("reportGameFailure"), gameId: z.string() }),
   z.object({ t: z.literal("returnFromFailure"), gameId: z.string() }),
-  // Pre-game config phase (host-only, server-enforced) - the TV renders the panel, the phone is
-  // the remote. Schema-less games never see these; their lobbyConfirm path is untouched above.
+  // Pre-game config phase (host-only, server-enforced) - the host's phone lists every field with
+  // its own control, the TV shows a read-only summary. Schema-less games never see these; their
+  // lobbyConfirm path is untouched above.
   z.object({ t: z.literal("configStart") }),
-  z.object({ t: z.literal("configCursor"), dir: z.enum(["up", "down"]) }),
-  // `field` is optional on purpose: omitted, the relay adjusts whichever field ITS cursor is on,
-  // so a press can never land on a stale field when taps outrun the roomState round trip.
-  z.object({ t: z.literal("configAdjust"), field: z.string().optional(), dir: z.enum(["left", "right"]) }),
+  // Absolute, never relative: a value names the option itself, so two taps that outrun the
+  // roomState round trip both land where the host meant instead of stepping twice from stale state.
   z.object({ t: z.literal("configSet"), field: z.string(), value: z.string() }),
   z.object({ t: z.literal("configConfirm") }),
   z.object({ t: z.literal("configCancel") }),

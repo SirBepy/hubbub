@@ -35,7 +35,6 @@ interface StoredPlayer {
 }
 interface RoomConfig {
   gameId: string;
-  cursorIndex: number;
   values: Record<string, string>;
 }
 interface ConnInfo {
@@ -91,9 +90,6 @@ function defaultConfigValues(schema: RelaySettingsField[]): Record<string, strin
   const values: Record<string, string> = {};
   for (const f of schema) values[f.key] = f.default;
   return values;
-}
-function visibleFields(schema: RelaySettingsField[], values: Record<string, string>): RelaySettingsField[] {
-  return schema.filter((f) => !f.showIf || values[f.showIf.field] === f.showIf.value);
 }
 
 /** One room's relay state and message handling - the whole point of this class is that a Node
@@ -326,39 +322,22 @@ export class Room {
       const schema = this.catalog.settingsSchema(summary.id);
       if (!schema) return this.launch(summary.id, undefined, connId, now);
       this.data.mode = "configuring";
-      this.data.config = { gameId: summary.id, cursorIndex: 0, values: defaultConfigValues(schema) };
+      this.data.config = { gameId: summary.id, values: defaultConfigValues(schema) };
       return this.broadcastRoomState();
     }
 
-    if (msg.t === "configCursor" || msg.t === "configAdjust" || msg.t === "configSet" || msg.t === "configConfirm" || msg.t === "configCancel") {
+    if (msg.t === "configSet" || msg.t === "configConfirm" || msg.t === "configCancel") {
       if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
       if (this.data.mode !== "configuring" || !this.data.config) return [];
       const cfg = this.data.config;
       const schema = this.catalog.settingsSchema(cfg.gameId) ?? [];
 
-      if (msg.t === "configCursor") {
-        const fieldCount = visibleFields(schema, cfg.values).length;
-        if (fieldCount <= 0) return [];
-        const delta = msg.dir === "up" ? -1 : 1;
-        cfg.cursorIndex = Math.min(fieldCount - 1, Math.max(0, cfg.cursorIndex + delta));
-        return this.broadcastRoomState();
-      }
-      if (msg.t === "configAdjust") {
-        const key = msg.field ?? visibleFields(schema, cfg.values)[cfg.cursorIndex]?.key;
-        const field = schema.find((f) => f.key === key && f.type === "choice");
-        if (!key || !field?.options?.length) return [];
-        const curIdx = Math.max(0, field.options.findIndex((o) => o.value === cfg.values[key]));
-        const delta = msg.dir === "left" ? -1 : 1;
-        const opts = field.options;
-        const nextIdx = ((curIdx + delta) % opts.length + opts.length) % opts.length;
-        cfg.values[key] = opts[nextIdx].value;
-        const fieldCount = visibleFields(schema, cfg.values).length;
-        if (fieldCount > 0) cfg.cursorIndex = Math.min(fieldCount - 1, Math.max(0, cfg.cursorIndex));
-        return this.broadcastRoomState();
-      }
       if (msg.t === "configSet") {
-        const field = schema.find((f) => f.key === msg.field && f.type === "text");
+        const field = schema.find((f) => f.key === msg.field);
         if (!field) return [];
+        // A choice only ever holds one of its own options: the game's setup() trusts that.
+        if (field.type === "choice" && !field.options?.some((o) => o.value === msg.value)) return [];
+        if (cfg.values[msg.field] === msg.value) return [];
         cfg.values[msg.field] = msg.value;
         return this.broadcastRoomState();
       }

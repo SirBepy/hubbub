@@ -52,16 +52,17 @@ export interface SettingsFieldOption {
 }
 
 /** One row of a pre-game config schema. Values are always strings - numbers are discrete
- * choice options (D-pad drivable), never free numeric input. */
+ * choice options, never free numeric input. The host's phone picks the control from the options:
+ * all-numeric labels get a stepper, up to three get a segmented picker, more get a dropdown. */
 export interface SettingsField {
   key: string;
   label: string;
   type: "choice" | "text";
-  /** Required when type is "choice"; cycled left/right via configAdjust. */
+  /** Required when type is "choice"; the relay refuses any value not listed here. */
   options?: SettingsFieldOption[];
   default: string;
   placeholder?: string;
-  /** Field only visible (and skipped by cursor/cycle) when values[field] === value. */
+  /** Field only shown when values[field] === value. */
   showIf?: { field: string; value: string };
 }
 

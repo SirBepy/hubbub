@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import QRCode from "qrcode";
 import { createRoomHttp, roomSocketUrl, type Player } from "@hubbub/protocol";
 import { WebRtcClientTransport } from "@hubbub/protocol/webrtc";
-import { visibleSettingsFields } from "@hubbub/sdk";
 import { SandboxFrame } from "@hubbub/sandbox/react";
 import { assertDistinctOrigin } from "@hubbub/sandbox";
 import {
@@ -397,10 +396,10 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         <ConfigPanel
           code={code}
           hostLabel={HOST_LABEL}
+          hostName={room.players.find((p) => p.id === room.hostId)?.name ?? ""}
           gameName={gameName}
-          fields={visibleSettingsFields(schema, room.config.values)}
+          fields={schema}
           values={room.config.values}
-          cursorIndex={room.config.cursorIndex}
           setupError={setupError ?? undefined}
         />
         </div>

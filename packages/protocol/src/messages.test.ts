@@ -101,11 +101,11 @@ describe("protocol messages", () => {
     expect(GameSummarySchema.parse(raw)).toEqual(raw);
   });
 
-  it("parses configAdjust with and without a field", () => {
-    const withField = { t: "configAdjust", field: "rounds", dir: "left" };
-    const bare = { t: "configAdjust", dir: "right" };
-    expect(parseClientMessage(JSON.stringify(withField))).toEqual(withField);
-    expect(parseClientMessage(JSON.stringify(bare))).toEqual(bare);
+  it("parses an absolute configSet and no longer accepts the relative cursor messages", () => {
+    const set = { t: "configSet", field: "rounds", value: "15" };
+    expect(parseClientMessage(JSON.stringify(set))).toEqual(set);
+    expect(() => parseClientMessage(JSON.stringify({ t: "configCursor", dir: "down" }))).toThrow();
+    expect(() => parseClientMessage(JSON.stringify({ t: "configAdjust", field: "rounds", dir: "left" }))).toThrow();
   });
 
   it("keeps a GameSummary's debug flag through the wire schema", () => {

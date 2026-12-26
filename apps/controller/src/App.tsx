@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState, type CSSProperties } from "react";
-import { visibleSettingsFields } from "@hubbub/sdk";
 import { InputActionProvider } from "@hubbub/sdk/input";
 import { GameLoadingScreen, transitionView } from "@hubbub/ui";
 import { getSettingsSchema } from "./game";
@@ -182,14 +181,10 @@ function ControllerApp({ initialCode }: { initialCode?: string } = {}) {
       return (
         <ConfigRemote
           gameName={gameName}
-          fields={visibleSettingsFields(schema, room.config.values)}
+          fields={schema}
           values={room.config.values}
-          cursorIndex={room.config.cursorIndex}
           isHost={isHost}
           error={configError}
-          onCursor={(dir) => transportRef.current?.send({ t: "configCursor", dir })}
-          // No field: the relay applies it to its own cursor, which is never staler than the phone's.
-          onAdjust={(dir) => transportRef.current?.send({ t: "configAdjust", dir })}
           onSet={(field, value) => transportRef.current?.send({ t: "configSet", field, value })}
           onConfirm={() => { setConfigError(""); transportRef.current?.send({ t: "configConfirm" }); }}
           onCancel={() => { setConfigError(""); transportRef.current?.send({ t: "configCancel" }); }}
