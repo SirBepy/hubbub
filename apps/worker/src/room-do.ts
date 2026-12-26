@@ -114,9 +114,11 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     // A close means the room just dropped that connection, which must reach storage whatever
     // type the last message was.
     const closing = outbound.some((o) => o.to === "close");
-    if (msg.t === "gameStatePush" && !closing) {
+    const pushed = msg.t === "gameStatePush" && !closing ? room.unsavedChanges() : null;
+    if (pushed && !pushed.state) {
       // Throttle, not debounce: leaving a pending alarm alone keeps a steady stream flushing.
-      if (!(await this.ctx.storage.getAlarm())) {
+      // A push the room rejected (not the screen, wrong game) leaves nothing to write.
+      if (pushed.gameState && !(await this.ctx.storage.getAlarm())) {
         await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
       }
     } else if (closing || !NO_PERSIST_TYPES.has(msg.t)) {
@@ -144,7 +146,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   async alarm(): Promise<void> {
     const room = await this.getRoom();
     // The firing alarm is already spent, so there is nothing for flush() to cancel.
-    if (room) await this.persist(room);
+    if (room?.unsavedChanges().gameState) await this.persist(room);
   }
 
   /** Writes the room and cancels any coalesced push still waiting, since this write covers it. */
@@ -158,6 +160,9 @@ export class RoomDO extends DurableObject<WorkerEnv> {
    * live sockets see. A failed write must not also cancel the broadcast: the room would keep
    * changing while every player stopped hearing about it. */
   private async flushBestEffort(room: Room): Promise<void> {
+    // A rejected, rate-limited or no-op message changed nothing, so it costs no write.
+    const changes = room.unsavedChanges();
+    if (!changes.state && !changes.gameState) return;
     try {
       await this.flush(room);
     } catch (err) {
@@ -168,7 +173,10 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   private async persist(room: Room): Promise<void> {
     // storage.put() structured-clones the value itself, so handing it the live state skips the
     // JSON round trip snapshot() would add on every write.
+    // Marked before the put: it clones synchronously, so this is exactly what got written.
+    const mark = room.saveMark();
     await this.ctx.storage.put("room", room.storageValue());
+    room.markSaved(mark);
   }
 
   /** Resolves each Outbound's symbolic destination against the sockets hibernation actually woke

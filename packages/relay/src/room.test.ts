@@ -670,6 +670,54 @@ describe("Room", () => {
     });
   });
 
+  describe("unsaved changes", () => {
+    async function twoPlayers() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c2", join("Bo"), 0);
+      room.markSaved(room.saveMark());
+      return room;
+    }
+
+    it("a message the room ignores leaves nothing to save", async () => {
+      const room = await twoPlayers();
+      await room.handleMessage("c2", { t: "lobbyNav", dir: "right" }, 1); // Bo is not host
+      await room.handleMessage("c2", { t: "returnToLobby" }, 1);
+      await room.handleMessage("c2", { t: "gameStatePush", gameId: "counter", state: { n: 1 } }, 1); // not the screen
+      await room.handleMessage("stranger", { t: "lobbyNav", dir: "right" }, 1);
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false });
+    });
+
+    it("a rate-limited setIdentity leaves nothing to save", async () => {
+      const room = await twoPlayers();
+      for (let i = 0; i < 20; i++) await room.handleMessage("c1", { t: "setIdentity", name: "Ann", colorId: 0, avatarId: "🦊" }, 5);
+      room.markSaved(room.saveMark());
+      await room.handleMessage("c1", { t: "setIdentity", name: "Annie", colorId: 0, avatarId: "🦊" }, 5);
+      expect(room.unsavedChanges().state).toBe(false);
+    });
+
+    it("an accepted lobbyNav is a change to save", async () => {
+      const room = await twoPlayers();
+      await room.handleMessage("c1", { t: "lobbyNav", dir: "right" }, 1);
+      expect(room.unsavedChanges()).toEqual({ state: true, gameState: false });
+    });
+
+    it("an accepted gameStatePush changes only the game state", async () => {
+      const room = await twoPlayers();
+      await room.handleMessage("c1", { t: "lobbyConfirm" }, 1);
+      room.markSaved(room.saveMark());
+      await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { n: 1 } }, 2);
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: true });
+    });
+
+    it("a room rebuilt from storage starts with nothing to save", () => {
+      const original = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      const room = Room.fromSnapshot(original.snapshot(), fakeCatalog(), fakeTokens());
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false });
+    });
+  });
+
   describe("launch while setup is still running", () => {
     function deferredSetup() {
       let release!: (v: unknown) => void;

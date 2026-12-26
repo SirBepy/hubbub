@@ -58,6 +58,10 @@ interface ConnInfo {
   role: "screen" | "controller";
   playerId?: string;
 }
+export interface SaveMark {
+  state: string;
+  gameState: LastGameState | null;
+}
 interface LastGameState {
   gameId: string;
   state: unknown;
@@ -117,6 +121,9 @@ export class Room {
   private msgHits: Record<string, Record<string, number[]>> = {};
   // Connections that crossed VIOLATION_LIMIT during the message being handled.
   private closing = new Set<string>();
+  // What the store last accepted (see saveMark). Null until the first save, so a fresh room
+  // always reads as unsaved.
+  private saved: SaveMark | null = null;
 
   private constructor(
     private readonly catalog: GameCatalog,
@@ -154,12 +161,14 @@ export class Room {
   static fromSnapshot(snapshot: RoomSnapshot, catalog: GameCatalog, tokens: TokenSource, logger: RelayLogger = noopLogger): Room {
     // A snapshot taken before inputLegend existed has no such key; default it rather than
     // letting a hibernated DO rehydrate with it undefined.
-    return new Room(catalog, tokens, {
+    const room = new Room(catalog, tokens, {
       ...snapshot,
       inputLegend: snapshot.inputLegend ?? null,
       failedGameId: snapshot.failedGameId ?? null,
       showDebugGames: snapshot.showDebugGames ?? false,
     }, logger);
+    room.saved = room.saveMark();
+    return room;
   }
 
   /** Plain JSON-safe value; round-tripping it through JSON.stringify/parse and passing the
@@ -173,6 +182,27 @@ export class Room {
    * for a value of your own. */
   storageValue(): Readonly<RoomSnapshot> {
     return this.data;
+  }
+
+  /** Taken just before a write and handed to markSaved() once it lands, so a store can skip
+   * writing for a message the room ignored (rejected, rate-limited or a no-op). */
+  saveMark(): SaveMark {
+    return { state: this.stateText(), gameState: this.data.lastGameState };
+  }
+  markSaved(mark: SaveMark): void {
+    this.saved = mark;
+  }
+  /** What changed since the last markSaved(). Game state is split out because it is a
+   * best-effort cache a store may write lazily; every other field is a real room change. */
+  unsavedChanges(): { state: boolean; gameState: boolean } {
+    const last = this.saved;
+    if (last === null) return { state: true, gameState: true };
+    // An accepted push always stores a fresh object, so identity is enough for game state.
+    return { state: last.state !== this.stateText(), gameState: last.gameState !== this.data.lastGameState };
+  }
+  // Game state is left out: it can be large and changes on every push, which identity covers.
+  private stateText(): string {
+    return JSON.stringify({ ...this.data, lastGameState: null });
   }
 
   /** Connections currently attached (sent attachScreen or joinRoom) - the caller's socket set
