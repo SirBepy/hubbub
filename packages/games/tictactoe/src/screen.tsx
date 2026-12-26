@@ -55,8 +55,8 @@ const MOTION_CSS = `
   to { transform: translateY(-50%) rotate(var(--ttt-bar-angle)) scaleX(1); }
 }
 @keyframes ttt-win-mark {
-  from { transform: scale(1.1); }
-  to { transform: scale(1); }
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.1); }
 }
 @keyframes ttt-banner-in {
   from { transform: translateY(calc(var(--u) * 0.5)); opacity: 0; }

@@ -249,7 +249,7 @@ export function Lobby({
               <div
                 key={game.id}
                 data-testid={`vote-${game.id}`}
-                className={leaving ? undefined : "hb-anim-deal"}
+                className={leaving ? "hb-anim-leave" : "hb-anim-deal"}
                 onAnimationEnd={leaving ? (e) => { if (e.target === e.currentTarget) releaseVoteRow(game.id); } : undefined}
                 style={{
                   "--i": isFirstPaint ? Math.min(i, STAGGER_CAP) : 0,

@@ -42,6 +42,8 @@ describe("Lobby vote rack motion", () => {
     const row = screen.getByTestId("vote-a");
     expect(row.style.animation).toContain("hb-drop-out 160ms");
     expect(row.className).not.toContain("hb-anim-deal");
+    // The class is the hook reduced motion uses to swap the drop for a fade (styles.css).
+    expect(row.className).toContain("hb-anim-leave");
     expect(screen.getByTestId("vote-a")).toBe(row);
     animationEnd(row);
     expect(screen.queryByTestId("vote-a")).toBeNull();

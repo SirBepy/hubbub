@@ -54,6 +54,7 @@ const PODIUM_CSS = `
 .hb-eor-win-pop { animation: hb-eor-win-pop 440ms cubic-bezier(.16,1,.3,1) both; }
 .hb-eor-win-pulse { animation: hb-eor-win-pulse 400ms cubic-bezier(.16,1,.3,1) 1; }
 .hb-eor-tier { transform-origin: 50% 100%; animation: hb-eor-tier-grow 300ms ease-out both; }
+.hb-eor-tier-label { position: relative; animation: hb-fade-in 200ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .hb-eor-win-pop, .hb-eor-tier { animation: hb-fade-in 300ms ease 1 both; }
   .hb-eor-win-pulse { animation: none; }
@@ -347,10 +348,9 @@ export function EndOfRoundScreen({
                     {place.name}
                   </div>
                   <div
-                    className="hb-eor-tier"
                     data-testid="podium-tier"
                     style={{
-                      animationDelay: `${columnDelayMs}ms`,
+                      position: "relative",
                       width: "calc(var(--u)*11.5)",
                       height: TIER_HEIGHTS[place.position] ?? TIER_HEIGHTS[3],
                       display: "flex",
@@ -358,16 +358,32 @@ export function EndOfRoundScreen({
                       justifyContent: "center",
                       gap: "calc(var(--u)*.7)",
                       paddingTop: "calc(var(--u)*.75)",
-                      background: first ? "rgba(228,179,60,.10)" : "var(--surface-1)",
-                      border: `1px solid ${first ? "rgba(228,179,60,.34)" : "var(--divider)"}`,
-                      borderBottom: "none",
-                      borderRadius: "var(--radius-md) var(--radius-md) 0 0",
                     }}
                   >
-                    <span style={{ fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*1.7)", color: first ? "var(--accent)" : "var(--text-faint)" }}>
+                    {/* Only the block grows: scaling the tier with its numerals in it squashed the
+                        rank and the counting score flat while it rose. The text fades in on top. */}
+                    <span
+                      aria-hidden
+                      className="hb-eor-tier"
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        animationDelay: `${columnDelayMs}ms`,
+                        background: first ? "rgba(228,179,60,.10)" : "var(--surface-1)",
+                        border: `1px solid ${first ? "rgba(228,179,60,.34)" : "var(--divider)"}`,
+                        borderBottom: "none",
+                        borderRadius: "var(--radius-md) var(--radius-md) 0 0",
+                      }}
+                    />
+                    <span
+                      className="hb-eor-tier-label"
+                      style={{ animationDelay: `${landAtMs}ms`, fontFamily: "var(--font-display)", fontSize: "calc(var(--u)*1.7)", color: first ? "var(--accent)" : "var(--text-faint)" }}
+                    >
                       {place.position}
                     </span>
-                    <TierScore score={place.score} first={first} landAtMs={landAtMs} />
+                    <span className="hb-eor-tier-label" style={{ animationDelay: `${landAtMs}ms` }}>
+                      <TierScore score={place.score} first={first} landAtMs={landAtMs} />
+                    </span>
                   </div>
                 </div>
               );

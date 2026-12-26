@@ -35,11 +35,13 @@ describe("EndOfRoundScreen podium", () => {
     const { container } = renderPodium();
     const tiers = screen.getAllByTestId("podium-tier") as HTMLElement[];
     const delayOf = (name: string) =>
-      tiers.find((t) => t.parentElement?.textContent?.includes(name))!.style.animationDelay;
+      (tiers.find((t) => t.parentElement?.textContent?.includes(name))!.querySelector(".hb-eor-tier") as HTMLElement).style.animationDelay;
     expect(delayOf("Cy")).toBe("0ms");
     expect(delayOf("Bo")).toBe("350ms");
     expect(delayOf("Ann")).toBe("700ms");
-    expect(tiers.every((t) => t.className.includes("hb-eor-tier"))).toBe(true);
+    expect(tiers.every((t) => t.querySelector(".hb-eor-tier") !== null)).toBe(true);
+    // Only the empty block scales; the rank and score sit beside it, so they are never squashed.
+    expect(tiers.every((t) => t.querySelector(".hb-eor-tier")!.textContent === "")).toBe(true);
     expect(document.getElementById("hb-eor-podium")?.textContent).toContain("scaleY(0)");
     // The winner's medallion shares its tier's delay and uses the heavier pop.
     const winPop = container.querySelector(".hb-eor-win-pop") as HTMLElement;
@@ -68,7 +70,7 @@ describe("EndOfRoundScreen podium", () => {
   it("renders podium scores with tabular digits", () => {
     renderPodium();
     const tier = screen.getAllByTestId("podium-tier")[0] as HTMLElement;
-    const score = tier.querySelectorAll("span")[1] as HTMLElement;
+    const score = tier.querySelector(".hb-eor-tier-label:last-child > span") as HTMLElement;
     expect(score.style.fontVariantNumeric).toBe("tabular-nums");
   });
 });

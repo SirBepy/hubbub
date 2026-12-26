@@ -58,6 +58,8 @@ describe("TTTScreen", () => {
     const bar = screen.getByTestId("ttt-win-bar");
     expect(bar.style.getPropertyValue("--ttt-bar-angle")).toBe("0deg");
     expect(document.querySelectorAll(".ttt-win-mark")).toHaveLength(3);
+    // Rests at scale 1 through its delay and peaks mid-pulse, so a winning mark never jumps big on landing.
+    expect(document.head.innerHTML).toContain("0%, 100% { transform: scale(1); }\n  40% { transform: scale(1.1); }");
   });
 
   it("fades the status text in for each turn", () => {

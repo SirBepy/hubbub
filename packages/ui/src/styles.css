@@ -177,6 +177,10 @@ body {
   .hb-anim-pulse {
     animation: none !important;
   }
+  /* A leaving row still has to play an animation: its animationend is what unmounts it. */
+  .hb-anim-leave {
+    animation: hb-fade-out 160ms ease-out 1 both !important;
+  }
   .hb-anim-confetti {
     display: none !important;
   }
