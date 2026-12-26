@@ -1,4 +1,4 @@
-import type { Identity } from "@hubbub/protocol";
+import { MAX_STATE_BYTES, jsonByteLength, type Identity } from "@hubbub/protocol";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { noopLogger, type RelayLogger } from "./log.js";
 import type {
@@ -376,6 +376,14 @@ export class Room {
       if (conn?.role !== "screen" || this.data.screenConnId !== connId) return [];
       if (this.data.mode !== "in-game" || this.data.currentGameId !== msg.gameId) return [];
       if (this.limited("gameStatePush", connId, now, GAME_STATE_PUSH_LIMIT)) return [];
+      // The sdk bridge caps state leaving a sandbox frame, but the relay cannot trust the socket
+      // to have gone through it: an over-cap blob would be persisted, replayed to every joiner
+      // and could fail the Durable Object's per-value storage limit.
+      const bytes = jsonByteLength(msg.state);
+      if (bytes === null || bytes > MAX_STATE_BYTES) {
+        this.info(`dropped oversized state push gameId=${msg.gameId} bytes=${bytes ?? "unserializable"}`);
+        return [];
+      }
       this.data.lastGameState = { gameId: msg.gameId, state: msg.state };
       // Noisy path: a real-time game pushes state at tickRateHz, so this stays off by default
       // (state itself is never logged - only relay knows a push happened, never its shape).

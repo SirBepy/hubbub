@@ -1,5 +1,14 @@
 import { z } from "zod";
 import { ROOM_CODE_LENGTH } from "./constants.js";
+import { MAX_BLOB_BYTES, MAX_CONFIG_VALUE_LENGTH, MAX_ID_LENGTH, jsonByteLength } from "./limits.js";
+
+// Client-sent ids and opaque payloads are bounded: the relay stores, replays and rebroadcasts
+// them, so an unbounded one bloats every roomState and every persisted snapshot.
+const ClientId = z.string().max(MAX_ID_LENGTH);
+const ClientBlob = z.unknown().refine((v) => {
+  const bytes = jsonByteLength(v);
+  return bytes !== null && bytes <= MAX_BLOB_BYTES;
+}, { message: `payload over ${MAX_BLOB_BYTES} bytes or not JSON` });
 
 /** Canonical order of the fixed six player colors; protocol stores only the index. */
 export const PLAYER_COLOR_NAMES = ["magenta", "cyan", "lime", "amber", "violet", "blue"] as const;
@@ -67,44 +76,46 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   // screen rather than a stranger with the room code taking it over. Absent on a first attach.
   // showDebugGames: the TV's saved "Show debug games" setting, applied before the attach's own
   // roomState goes out so the lobby never flashes the wrong list.
-  z.object({ t: z.literal("attachScreen"), token: z.string().optional(), showDebugGames: z.boolean().optional() }),
+  z.object({ t: z.literal("attachScreen"), token: ClientId.optional(), showDebugGames: z.boolean().optional() }),
   // Host's phone or the room's screen. The setting lives with the TV, which persists whatever
   // roomState.showDebugGames says, so either device's toggle survives a TV refresh.
   z.object({ t: z.literal("setShowDebugGames"), on: z.boolean() }),
-  z.object({ t: z.literal("joinRoom"), ...IdentitySchema.shape, token: z.string().optional() }),
+  z.object({ t: z.literal("joinRoom"), ...IdentitySchema.shape, token: ClientId.optional() }),
   z.object({ t: z.literal("setIdentity"), ...IdentitySchema.shape }),
   z.object({ t: z.literal("lobbyNav"), dir: z.enum(["up", "down", "left", "right"]) }),
   z.object({ t: z.literal("lobbyFocus"), index: z.number().int().min(0) }),
   // options: raw per-game start config (e.g. Music Guesser's song pool/round settings), validated
   // by the game's own setup() - the protocol only needs to carry it, never interpret it.
-  z.object({ t: z.literal("lobbyConfirm"), options: z.unknown().optional() }),
+  z.object({ t: z.literal("lobbyConfirm"), options: ClientBlob.optional() }),
   z.object({ t: z.literal("returnToLobby") }),
-  z.object({ t: z.literal("transferHost"), toPlayerId: z.string() }),
-  z.object({ t: z.literal("suggestGame"), gameId: z.string() }),
+  z.object({ t: z.literal("transferHost"), toPlayerId: ClientId }),
+  z.object({ t: z.literal("suggestGame"), gameId: ClientId }),
   z.object({ t: z.literal("rematch") }),
   z.object({ t: z.literal("inputLegend"), entries: InputLegendSchema }),
-  z.object({ t: z.literal("action"), payload: z.unknown().optional() }),
+  z.object({ t: z.literal("action"), payload: ClientBlob.optional() }),
   // Screen -> Server: the screen-authoritative reducer's resulting state, after gameLaunch or
   // gameAction. Server checks the sender is that room's screen socket before rebroadcasting.
-  z.object({ t: z.literal("gameStatePush"), gameId: z.string(), state: z.unknown() }),
+  // state is capped (MAX_STATE_BYTES) by the relay itself, which drops an over-cap push rather
+  // than rejecting the message: a bad_message reply would count toward closing the TV's socket.
+  z.object({ t: z.literal("gameStatePush"), gameId: ClientId, state: z.unknown() }),
   // Screen -> Server, two beats. `reportGameFailure` only announces, leaving mode "in-game" so the
   // host cannot relaunch into the room's own error overlay; `returnFromFailure` follows once the
   // overlay has been read and is the beat that actually returns the room to the lobby.
-  z.object({ t: z.literal("reportGameFailure"), gameId: z.string() }),
-  z.object({ t: z.literal("returnFromFailure"), gameId: z.string() }),
+  z.object({ t: z.literal("reportGameFailure"), gameId: ClientId }),
+  z.object({ t: z.literal("returnFromFailure"), gameId: ClientId }),
   // Pre-game config phase (host-only, server-enforced) - the host's phone lists every field with
   // its own control, the TV shows a read-only summary. Schema-less games never see these; their
   // lobbyConfirm path is untouched above.
   z.object({ t: z.literal("configStart") }),
   // Absolute, never relative: a value names the option itself, so two taps that outrun the
   // roomState round trip both land where the host meant instead of stepping twice from stale state.
-  z.object({ t: z.literal("configSet"), field: z.string(), value: z.string() }),
+  z.object({ t: z.literal("configSet"), field: ClientId, value: z.string().max(MAX_CONFIG_VALUE_LENGTH) }),
   z.object({ t: z.literal("configConfirm") }),
   z.object({ t: z.literal("configCancel") }),
   // WebRTC signalling (Phase E): opaque offer/answer/ICE payload between a controller and the
   // screen. The relay only forwards this by connId - it never parses `data`. A controller omits
   // toPlayerId (there is only one screen); the screen must supply it to reach a specific peer.
-  z.object({ t: z.literal("rtcSignal"), toPlayerId: z.string().optional(), data: z.unknown() }),
+  z.object({ t: z.literal("rtcSignal"), toPlayerId: ClientId.optional(), data: ClientBlob }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 

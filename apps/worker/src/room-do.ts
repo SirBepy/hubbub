@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { parseClientMessage } from "@hubbub/protocol";
+import { MAX_MESSAGE_BYTES, parseClientMessage } from "@hubbub/protocol";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { newToken } from "@hubbub/protocol/tokens";
 import { createLogger, Room, type Outbound, type RoomSnapshot, type TokenSource } from "@hubbub/relay";
@@ -95,6 +95,12 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     const room = await this.getRoom();
     if (!room) return;
     const { connId } = ws.deserializeAttachment() as ConnAttachment;
+    // Same cap as the Node relay's maxPayload, checked before any decode or parse work.
+    const size = typeof message === "string" ? message.length : message.byteLength;
+    if (size > MAX_MESSAGE_BYTES) {
+      ws.close(1009, "Message too big");
+      return;
+    }
     let msg;
     try {
       msg = parseClientMessage(typeof message === "string" ? message : new TextDecoder().decode(message));
@@ -109,7 +115,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
         await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
       }
     } else if (!NO_PERSIST_TYPES.has(msg.t)) {
-      await this.flush(room);
+      await this.flushBestEffort(room);
     }
     this.route(room, outbound);
   }
@@ -119,7 +125,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     if (!room) return;
     const { connId } = ws.deserializeAttachment() as ConnAttachment;
     const outbound = room.handleDisconnect(connId);
-    await this.flush(room);
+    await this.flushBestEffort(room);
     this.route(room, outbound);
   }
 
@@ -141,6 +147,17 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     await this.persist(room);
     // deleteAlarm() is a storage write op even with no alarm set; getAlarm() is only a read.
     if ((await this.ctx.storage.getAlarm()) !== null) await this.ctx.storage.deleteAlarm();
+  }
+
+  /** Storage is the replay cache for a DO that gets evicted, while the in-memory room is what the
+   * live sockets see. A failed write must not also cancel the broadcast: the room would keep
+   * changing while every player stopped hearing about it. */
+  private async flushBestEffort(room: Room): Promise<void> {
+    try {
+      await this.flush(room);
+    } catch (err) {
+      console.log(`room flush failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   private async persist(room: Room): Promise<void> {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_STATE_BYTES, jsonByteLength } from "@hubbub/protocol";
 import type { DisplayPlayer, GameLogic } from "./types.js";
 
 /** Bootstrap tag. The shell's one and only `postMessage(..., "*")` carries this plus the port,
@@ -106,21 +107,15 @@ export const FrameToShellSchema = z.discriminatedUnion("t", [
 ]);
 export type FrameToShell = z.infer<typeof FrameToShellSchema>;
 
-/** Hard floor on a game's state payload, applied to the serialized bytes before the declared
- * `stateSchema` runs, so a bundle declaring `z.unknown()` cannot widen it (S6). Sized against
- * Durable Object storage, whose per-value ceiling is 128 KiB and which holds this same blob as
- * the Phase D backup. */
-export const MAX_STATE_BYTES = 64 * 1024;
+export { MAX_STATE_BYTES };
 
+/** Applied to the serialized bytes before the declared `stateSchema` runs, so a bundle declaring
+ * `z.unknown()` cannot widen the cap (S6). The relay enforces the same constant on its side. */
 export function stateWithinCap(state: unknown): boolean {
-  let json: string;
-  try {
-    json = JSON.stringify(state);
-  } catch {
-    return false; // a cycle, or a BigInt: not serializable, so not broadcastable either
-  }
-  if (json === undefined) return false;
-  return new TextEncoder().encode(json).length <= MAX_STATE_BYTES;
+  // undefined is not broadcastable state; a cycle or a BigInt is not serializable at all.
+  if (state === undefined) return false;
+  const bytes = jsonByteLength(state);
+  return bytes !== null && bytes <= MAX_STATE_BYTES;
 }
 
 /** Frame-document half of the bootstrap. Accepts the first message that came from the parent

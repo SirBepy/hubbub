@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { GameSummary } from "@hubbub/protocol";
+import { MAX_STATE_BYTES, type GameSummary } from "@hubbub/protocol";
 import { createLogger } from "./log.js";
 import { Room, timingSafeEqual } from "./room.js";
 import type { GameCatalog, Outbound, TokenSource } from "./types.js";
@@ -183,6 +183,18 @@ describe("Room", () => {
     const ok = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 2 } }, 0);
     expect(findAll(ok, "gameState").state).toEqual({ x: 2 });
     expect(room.snapshot().lastGameState).toEqual({ gameId: "counter", state: { x: 2 } });
+  });
+
+  it("drops a gameStatePush over MAX_STATE_BYTES and keeps the last good state", async () => {
+    const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+    await room.handleMessage("s", { t: "attachScreen" }, 0);
+    await room.handleMessage("c1", join("Ann"), 0);
+    await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+    await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 } }, 0);
+
+    const big = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { blob: "x".repeat(MAX_STATE_BYTES) } }, 0);
+    expect(big).toEqual([]);
+    expect(room.snapshot().lastGameState).toEqual({ gameId: "counter", state: { x: 1 } });
   });
 
   describe("sandboxed game failure", () => {

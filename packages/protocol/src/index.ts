@@ -1,6 +1,7 @@
 // Browser-safe surface only. Token/room-code generation lives at "@hubbub/protocol/tokens" -
 // server/relay-issued only, kept out of this barrel so no client code can mint its own.
 export * from "./constants.js";
+export * from "./limits.js";
 export * from "./messages.js";
 export * from "./transport.js";
 export * from "./http.js";

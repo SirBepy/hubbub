@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseClientMessage, parseServerMessage, GameSummarySchema } from "./messages.js";
+import { MAX_BLOB_BYTES } from "./limits.js";
 
 describe("protocol messages", () => {
   it("parses a valid joinRoom with identity (no code - that comes from the connection URL)", () => {
@@ -140,5 +141,34 @@ describe("protocol messages", () => {
     expect(() => GameSummarySchema.parse({ ...base, aspectRatio: -1.5 })).toThrow();
     expect(() => GameSummarySchema.parse({ ...base, aspectRatio: "16:9" })).toThrow();
     expect(() => GameSummarySchema.parse({ ...base, aspectRatio: 100 })).toThrow();
+  });
+
+  describe("client size bounds", () => {
+    const long = "x".repeat(10_000);
+    const rejects = (msg: unknown) => expect(() => parseClientMessage(JSON.stringify(msg))).toThrow();
+
+    it("rejects an oversized string in any stored or forwarded field", () => {
+      rejects({ t: "configSet", field: "playlistUrl", value: long });
+      rejects({ t: "configSet", field: long, value: "x" });
+      rejects({ t: "transferHost", toPlayerId: long });
+      rejects({ t: "suggestGame", gameId: long });
+      rejects({ t: "joinRoom", name: "Joe", colorId: 0, avatarId: "🦊", token: long });
+      rejects({ t: "rtcSignal", toPlayerId: long, data: {} });
+    });
+
+    it("rejects an oversized opaque payload", () => {
+      const blob = { junk: "x".repeat(MAX_BLOB_BYTES) };
+      rejects({ t: "lobbyConfirm", options: blob });
+      rejects({ t: "action", payload: blob });
+      rejects({ t: "rtcSignal", data: blob });
+    });
+
+    it("still accepts real-sized messages", () => {
+      const ok = (msg: unknown) => expect(parseClientMessage(JSON.stringify(msg))).toEqual(msg);
+      ok({ t: "configSet", field: "playlistUrl", value: "https://deezer.com/playlist/908622995?utm_source=share" });
+      ok({ t: "lobbyConfirm", options: { source: "custom", roundCount: "10" } });
+      ok({ t: "action", payload: { kind: "tap" } });
+      ok({ t: "rtcSignal", data: { kind: "offer", sdp: "v=0\r\n".repeat(200) } });
+    });
   });
 });
