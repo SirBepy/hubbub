@@ -246,6 +246,9 @@ async function startGame(page, gameName, opts = {}) {
   const voteBtn = page.locator('button', { hasText: gameName }).first();
   await voteBtn.waitFor({ timeout: 10000 });
   await voteBtn.click();
+  // The search screen lingers a beat after a vote so the voted badge can land; matching the game's
+  // name before it leaves clicks the search row a second time instead of the lobby's voted row.
+  await page.getByText('All games', { exact: true }).waitFor({ state: 'detached', timeout: 10000 });
   const startBtn = page.locator('button', { hasText: gameName }).first();
   await startBtn.waitFor({ timeout: 10000 });
   await startBtn.click();
