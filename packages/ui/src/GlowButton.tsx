@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { colorHex, hexToRgba } from "./palette";
 import { vibrate } from "./motion";
 
@@ -14,6 +14,30 @@ export type GlowButtonProps = {
   fullWidth?: boolean;
 };
 
+/** The press-scale both buttons share. Every way a press can end clears it: a release on the
+ * button, a cancel, the pointer sliding off (a mouse released elsewhere never fires pointerup
+ * here), and the button turning disabled mid-press. */
+function usePressed(disabled: boolean | undefined) {
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (disabled) setPressed(false);
+  }, [disabled]);
+  const release = () => setPressed(false);
+  return {
+    pressed,
+    pressHandlers: {
+      onPointerDown: () => {
+        if (disabled) return;
+        setPressed(true);
+        vibrate(12);
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+      onPointerLeave: release,
+    },
+  };
+}
+
 /** The single primary-action glow: 2px border, 12% fill, 30% blur - per screen, at most once. */
 export function GlowButton({
   colorHex: hex = colorHex(1),
@@ -24,19 +48,13 @@ export function GlowButton({
   fullWidth = true,
 }: GlowButtonProps) {
   const large = height >= 70;
-  const [pressed, setPressed] = useState(false);
+  const { pressed, pressHandlers } = usePressed(disabled);
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      onPointerDown={() => {
-        if (disabled) return;
-        setPressed(true);
-        vibrate(12);
-      }}
-      onPointerUp={() => setPressed(false)}
-      onPointerCancel={() => setPressed(false)}
+      {...pressHandlers}
       style={{
         width: fullWidth ? "100%" : "auto",
         height,
@@ -73,19 +91,13 @@ export type NeutralButtonProps = {
 /** Secondary action - 1px neutral border, no glow, no fill. */
 export function NeutralButton({ height = 60, label, onClick, disabled, fullWidth = true }: NeutralButtonProps) {
   const large = height >= 70;
-  const [pressed, setPressed] = useState(false);
+  const { pressed, pressHandlers } = usePressed(disabled);
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      onPointerDown={() => {
-        if (disabled) return;
-        setPressed(true);
-        vibrate(12);
-      }}
-      onPointerUp={() => setPressed(false)}
-      onPointerCancel={() => setPressed(false)}
+      {...pressHandlers}
       style={{
         width: fullWidth ? "100%" : "auto",
         height,

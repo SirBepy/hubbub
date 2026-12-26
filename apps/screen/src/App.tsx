@@ -339,6 +339,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     }
 
     const topBarPlayers: GameTopBarPlayer[] = room.players.map((p) => ({
+      id: p.id,
       name: p.name,
       colorHex: colorHex(p.colorId),
       avatarId: p.avatarId,

@@ -3,6 +3,8 @@ import { Avatar, NEUTRAL_RING } from "./Avatar";
 import { hostLabelFontScale } from "./host-label-scale";
 
 export type GameTopBarPlayer = {
+  /** Keys the chip, so a leave never hands a later player's avatar to a different element. */
+  id: string;
   name: string;
   colorHex: string;
   avatarId: string;
@@ -78,9 +80,9 @@ export function GameTopBar({ title, roomCode, hostLabel, children, players }: Ga
         }}
       >
         {players
-          ? players.map((p, i) => (
+          ? players.map((p) => (
               <div
-                key={i}
+                key={p.id}
                 style={{
                   flex: "none",
                   width: "calc(var(--u)*3.5)",
