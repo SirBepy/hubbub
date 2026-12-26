@@ -35,6 +35,11 @@ class FakeTransport {
 }
 const harness: { last?: FakeTransport } = {};
 
+vi.mock("@hubbub/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hubbub/ui")>();
+  return { ...actual, transitionView: vi.fn((fn: () => void) => fn()) };
+});
+
 vi.mock("@hubbub/protocol/webrtc", () => ({
   WebRtcClientTransport: vi.fn(function WebRtcClientTransport() {
     harness.last = new FakeTransport();
@@ -108,5 +113,72 @@ describe("useRoomState reconnect", () => {
     } finally {
       for (const s of spies) s.mockRestore();
     }
+  });
+
+  it("a retry after a join error closes the first socket instead of stacking a second", async () => {
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    const first = harness.last!;
+    act(() => first.emit({ t: "error", code: "name_taken", message: "Pick another name" }));
+    expect(result.current.status).toBe("error");
+
+    await act(async () => {
+      await result.current.join();
+    });
+    const second = harness.last!;
+    expect(second).not.toBe(first);
+    expect(first.closed).toBe(true);
+    expect(second.closed).toBe(false);
+  });
+
+  it("closes a socket whose connect failed", async () => {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const failing = new FakeTransport();
+    failing.connect = () => Promise.reject(new Error("404"));
+    vi.mocked(webrtc.WebRtcClientTransport).mockImplementationOnce(function () {
+      return failing as any;
+    });
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    expect(result.current.status).toBe("error");
+    expect(failing.closed).toBe(true);
+  });
+
+  it("leaving resets every per-room leftover, so the next room starts clean", async () => {
+    const ui = await import("@hubbub/ui");
+    const { useRoomState } = await import("./use-room-state");
+    const identity = { name: "Ann", colorId: 1, avatarId: "bear" };
+    const { result, rerender } = renderHook(({ code }) => useRoomState(code, identity), { initialProps: { code: "ABCD" } });
+    await act(async () => {
+      await result.current.join();
+    });
+    const t = harness.last!;
+    const roomState = (mode: string) => ({ t: "roomState", players: [], hostId: null, mode, currentGameId: null, cursorIndex: 0, games: [], suggestions: [], config: null });
+    act(() => t.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+    act(() => t.emit(roomState("in-game")));
+    act(() => t.emit({ t: "gameFailure", gameId: "ttt" }));
+    act(() => t.emit({ t: "error", code: "setup_failed", message: "Deezer is down" }));
+    act(() => result.current.setGameResult({ winnerId: null, isDraw: true }));
+    act(() => result.current.leaveRoom());
+    expect(result.current.failedGameId).toBeNull();
+    expect(result.current.configError).toBe("");
+    expect(result.current.gameResult).toBeNull();
+
+    rerender({ code: "WXYZ" });
+    await act(async () => {
+      await result.current.join();
+    });
+    const next = harness.last!;
+    act(() => next.emit({ t: "joined", playerId: "p2", token: "tok-2" }));
+    vi.mocked(ui.transitionView).mockClear();
+    // The new room's first state is a first paint, not a phase change from the old room's game.
+    act(() => next.emit(roomState("lobby")));
+    expect(ui.transitionView).not.toHaveBeenCalled();
   });
 });

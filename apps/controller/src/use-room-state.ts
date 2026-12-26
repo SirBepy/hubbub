@@ -40,8 +40,27 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   const identityRef = useRef(identity);
   identityRef.current = identity;
 
+  // Everything that belongs to one room. Left set, a later join shows the old room's failure
+  // overlay or config error, and its first roomState reads as a phase change from the old mode.
+  function resetRoomState() {
+    setRoom(null);
+    setGame(null);
+    setPlayerId("");
+    setTier({ tier: null, rttMs: null });
+    setFailedGameId(null);
+    setConfigError("");
+    setGameResult(null);
+    gameIdRef.current = null;
+    roomModeRef.current = null;
+  }
+
   async function join() {
     if (!identity) return;
+    // A retry after an error still has the failed attempt's socket open, wired to every handler
+    // below and rejoining on each drop: two sockets in the room as one player.
+    transportRef.current?.close();
+    transportRef.current = undefined;
+    resetRoomState();
     setStatus("joining");
     const t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, code), "controller", {
       stunUrl: STUN_URL,
@@ -51,6 +70,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     try {
       await t.connect();
     } catch {
+      t.close();
       // An unknown/rate-limited code now fails the WS handshake itself (HTTP layer, before any
       // wire message) - same user-facing outcome as the old joinRoom "no_room" error reply.
       setError("Room not found");
@@ -101,6 +121,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           setError(msg.message);
           setStatus("error");
         } else {
+          // Back on the join screen, so this socket is done; the next join opens its own.
+          t.close();
           setError(msg.message);
           setStatus("error");
         }
@@ -130,12 +152,10 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   // a future join doesn't try to reclaim this slot.
   function leaveRoom() {
     transportRef.current?.close();
+    transportRef.current = undefined;
     safeRemove(localStore, `hubbub:token:${code}`);
     setStatus("idle");
-    setRoom(null);
-    setGame(null);
-    setPlayerId("");
-    setTier({ tier: null, rttMs: null });
+    resetRoomState();
   }
 
   return {
