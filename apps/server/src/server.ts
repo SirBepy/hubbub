@@ -6,7 +6,7 @@ import { newToken } from "@hubbub/protocol/tokens";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { gameSummaries, type GameRegistry } from "@hubbub/sdk";
 import { getSettingsSchema } from "@hubbub/games-manifest/settings";
-import { createLogger, roomCodeFromPath, toCatalog, type LogLevel, type RelayLogger } from "@hubbub/relay";
+import { createLogger, limiterIpKey, roomCodeFromPath, toCatalog, type LogLevel, type RelayLogger } from "@hubbub/relay";
 import { RoomManager } from "./rooms.js";
 
 // LOG_LEVEL=debug also emits per-gameStatePush lines (noisy for a tickRateHz game); default
@@ -16,7 +16,14 @@ function defaultLogger(): RelayLogger {
   return createLogger(level, (line) => console.log(line));
 }
 
-export interface JoinRateLimitOptions { perIp?: RateLimitConfig; perCode?: RateLimitConfig; }
+export interface JoinRateLimitOptions {
+  perIp?: RateLimitConfig;
+  perCode?: RateLimitConfig;
+  /** "cloudflare": behind Cloudflare's proxy, key limits on CF-Connecting-IP. Off by default: on
+   * a LAN or the desktop host there is no proxy, so any client could send that header and pick a
+   * fresh per-IP budget for every attempt. Defaults to the TRUST_PROXY env var. */
+  trustProxy?: "cloudflare";
+}
 
 // Real thresholds (design spec "Room codes and abuse"). Injectable so tests can throttle
 // without firing 20+ real messages from the loopback address they all share.
@@ -35,14 +42,14 @@ function createLimiter(config: RateLimitConfig) {
   };
 }
 
-// Cloudflare's proxy makes every connection share its own address; CF-Connecting-IP carries
-// the real client IP there. x-forwarded-for is the generic-proxy fallback.
-function clientIp(req: IncomingMessage): string {
-  const cf = req.headers["cf-connecting-ip"];
-  if (typeof cf === "string" && cf) return cf;
-  const xff = req.headers["x-forwarded-for"];
-  if (typeof xff === "string" && xff) return xff.split(",")[0]!.trim();
-  return req.socket.remoteAddress ?? "unknown";
+// Behind a proxy every connection shares the proxy's own address, so the real client IP has to
+// come from a header - but only a proxy that sets it may be believed, never a client.
+function clientIp(req: IncomingMessage, trustProxy: JoinRateLimitOptions["trustProxy"]): string {
+  if (trustProxy === "cloudflare") {
+    const cf = req.headers["cf-connecting-ip"];
+    if (typeof cf === "string" && cf) return limiterIpKey(cf);
+  }
+  return limiterIpKey(req.socket.remoteAddress ?? "unknown");
 }
 
 function roomCodeFromUrl(url: string | undefined): string | null {
@@ -64,6 +71,7 @@ export function createServer(
   const ipLimitedCreate = createLimiter(rateLimit.perIp ?? DEFAULT_PER_IP);
   const ipLimitedJoin = createLimiter(rateLimit.perIp ?? DEFAULT_PER_IP);
   const codeLimited = createLimiter(rateLimit.perCode ?? DEFAULT_PER_CODE);
+  const trustProxy = rateLimit.trustProxy ?? (process.env.TRUST_PROXY === "cloudflare" ? "cloudflare" : undefined);
   const rooms = new RoomManager(toCatalog(games, gameSummaries(games), settingsSchema), { next: newToken }, logger);
   // connId -> live socket. Only @hubbub/relay's Room decides WHO is in a room's broadcast set
   // (room.connIds()); this map exists purely to resolve an opaque connId to something sendable.
@@ -103,7 +111,7 @@ export function createServer(
       return;
     }
     if (req.method === "POST" && req.url === "/api/rooms") {
-      if (ipLimitedCreate(clientIp(req), Date.now())) {
+      if (ipLimitedCreate(clientIp(req, trustProxy), Date.now())) {
         res.writeHead(429, { "content-type": "application/json", ...CORS_HEADERS });
         res.end(JSON.stringify({ message: RATE_LIMIT_MESSAGE }));
         return;
@@ -130,7 +138,7 @@ export function createServer(
     const code = roomCodeFromUrl(req.url);
     if (!code) { rejectUpgrade(socket, 404, "Not Found"); return; }
     const now = Date.now();
-    if (ipLimitedJoin(clientIp(req), now)) { rejectUpgrade(socket, 429, "Too Many Requests"); return; }
+    if (ipLimitedJoin(clientIp(req, trustProxy), now)) { rejectUpgrade(socket, 429, "Too Many Requests"); return; }
     if (!rooms.has(code)) {
       // Per-code counts only failures, so guessing at one room throttles harder than a real join.
       const status = codeLimited(code, now) ? 429 : 404;

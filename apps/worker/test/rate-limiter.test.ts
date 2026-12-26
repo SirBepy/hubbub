@@ -39,3 +39,28 @@ describe("create-room endpoint rate limiting", () => {
     expect((await createFrom("9.9.9.2")).status).toBe(201);
   });
 });
+
+describe("room upgrade gate", () => {
+  const upgradeFrom = (path: string, ip: string) =>
+    SELF.fetch(`http://worker.local${path}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": ip } });
+
+  // A different unknown code each time, so RoomDO's own per-code failure limit never fires.
+  const code = (i: number) => `/room/ZZ${"ABCDEFGHJKLMNPQRSTUVWXYZ"[i]}Z`;
+
+  it("counts every IPv6 address in one /64 against one join budget", async () => {
+    for (let i = 0; i < 20; i++) {
+      expect((await upgradeFrom(code(i), `2001:db8:1:2::${(i + 1).toString(16)}`)).status).toBe(404);
+    }
+    expect((await upgradeFrom(code(20), "2001:db8:1:2:ffff:ffff:ffff:ffff")).status).toBe(429);
+    expect((await upgradeFrom(code(21), "2001:db8:1:3::1")).status).toBe(404);
+  });
+
+  it("rejects a malformed code with 404 before the per-IP limiter or any room is touched", async () => {
+    for (let i = 0; i < 25; i++) {
+      expect((await upgradeFrom("/room/abc!", "9.8.7.6")).status).toBe(404);
+      expect((await upgradeFrom("/room/ABCDE", "9.8.7.6")).status).toBe(404);
+    }
+    // 50 junk attempts spent none of this IP's 20/min budget.
+    expect((await upgradeFrom("/room/ZZZZ", "9.8.7.6")).status).toBe(404);
+  });
+});

@@ -1,5 +1,5 @@
 import { newRoomCode } from "@hubbub/protocol/tokens";
-import { roomCodeFromPath } from "@hubbub/relay";
+import { limiterIpKey, roomCodeFromPath } from "@hubbub/relay";
 import type { WorkerEnv } from "./env.js";
 
 export { RoomDO } from "./room-do.js";
@@ -15,8 +15,9 @@ const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
 
 // Behind Cloudflare every connection shares the proxy's own address; CF-Connecting-IP carries
 // the real client IP (req.socket.remoteAddress is meaningless here, unlike the Node server).
+// Cloudflare sets it itself, so unlike on the Node relay a client cannot choose it.
 function clientIp(request: Request): string {
-  return request.headers.get("CF-Connecting-IP") ?? "unknown";
+  return limiterIpKey(request.headers.get("CF-Connecting-IP") ?? "unknown");
 }
 
 const DEEZER_ORIGIN = "https://api.deezer.com";

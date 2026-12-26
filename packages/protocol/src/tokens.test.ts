@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newToken, newRoomCode } from "./tokens.js";
-import { ROOM_CODE_LENGTH } from "./constants.js";
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+import { CODE_ALPHABET, ROOM_CODE_LENGTH, isRoomCode } from "./constants.js";
 
 describe("tokens", () => {
   it("newToken returns a long unique string", () => {
@@ -38,5 +36,10 @@ describe("tokens", () => {
       expect(count).toBeGreaterThan(expected * 0.6);
       expect(count).toBeLessThan(expected * 1.4);
     }
+  });
+
+  it("isRoomCode accepts every generated code and nothing else", () => {
+    for (let i = 0; i < 200; i++) expect(isRoomCode(newRoomCode())).toBe(true);
+    for (const bad of ["", "abcd", "ABC", "ABCDE", "AB0C", "AB C", "abc!", "ÀBCD"]) expect(isRoomCode(bad)).toBe(false);
   });
 });

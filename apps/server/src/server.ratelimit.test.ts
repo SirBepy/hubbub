@@ -23,10 +23,10 @@ const nextOf = (ws: WebSocket, t: string) =>
 // ever fires), so ws emits "unexpected-response" with the rejection status instead of an open
 // socket. A successful attempt still round-trips joinRoom -> joined like before.
 type JoinAttempt = { ok: true } | { ok: false; status: number };
-const attemptJoin = (base: string, code: string, name: string): Promise<JoinAttempt> =>
+const attemptJoin = (base: string, code: string, name: string, headers: Record<string, string> = {}): Promise<JoinAttempt> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout waiting for join attempt")), 4000);
-    const ws = new WebSocket(roomSocketUrl(base, code));
+    const ws = new WebSocket(roomSocketUrl(base, code), { headers });
     ws.on("unexpected-response", (_req, res) => { clearTimeout(timer); resolve({ ok: false, status: res.statusCode! }); });
     ws.on("error", () => {}); // the rejected upgrade also fires a generic error; the response above already resolved
     ws.on("open", () => {
@@ -75,5 +75,25 @@ describe("join rate limiting", () => {
     await nextOf(screen, "roomCreated");
     const ok = await attemptJoin(base, code, "real player");
     expect(ok).toEqual({ ok: true });
+  });
+
+  it("ignores client-sent proxy headers, so rotating them buys no fresh budget", async () => {
+    handle = createServer(0, {}, { perIp: { max: 3, windowMs: 60_000 } }, noopLogger);
+    const port = (handle.server.address() as { port: number }).port;
+    const base = `ws://127.0.0.1:${port}`;
+    const attempts: JoinAttempt[] = [];
+    for (let i = 0; i < 4; i++) {
+      const spoof = `198.51.100.${i}`;
+      attempts.push(await attemptJoin(base, MISSING_CODE, `p${i}`, { "x-forwarded-for": spoof, "cf-connecting-ip": spoof }));
+    }
+    expect(attempts.slice(0, 3)).toEqual([{ ok: false, status: 404 }, { ok: false, status: 404 }, { ok: false, status: 404 }]);
+    expect(attempts[3]).toEqual({ ok: false, status: 429 });
+  });
+
+  it("rejects a malformed code with 404 without spending the per-code budget", async () => {
+    handle = createServer(0, {}, { perCode: { max: 1, windowMs: 60_000 }, perIp: { max: 100, windowMs: 60_000 } }, noopLogger);
+    const port = (handle.server.address() as { port: number }).port;
+    const base = `ws://127.0.0.1:${port}`;
+    for (let i = 0; i < 3; i++) expect(await attemptJoin(base, "abc!", `p${i}`)).toEqual({ ok: false, status: 404 });
   });
 });

@@ -1,15 +1,43 @@
 // The HTTP edge both relays put in front of a room: apps/server (Node, LAN and the desktop host)
 // and apps/worker (Cloudflare). Runtime-agnostic, so neither app keeps its own copy.
+import { isRoomCode } from "@hubbub/protocol";
 
-/** The room code in a `/room/:code` path (query string already stripped), or null. A malformed
- * percent-escape is "no code", never a thrown URIError: on the Node relay this runs inside an
- * http `upgrade` listener, where a throw is an uncaught exception that ends the process. */
+/** The room code in a `/room/:code` path (query string already stripped), or null for anything
+ * newRoomCode() could not have produced. A malformed percent-escape is "no code", never a thrown
+ * URIError: on the Node relay this runs inside an http `upgrade` listener, where a throw is an
+ * uncaught exception that ends the process. */
 export function roomCodeFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/room\/([^/]+)$/);
   if (!match) return null;
+  let code: string;
   try {
-    return decodeURIComponent(match[1]);
+    code = decodeURIComponent(match[1]);
   } catch {
     return null;
   }
+  return isRoomCode(code) ? code : null;
+}
+
+/** Expands an IPv6 address to its 8 hextets, or null when it is not one. */
+function ipv6Hextets(ip: string): string[] | null {
+  if (!ip.includes(":")) return null;
+  const halves = ip.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const all = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  if (!all.every((h) => /^[0-9a-f]{1,4}$/i.test(h))) return null;
+  return all.map((h) => h.toLowerCase().replace(/^0+(?=.)/, ""));
+}
+
+/** The key a per-IP limiter counts under. IPv4 stays whole; IPv6 collapses to its /64, the
+ * smallest block an ISP hands one customer, so rotating through your own addresses (a /64 holds
+ * 2^64 of them) cannot mint a fresh budget per attempt. An IPv4-mapped address counts as IPv4. */
+export function limiterIpKey(ip: string): string {
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  const hextets = ipv6Hextets(ip);
+  return hextets ? `${hextets.slice(0, 4).join(":")}::/64` : ip;
 }

@@ -1,7 +1,4 @@
-import { ROOM_CODE_LENGTH } from "./constants.js";
-
-// Mirrored in .claude/skills/capture/scripts/capture.cjs (plain CJS, can't import raw TS); keep both in sync.
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+import { CODE_ALPHABET, ROOM_CODE_LENGTH } from "./constants.js";
 
 // Web Crypto (globalThis.crypto) is available in Node 20+, browsers, and workerd, so this one
 // implementation serves every runtime - no more node:crypto vs Web Crypto duplication.
