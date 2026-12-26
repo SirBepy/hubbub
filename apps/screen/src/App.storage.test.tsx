@@ -25,7 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("screen with storage that throws", () => {
+describe("screen degrades instead of failing", () => {
   // No screen-session mock here: the real module runs against a storage whose every call throws,
   // the way a storage-blocking browser behaves.
   it("still creates a fresh room and shows its QR", async () => {
@@ -41,5 +41,16 @@ describe("screen with storage that throws", () => {
     await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
     harness.last!.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" });
     await waitFor(() => expect(screen.getByRole("img", { name: /qr/i }).getAttribute("src")).toBe("data:image/png;base64,QR"));
+  }, 20000);
+
+  it("a join QR that fails to render still shows the room code and rejects nothing", async () => {
+    const qrcode = (await import("qrcode")).default;
+    vi.mocked(qrcode.toDataURL).mockRejectedValueOnce(new Error("too long") as never);
+    const { App } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+    harness.last!.emit({ t: "roomCreated", code: "QRNO", screenToken: "dummy-screen" });
+    await waitFor(() => expect(screen.getAllByText(/QRNO/).length).toBeGreaterThan(0));
+    expect(screen.queryByRole("img", { name: /qr/i })).toBeNull();
   }, 20000);
 });

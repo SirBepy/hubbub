@@ -137,7 +137,8 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           screenToken = msg.screenToken;
           setCode(msg.code);
           if (msg.screenToken) saveScreenSession(tabStorage, { code: msg.code, token: msg.screenToken });
-          QRCode.toDataURL(`${CONTROLLER_URL}/?room=${msg.code}`).then(setQr);
+          // No QR is not fatal: the hero and lobby still show the code to type in.
+          QRCode.toDataURL(`${CONTROLLER_URL}/?room=${msg.code}`).then(setQr, (err) => console.warn("Join QR failed to render", err));
         } else if (msg.t === "roomState") {
           if (msg.mode !== "configuring") setSetupError(null);
           // The room's value is the truth (a fresh room took this TV's on attach), so the TV keeps
