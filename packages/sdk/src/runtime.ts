@@ -1,5 +1,10 @@
 import type { ActionContext, GameLogic, PlayerInfo } from "./types.js";
 
+/** The copy of `state` that may leave the screen for the relay and every phone. */
+export function publicStateOf(logic: Pick<GameLogic<any, any, unknown>, "publicState">, state: unknown): unknown {
+  return logic.publicState ? logic.publicState(state) : state;
+}
+
 export class GameInstance<State, Action> {
   private state: State;
   // Deadline last surfaced by nextDeadline() for a game with no onTimeout hook. A hookless
@@ -8,7 +13,7 @@ export class GameInstance<State, Action> {
   private surfacedStaleDeadline: number | null = null;
 
   constructor(
-    private logic: GameLogic<State, Action>,
+    private logic: GameLogic<State, Action, any>,
     players: PlayerInfo[],
     setupData?: unknown,
     now?: number

@@ -16,6 +16,8 @@ export interface UseScreenAuthorityCallbacks {
    * the sandbox frame can error before its `onConnect` ever hands over a `currentGameId()`. */
   getFallbackGameId: () => string | null;
   setFailedGameId: (gameId: string) => void;
+  /** The dev loader's full state for the in-page TV view; see AuthorityCallbacks.onLocalState. */
+  onLocalState?: (gameId: string, state: unknown) => void;
 }
 
 export interface UseScreenAuthorityResult {
@@ -88,6 +90,7 @@ export function useScreenAuthority(
     pushesRef.current = pushes;
     const driverCallbacks = {
       onState: pushes.push,
+      onLocalState: (gameId: string, state: unknown) => callbacks.onLocalState?.(gameId, state),
       onResult: (result: GameResult | null) => {
         // A result means the round just ended: the phones get its final state now, not a window later.
         if (result) pushes.flush();

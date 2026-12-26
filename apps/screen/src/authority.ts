@@ -10,7 +10,11 @@ export interface ScreenAuthority {
 }
 
 export interface AuthorityCallbacks {
+  /** The state to push to the relay: the game's publicState projection, never the full state. */
   onState(gameId: string, state: unknown): void;
+  /** The full state, for a driver whose TV view renders in this page (the dev loader only; the
+   * sandbox frame renders from its own copy). */
+  onLocalState?(gameId: string, state: unknown): void;
   /** Null while still playing. Derived from the logic directly, or reported by the frame. */
   onResult(result: GameResult | null): void;
   onFailure(reason: string): void;

@@ -1,4 +1,4 @@
-import { createGameAuthority, type GameLogic } from "@hubbub/sdk";
+import { createGameAuthority, publicStateOf, type GameLogic } from "@hubbub/sdk";
 import { loadGameScreen } from "./game";
 import type { AuthorityCallbacks, ScreenAuthority } from "./authority";
 
@@ -15,7 +15,8 @@ export function createDirectAuthority(cb: AuthorityCallbacks): ScreenAuthority {
 
   const inner = createGameAuthority((state) => {
     if (!gameId) return;
-    cb.onState(gameId, state);
+    cb.onLocalState?.(gameId, state);
+    cb.onState(gameId, logic ? publicStateOf(logic, state) : state);
     cb.onResult(logic?.result?.(state) ?? null);
   });
 

@@ -1,18 +1,20 @@
 import { createElement, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { GameInstance } from "./runtime.js";
+import { GameInstance, publicStateOf } from "./runtime.js";
 import { ShellToFrameSchema, type FrameToShell, type GameBundle } from "./bridge.js";
 import { PlatformProvider } from "./platform.js";
 import { sfx } from "./sfx.js";
-import type { DisplayPlayer, GameLogic } from "./types.js";
+import type { DisplayPlayer, GameLogic, GameResult } from "./types.js";
 
 export type { GameBundle };
 
-export interface GameBundleParts<State, Action> {
-  logic: GameLogic<State, Action>;
+/** `Public` is what `logic.publicState` hands the phones, so a Controller typed against it cannot
+ * read a field the projection leaves out. */
+export interface GameBundleParts<State, Action, Public = State> {
+  logic: GameLogic<State, Action, Public>;
   Screen: ComponentType<{ state: State; players: DisplayPlayer[] }>;
   Controller: ComponentType<{
-    state: State;
+    state: Public;
     playerId: string;
     players: DisplayPlayer[];
     send: (action: Action) => void;
@@ -23,7 +25,10 @@ export interface GameBundleParts<State, Action> {
  * and ReactDOM it renders with are the bundle's own copies - a component compiled against one
  * React cannot be rendered by another. Not a security boundary: this is as author-controlled as
  * the game, and the shell revalidates every message coming back over the port. */
-export function defineGameBundle<State, Action>(parts: GameBundleParts<State, Action>): GameBundle {
+export function defineGameBundle<State, Action, Public = State>(parts: GameBundleParts<State, Action, Public>): GameBundle {
+  // A controller frame holds only the projection, yet the shell still wants its result; the
+  // contract on `publicState` is that result() reads nothing the projection drops.
+  const resultOf = (s: unknown) => (parts.logic.result as ((s: unknown) => GameResult | null) | undefined)?.(s) ?? null;
   return {
     logic: parts.logic as GameLogic<any, any>,
     attach({ root, port, role }) {
@@ -37,6 +42,8 @@ export function defineGameBundle<State, Action>(parts: GameBundleParts<State, Ac
       let players: DisplayPlayer[] = [];
       let instance: GameInstance<State, Action> | null = null;
       let state: State | null = null;
+      // Controller role only: what the relay echoed, which is the projection, never the full state.
+      let publicState: Public | null = null;
       let playerId = "";
 
       function renderScreen() {
@@ -47,13 +54,13 @@ export function defineGameBundle<State, Action>(parts: GameBundleParts<State, Ac
       let isHost = false;
 
       function renderController() {
-        if (state === null) return;
+        if (publicState === null) return;
         reactRoot.render(
           createElement(
             PlatformProvider,
             { isHost, onAction: (action) => post({ t: "platform", action }) },
             createElement(parts.Controller, {
-              state,
+              state: publicState,
               playerId,
               players,
               send: (action: Action) => post({ t: "action", action }),
@@ -64,10 +71,12 @@ export function defineGameBundle<State, Action>(parts: GameBundleParts<State, Ac
 
       // Reports the whole post-step picture at once. `result` rides along on every step because
       // the shell's end-of-round chrome cannot call result() itself any more - the logic is in here.
+      // Only the projection leaves this frame: the shell pushes whatever arrives here straight to
+      // the relay, which fans it out to every phone. The TV renders the full state below.
       function publish() {
         if (!instance) return;
         state = instance.get();
-        post({ t: "state", state });
+        post({ t: "state", state: publicStateOf(parts.logic, state) });
         post({ t: "deadline", at: instance.nextDeadline() });
         post({ t: "result", result: parts.logic.result?.(state) ?? null });
         renderScreen();
@@ -91,9 +100,9 @@ export function defineGameBundle<State, Action>(parts: GameBundleParts<State, Ac
 
         if (role === "controller") {
           if (msg.t === "state") {
-            state = msg.state as State;
+            publicState = msg.state as Public;
             playerId = msg.playerId;
-            post({ t: "result", result: parts.logic.result?.(state) ?? null });
+            post({ t: "result", result: resultOf(publicState) });
             renderController();
           } else if (msg.t === "platform") {
             isHost = msg.isHost;

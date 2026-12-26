@@ -95,13 +95,20 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
 
   const { room, applyRoom, result, applyResult, failedGameId, applyFailedGameId, getFailedGameId } = useScreenTransitions();
 
-  const { authority, sandboxRef, reportFailure } = useScreenAuthority(transportRef, { onResult: applyResult, getFallbackGameId: () => launchedGameIdRef.current, setFailedGameId: applyFailedGameId });
+  const { authority, sandboxRef, reportFailure } = useScreenAuthority(transportRef, {
+    onResult: applyResult,
+    getFallbackGameId: () => launchedGameIdRef.current,
+    setFailedGameId: applyFailedGameId,
+    // The relay's echo is the phones' projection, so the in-page TV view renders this instead.
+    onLocalState: DEV_LOADER ? (gameId, state) => setGame({ gameId, state }) : undefined,
+  });
 
   useEffect(() => {
     let cancelled = false;
     let transport: WebRtcClientTransport | undefined;
     let off = () => {};
-    let prevPlayerIds: Set<string> | null = null;
+    // The ids the running game has been told about; null outside a game.
+    let gameIds: Set<string> | null = null;
     let latestPlayers: Player[] = [];
 
     // Registers the steady-state handlers a screen needs for the room's entire lifetime,
@@ -151,11 +158,11 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
             showDebugGames: msg.showDebugGames ?? false,
           });
         } else if (msg.t === "gameState") {
-          // This is the relay echoing the screen's own push. The sandbox frame renders from its
-          // own copy, so out here only "which game has a state" matters (it lifts the loading
+          // This is the relay echoing the screen's own push, which is the phones' projection. The
+          // TV renders from the full state (the sandbox frame's own copy, or onLocalState under the
+          // dev loader), so out here only "which game has a state" matters (it lifts the loading
           // overlay); keeping the same object lets React skip re-rendering the TV at push rate.
-          if (DEV_LOADER) setGame({ gameId: msg.gameId, state: msg.state });
-          else setGame((prev) => (prev?.gameId === msg.gameId ? prev : { gameId: msg.gameId, state: msg.state }));
+          setGame((prev) => (prev?.gameId === msg.gameId ? prev : { gameId: msg.gameId, state: msg.state }));
         } else if (msg.t === "gameLaunch") {
           // setup() already ran server-side; the reducer starts here (screen authority) or, under
           // the sandbox, inside the frame - either way this screen drives it.

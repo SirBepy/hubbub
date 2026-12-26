@@ -77,7 +77,8 @@ export interface ActionContext {
   now: number;
 }
 
-export interface GameLogic<State, Action> {
+/** `Public` is the shape phones receive (see `publicState`); it defaults to the full state. */
+export interface GameLogic<State, Action, Public = State> {
   meta: GameMeta;
   actionSchema: ZodType<Action>;
   /** Awaited by the server before init when present - e.g. a Node-side fetch. Raw, client-supplied options. */
@@ -91,4 +92,10 @@ export interface GameLogic<State, Action> {
   nextDeadline?(state: State): number | null;
   /** Invoked by the server runtime once `now` passes nextDeadline(state); never called from game code itself. */
   onTimeout?(state: State, now: number): State;
+  /** What every phone may see. The relay fans each pushed state out to every connection, so
+   * anything left in it (the right answer, the other players' picks) is readable in a phone's
+   * devtools before the reveal. The screen pushes this projection and keeps rendering the full
+   * state itself. Omit it and phones get the whole state. `result()` is also run on this shape
+   * inside a phone's frame, so it must keep whatever `result()` reads. */
+  publicState?(state: State): Public;
 }
