@@ -19,6 +19,7 @@ import { getSettingsSchema } from "./game";
 import { useScreenAuthority } from "./use-screen-authority";
 import { useScreenTransitions } from "./use-screen-transitions";
 import { rosterIdsChanged } from "./roster-diff";
+import { gameEligible, launchRoster } from "./game-roster";
 import { Lobby } from "./lobby";
 import { Hero } from "./hero";
 import { ConfigPanel } from "./config-panel";
@@ -135,12 +136,14 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           // The room's value is the truth (a fresh room took this TV's on attach), so the TV keeps
           // whatever it says, including a toggle made on the host's phone.
           if (msg.showDebugGames !== undefined) saveShowDebugGames(tvStorage, msg.showDebugGames);
-          const ids = new Set(msg.players.map((p) => p.id));
           latestPlayers = msg.players;
-          if (msg.mode === "in-game" && rosterIdsChanged(prevPlayerIds, ids)) {
-            authority.playersChanged(latestPlayers);
+          if (msg.mode !== "in-game") gameIds = null;
+          else if (gameIds) {
+            const eligible = gameEligible(latestPlayers, gameIds);
+            const ids = new Set(eligible.map((p) => p.id));
+            if (rosterIdsChanged(gameIds, ids)) authority.playersChanged(eligible);
+            gameIds = ids;
           }
-          prevPlayerIds = ids;
           // Only a different, real launch clears the overlay. The failure's own flip to lobby
           // leaves currentGameId null, and that is exactly when it must still be showing.
           const currentFailed = getFailedGameId();
@@ -170,10 +173,9 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           applyResult(null);
           applyFailedGameId(null);
           launchedGameIdRef.current = msg.gameId;
-          // gameLaunch carries {id,name} only; the views want the full roster, and roomState's
-          // copy is the one that has it.
-          const launchRoster = latestPlayers.length ? latestPlayers : msg.players.map((p) => ({ ...p, colorId: 0, avatarId: "", connected: true }));
-          authority.launch(msg.gameId, launchRoster, msg.setupData, msg.now);
+          const roster = launchRoster(msg.players, latestPlayers);
+          gameIds = new Set(roster.map((p) => p.id));
+          authority.launch(msg.gameId, roster, msg.setupData, msg.now);
         } else if (msg.t === "gameFailure") {
           applyFailedGameId(msg.gameId);
         } else if (msg.t === "gameAction") {
