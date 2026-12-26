@@ -39,6 +39,9 @@ describe("ConfigPanel summary", () => {
     expect(screen.getByText("10").className).not.toContain("hb-anim-land");
     rerender(<ConfigPanel {...base} fields={SCHEMA} values={{ ...values, roundCount: "5" }} />);
     expect(screen.getByText("5").className).toContain("hb-anim-land");
+    // A re-render that changes no value (a player joining) must not land the untouched lines.
+    rerender(<ConfigPanel {...base} hostName="Mira" fields={SCHEMA} values={{ ...values, roundCount: "5" }} />);
+    expect(screen.getByText("Oldies (70s-00s)").className).not.toContain("hb-anim-land");
   });
 });
 

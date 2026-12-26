@@ -22,6 +22,10 @@ describe("configControlKind", () => {
     expect(configControlKind(choice(["Oldies", "70s hits", "Rock", "Pop", "Custom playlist URL"]))).toBe("select");
   });
 
+  it("shows counts in mixed units as words, since their numbers alone would step out of order", () => {
+    expect(configControlKind(choice(["90s", "2m", "5m"]))).toBe("segmented");
+  });
+
   it("reads a count with a long word after it as prose, not a quantity", () => {
     expect(configControlKind(choice(["5 rounds", "10 rounds"]))).toBe("segmented");
   });

@@ -4,14 +4,21 @@ export type ConfigControlKind = "stepper" | "segmented" | "select" | "text";
 
 // "5", "10", "30s", "90 min": a count with at most a short unit. A label like "5 rounds" is
 // prose, not a quantity, and falls through to a picker that shows the words.
-const QUANTITY = /^\d+(?:\.\d+)?\s?[a-z%]{0,3}$/i;
+const QUANTITY = /^\d+(?:\.\d+)?\s?([a-z%]{0,3})$/i;
+
+/** True when every label is a count in one shared unit: "90s" and "2m" do not sort by their
+ * numbers alone, so a mixed-unit list is shown as words instead of stepped. */
+function isQuantityList(options: SettingsFieldOption[]): boolean {
+  const units = options.map((o) => QUANTITY.exec(o.label.trim())?.[1].toLowerCase());
+  return units.every((u) => u !== undefined && u === units[0]);
+}
 
 /** The schema only says "choice"; the phone picks the control from the options so a game author
  * never has to name one. Three segments is the most that still fit a phone's width as words. */
 export function configControlKind(field: SettingsField): ConfigControlKind {
   if (field.type === "text") return "text";
   const options = field.options ?? [];
-  if (options.length >= 2 && options.every((o) => QUANTITY.test(o.label.trim()))) return "stepper";
+  if (options.length >= 2 && isQuantityList(options)) return "stepper";
   if (options.length <= 3) return "segmented";
   return "select";
 }

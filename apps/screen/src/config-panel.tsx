@@ -34,9 +34,18 @@ export function ConfigPanel({
   // below, after render), the same pattern lobby.tsx uses to tell a genuine change apart from
   // the panel's own first paint - a fresh mount must never tick for every field at once.
   const prevValuesRef = useRef<Record<string, string> | null>(null);
+  // Fields the host has changed since mount. Their value carries the landing class from then on:
+  // the `key={value}` remount replays it on each change, while a class that merely stays put
+  // never restarts it, so an unrelated re-render (a player joining) cannot re-land every line.
+  const landedRef = useRef(new Set<string>());
   let changed = false;
   if (prevValuesRef.current) {
-    for (const f of fields) if (prevValuesRef.current[f.key] !== values[f.key]) changed = true;
+    for (const f of fields) {
+      if (prevValuesRef.current[f.key] !== values[f.key]) {
+        changed = true;
+        landedRef.current.add(f.key);
+      }
+    }
   }
 
   useEffect(() => {
@@ -45,9 +54,6 @@ export function ConfigPanel({
   }, [values]);
 
   const visible = new Set(visibleSettingsFields(fields, values).map((f) => f.key));
-  // Values keyed by content remount when they change; after the first paint every such remount
-  // plays the landing, while the first paint itself only deals the rows in.
-  const painted = prevValuesRef.current !== null;
   const host = hostName || "the host";
   let shownIndex = 0;
 
@@ -112,7 +118,7 @@ export function ConfigPanel({
                 <div style={{ minHeight: 0, overflow: "hidden" }}>
                   <div className="hb-anim-deal" style={{ ...row, "--i": stagger } as CSSProperties}>
                     <dt style={label}>{f.label}</dt>
-                    <dd key={value} className={painted ? "hb-anim-land" : undefined} style={display ? valueStyle : unsetStyle}>
+                    <dd key={value} className={landedRef.current.has(f.key) ? "hb-anim-land" : undefined} style={display ? valueStyle : unsetStyle}>
                       {display || "Not set"}
                     </dd>
                   </div>
