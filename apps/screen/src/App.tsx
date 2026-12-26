@@ -33,6 +33,10 @@ const HOST_LABEL = formatHostLabel(CONTROLLER_URL);
 const tvStorage = () => localStorage;
 const tabStorage = () => sessionStorage;
 
+/** How long a reload's reattach waits for the relay's answer before giving up on the saved room.
+ * A relay restarted mid-handshake, a dropped frame or an older relay never answers at all. */
+export const REATTACH_TIMEOUT_MS = 5000;
+
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
 
@@ -208,10 +212,16 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       if (cancelled) { t.close(); return true; }
       const permanentOff = wire(t, stored.token);
       const accepted = await new Promise<boolean>((resolve) => {
+        const settle = (ok: boolean) => {
+          clearTimeout(timer);
+          stopWaiting();
+          resolve(ok);
+        };
         const stopWaiting = t.onMessage((msg) => {
-          if (msg.t === "roomCreated") { stopWaiting(); resolve(true); }
-          else if (msg.t === "error") { stopWaiting(); resolve(false); }
+          if (msg.t === "roomCreated") settle(true);
+          else if (msg.t === "error") settle(false);
         });
+        const timer = setTimeout(() => settle(false), REATTACH_TIMEOUT_MS);
         t.send({ t: "attachScreen", token: stored.token });
       });
       if (!accepted) { permanentOff(); t.close(); return false; }
@@ -224,16 +234,19 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     // A Durable Object is addressed by name at connect time, so the room code has to exist
     // before the socket opens: POST for the code, then connect straight to /room/:code.
     async function createFresh() {
+      let t: WebRtcClientTransport | undefined;
       try {
         const roomCode = await createRoomHttp(SERVER_URL);
         if (cancelled) return;
-        const t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, roomCode), "screen", { stunUrl: STUN_URL });
+        t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, roomCode), "screen", { stunUrl: STUN_URL });
         transport = t;
         transportRef.current = t;
         await t.connect();
         off = wire(t);
         t.send({ t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) });
       } catch {
+        // A socket that never opened may still be retrying underneath; nothing will use it now.
+        t?.close();
         if (!cancelled) setConnectError("Couldn't reach the server. Check your connection and refresh.");
       }
     }
