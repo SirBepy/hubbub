@@ -18,6 +18,7 @@ import {
 import { getSettingsSchema } from "./game";
 import { useScreenAuthority } from "./use-screen-authority";
 import { useScreenTransitions } from "./use-screen-transitions";
+import { useScreenWakeLock } from "./use-screen-wake-lock";
 import { rosterIdsChanged } from "./roster-diff";
 import { gameEligible, launchRoster } from "./game-roster";
 import { Lobby } from "./lobby";
@@ -95,6 +96,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   const launchedGameIdRef = useRef<string | null>(null);
 
   const { room, applyRoom, result, applyResult, failedGameId, applyFailedGameId, getFailedGameId } = useScreenTransitions();
+  useScreenWakeLock();
 
   const { authority, sandboxRef, reportFailure } = useScreenAuthority(transportRef, {
     onResult: applyResult,

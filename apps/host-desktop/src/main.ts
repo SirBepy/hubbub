@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, powerSaveBlocker } from "electron";
 import { join } from "node:path";
 import { startHost, type RunningHost } from "./host.js";
 
@@ -33,6 +33,9 @@ async function createWindow() {
     },
   });
 
+  // This window is the TV. The page's own Wake Lock request depends on Chromium granting it inside
+  // Electron, so the display is also held awake natively for as long as the app runs.
+  powerSaveBlocker.start("prevent-display-sleep");
   await win.loadURL(host.screenUrl + "/");
 }
 
