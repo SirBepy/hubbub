@@ -6,7 +6,7 @@ import { newToken } from "@hubbub/protocol/tokens";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { gameSummaries, type GameRegistry } from "@hubbub/sdk";
 import { getSettingsSchema } from "@hubbub/games-manifest/settings";
-import { createLogger, limiterIpKey, roomCodeFromPath, toCatalog, type LogLevel, type RelayLogger } from "@hubbub/relay";
+import { createLogger, limiterIpKey, roomCodeFromPath, toCatalog, type LogLevel, type Outbound, type RelayLogger } from "@hubbub/relay";
 import { RoomManager } from "./rooms.js";
 
 // LOG_LEVEL=debug also emits per-gameStatePush lines (noisy for a tickRateHz game); default
@@ -78,7 +78,7 @@ export function createServer(
   const sockets = new Map<string, WebSocket>();
 
   const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
-  function route(code: string, outbound: { to: "all" | "conn"; connId?: string; msg: ServerMessage }[]) {
+  function route(code: string, outbound: Outbound[]) {
     const room = rooms.get(code);
     for (const o of outbound) {
       if (o.to === "all") {
@@ -86,8 +86,10 @@ export function createServer(
           const ws = sockets.get(connId);
           if (ws) send(ws, o.msg);
         }
+      } else if (o.to === "close") {
+        sockets.get(o.connId)?.close(o.code, o.reason);
       } else {
-        const ws = o.connId ? sockets.get(o.connId) : undefined;
+        const ws = sockets.get(o.connId);
         if (ws) send(ws, o.msg);
       }
     }
@@ -162,11 +164,11 @@ export function createServer(
     ws.on("error", (err) => logger.info(`socket error connId=${connId}: ${err.message}`));
 
     ws.on("message", async (raw) => {
-      let msg;
-      try { msg = parseClientMessage(raw.toString()); }
-      catch { send(ws, { t: "error", code: "bad_message", message: "Invalid message" }); return; }
       const room = rooms.get(code);
       if (!room) return;
+      let msg;
+      try { msg = parseClientMessage(raw.toString()); }
+      catch { route(code, room.handleBadMessage(connId, Date.now())); return; }
       const outbound = await room.handleMessage(connId, msg, Date.now());
       route(code, outbound);
     });

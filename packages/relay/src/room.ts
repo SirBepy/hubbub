@@ -22,6 +22,24 @@ const UI_ACTION_LIMIT: RateLimitConfig = { max: 20, windowMs: 1_000 };
 // window are the same intent, not N relaunches.
 const REMATCH_COOLDOWN_MS = 2_000;
 const RTC_SIGNAL_LIMIT: RateLimitConfig = { max: 60, windowMs: 1_000 };
+// Host-only messages each broadcast a full roomState to every connection, and "host" is only the
+// oldest connected player, so anyone holding the code can end up with it. One budget shared by
+// every host-gated type, counted before the host check so a non-host spamming them is too.
+// 20/s still clears a held gamepad d-pad's repeat rate.
+const HOST_ACTION_LIMIT: RateLimitConfig = UI_ACTION_LIMIT;
+const HOST_GATED_TYPES = new Set<ClientMessage["t"]>([
+  "lobbyNav", "lobbyFocus", "lobbyConfirm", "returnToLobby", "transferHost", "rematch", "inputLegend",
+  "setShowDebugGames", "configStart", "configCursor", "configAdjust", "configSet", "configConfirm", "configCancel",
+]);
+// A dropped message is cheap, but each one still arrived and, on Cloudflare, was billed. A
+// connection that keeps hitting its budgets is a flood, not a fast player: past this many drops
+// it is closed. A real burst over a budget costs a handful of drops, nowhere near 100.
+const VIOLATION_LIMIT: RateLimitConfig = { max: 100, windowMs: 10_000 };
+// Unparseable messages: the first in a window gets a bad_message reply, the rest none, and a
+// connection that keeps sending them is closed.
+const BAD_MESSAGE_LIMIT: RateLimitConfig = { max: 10, windowMs: 10_000 };
+/** WebSocket close code for a policy violation (RFC 6455). */
+export const POLICY_CLOSE_CODE = 1008;
 
 export type RoomMode = "lobby" | "configuring" | "in-game";
 
@@ -98,6 +116,8 @@ function defaultConfigValues(schema: RelaySettingsField[]): Record<string, strin
 export class Room {
   private data: RoomSnapshot;
   private msgHits: Record<string, Record<string, number[]>> = {};
+  // Connections that crossed VIOLATION_LIMIT during the message being handled.
+  private closing = new Set<string>();
 
   private constructor(
     private readonly catalog: GameCatalog,
@@ -172,15 +192,43 @@ export class Room {
     this.logger.debug(() => `[${this.data.code}] ${build()}`);
   }
 
-  /** Reuses hit()'s shared sliding window per (message type, connId). true means over budget. */
-  private limited(type: string, connId: string, now: number, cfg: RateLimitConfig): boolean {
-    const perConn = this.msgHits[type] ?? (this.msgHits[type] = {});
+  /** Records one hit in hit()'s sliding window per (bucket, connId) and returns the window. */
+  private record(bucket: string, connId: string, now: number, cfg: RateLimitConfig): number[] {
+    const perConn = this.msgHits[bucket] ?? (this.msgHits[bucket] = {});
     const recent = hit(perConn[connId] ?? [], now, cfg);
     perConn[connId] = recent;
-    return recent.length > cfg.max;
+    return recent;
+  }
+
+  /** true means over budget, and the drop counts toward closing the connection. */
+  private limited(type: string, connId: string, now: number, cfg: RateLimitConfig): boolean {
+    if (this.record(type, connId, now, cfg).length <= cfg.max) return false;
+    if (this.record("violation", connId, now, VIOLATION_LIMIT).length > VIOLATION_LIMIT.max) this.closing.add(connId);
+    return true;
+  }
+
+  /** Treats the connection as gone right now and tells the caller to close its socket. */
+  private closeConn(connId: string, reason: string): Outbound[] {
+    this.info(`closing connId=${connId} reason=${reason}`);
+    return [...this.handleDisconnect(connId), { to: "close", connId, code: POLICY_CLOSE_CODE, reason }];
+  }
+
+  /** For a message the caller could not parse; the room never sees its content. */
+  handleBadMessage(connId: string, now: number): Outbound[] {
+    const recent = this.record("badMessage", connId, now, BAD_MESSAGE_LIMIT);
+    if (recent.length > BAD_MESSAGE_LIMIT.max) return this.closeConn(connId, "Too many invalid messages");
+    if (recent.length > 1) return [];
+    return [{ to: "conn", connId, msg: { t: "error", code: "bad_message", message: "Invalid message" } }];
   }
 
   async handleMessage(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
+    const out = HOST_GATED_TYPES.has(msg.t) && this.limited("host", connId, now, HOST_ACTION_LIMIT)
+      ? []
+      : await this.dispatch(connId, msg, now);
+    return this.closing.has(connId) ? [...out, ...this.closeConn(connId, "Too many messages")] : out;
+  }
+
+  private async dispatch(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
     const conn = this.data.connections[connId];
 
     if (msg.t === "attachScreen") {
@@ -245,7 +293,7 @@ export class Room {
       return this.broadcastRoomState();
     }
 
-    // Host-gated types (here, config* below) stay unlimited: threat model is a compromised host.
+    // Host-gated types (here, config* below) share HOST_ACTION_LIMIT, applied in handleMessage.
     if (msg.t === "lobbyNav" || msg.t === "lobbyFocus" || msg.t === "lobbyConfirm" || msg.t === "returnToLobby" || msg.t === "transferHost" || msg.t === "rematch" || msg.t === "inputLegend") {
       if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
       if (msg.t === "inputLegend") {
@@ -415,8 +463,10 @@ export class Room {
   }
 
   handleDisconnect(connId: string): Outbound[] {
+    this.closing.delete(connId);
     const conn = this.data.connections[connId];
-    if (!conn) return [];
+    // Limiter windows exist for sockets that never joined too (a flood of bad or host messages).
+    if (!conn) { this.forgetHits(connId); return []; }
     this.forgetConn(connId);
     if (conn.role === "screen") {
       if (this.data.screenConnId === connId) this.data.screenConnId = null;
@@ -443,12 +493,15 @@ export class Room {
       if (!live.has(connId)) out.push(...this.handleDisconnect(connId));
     }
     // Each disconnect broadcast a full roomState; only the last one is current.
-    const last = out.filter((o) => o.msg.t === "roomState").pop();
+    const last = out.filter((o) => o.to !== "close" && o.msg.t === "roomState").pop();
     return last ? [last] : [];
   }
 
   private forgetConn(connId: string): void {
     delete this.data.connections[connId];
+    this.forgetHits(connId);
+  }
+  private forgetHits(connId: string): void {
     for (const perConn of Object.values(this.msgHits)) delete perConn[connId];
   }
 

@@ -27,7 +27,7 @@ function findConn(out: Outbound[], connId: string, t: string) {
   return out.find((o): o is Outbound & { to: "conn" } => o.to === "conn" && o.connId === connId && o.msg.t === t)?.msg as any;
 }
 function findAll(out: Outbound[], t: string) {
-  return out.find((o) => o.to === "all" && o.msg.t === t)?.msg as any;
+  return out.find((o): o is Outbound & { to: "all" } => o.to === "all" && o.msg.t === t)?.msg as any;
 }
 
 describe("Room", () => {
@@ -667,6 +667,59 @@ describe("Room", () => {
       for (let i = 0; i < 121; i++) results.push(await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: i } }, 1_000));
       expect(findAll(results[119], "gameState")).toBeDefined();
       expect(results[120]).toEqual([]);
+    });
+  });
+
+  describe("flood handling", () => {
+    const closeOf = (out: Outbound[], connId: string) =>
+      out.find((o): o is Outbound & { to: "close" } => o.to === "close" && o.connId === connId);
+
+    it("caps host-only messages at 20 broadcasts a second", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("c1", join("Ann"), 0);
+      let broadcasts = 0;
+      for (let i = 0; i < 30; i++) {
+        const out = await room.handleMessage("c1", { t: "lobbyNav", dir: i % 2 ? "left" : "right" }, 1_000 + i);
+        if (findAll(out, "roomState")) broadcasts++;
+      }
+      expect(broadcasts).toBe(20);
+    });
+
+    it("closes a connection that keeps exceeding its action budget, and forgets it", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      let closed: (Outbound & { to: "close" }) | undefined;
+      let sent = 0;
+      while (!closed && sent < 1_000) {
+        closed = closeOf(await room.handleMessage("c1", { t: "action", payload: sent }, 1_000), "c1");
+        sent++;
+      }
+      expect(closed?.code).toBe(1008);
+      expect(sent).toBe(120 + 101); // the 101st drop past the budget
+      expect(room.connIds()).not.toContain("c1");
+    });
+
+    it("closes a stranger spamming host-only messages, though none of them is ever honoured", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c2", join("Bo"), 0);
+      let closed = false;
+      for (let i = 0; i < 200 && !closed; i++) closed = !!closeOf(await room.handleMessage("c2", { t: "returnToLobby" }, 1_000), "c2");
+      expect(closed).toBe(true);
+    });
+
+    it("answers only the first unparseable message in a window, then closes the sender", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("c1", join("Ann"), 0);
+      const outs: Outbound[][] = [];
+      for (let i = 0; i < 11; i++) outs.push(room.handleBadMessage("c1", 1_000));
+      const replies = outs.flat().filter((o) => o.to === "conn" && o.msg.t === "error");
+      expect(replies).toHaveLength(1);
+      expect(outs.slice(0, 10).some((out) => closeOf(out, "c1"))).toBe(false);
+      expect(closeOf(outs[10], "c1")).toBeDefined();
+      expect(room.connIds()).not.toContain("c1");
     });
   });
 

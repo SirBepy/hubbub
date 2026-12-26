@@ -106,4 +106,17 @@ describe("relay robustness against one hostile client", () => {
     expect(await joinWorks(base)).toBe(true);
     screen.close();
   });
+
+  it("answers a stream of invalid JSON once, then closes that socket", async () => {
+    const { base } = start();
+    const code = await createRoomHttp(base.replace("ws://", "http://"));
+    const ws = await open(roomSocketUrl(base, code));
+    const replies: any[] = [];
+    ws.on("message", (m) => replies.push(JSON.parse(m.toString())));
+    const wsClosed = closed(ws);
+    for (let i = 0; i < 50; i++) ws.send("{not json");
+    expect(await wsClosed).toBe(1008);
+    expect(replies.filter((r) => r.code === "bad_message")).toHaveLength(1);
+    expect(await joinWorks(base)).toBe(true);
+  });
 });

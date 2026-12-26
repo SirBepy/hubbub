@@ -38,4 +38,13 @@ describe("RoomDO message bounds", () => {
     expect(msg.t).toBe("roomState");
     expect(msg.players.map((p: { name: string }) => p.name)).toContain("Bepy2");
   });
+
+  it("answers a stream of invalid JSON once, then closes that socket", async () => {
+    const { p1 } = await joinedRoom();
+    const closed = new Promise<number>((res) => p1.ws.addEventListener("close", (e) => res((e as CloseEvent).code)));
+    for (let i = 0; i < 50; i++) p1.ws.send("{not json");
+    expect(await closed).toBe(1008);
+    expect((await p1.next()).code).toBe("bad_message");
+    await expect(p1.next()).rejects.toThrow("timeout");
+  });
 });

@@ -105,16 +105,21 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     try {
       msg = parseClientMessage(typeof message === "string" ? message : new TextDecoder().decode(message));
     } catch {
-      ws.send(JSON.stringify({ t: "error", code: "bad_message", message: "Invalid message" }));
+      const outbound = room.handleBadMessage(connId, Date.now());
+      if (outbound.some((o) => o.to === "close")) await this.flushBestEffort(room);
+      this.route(room, outbound);
       return;
     }
     const outbound = await room.handleMessage(connId, msg, Date.now());
-    if (msg.t === "gameStatePush") {
+    // A close means the room just dropped that connection, which must reach storage whatever
+    // type the last message was.
+    const closing = outbound.some((o) => o.to === "close");
+    if (msg.t === "gameStatePush" && !closing) {
       // Throttle, not debounce: leaving a pending alarm alone keeps a steady stream flushing.
       if (!(await this.ctx.storage.getAlarm())) {
         await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
       }
-    } else if (!NO_PERSIST_TYPES.has(msg.t)) {
+    } else if (closing || !NO_PERSIST_TYPES.has(msg.t)) {
       await this.flushBestEffort(room);
     }
     this.route(room, outbound);
@@ -176,6 +181,10 @@ export class RoomDO extends DurableObject<WorkerEnv> {
       if (att?.connId) byConnId.set(att.connId, ws);
     }
     for (const o of outbound) {
+      if (o.to === "close") {
+        byConnId.get(o.connId)?.close(o.code, o.reason);
+        continue;
+      }
       const payload = JSON.stringify(o.msg);
       if (o.to === "all") {
         for (const connId of room.connIds()) byConnId.get(connId)?.send(payload);

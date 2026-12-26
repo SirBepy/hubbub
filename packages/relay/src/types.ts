@@ -41,4 +41,7 @@ export interface TokenSource {
  * "conn" directly rather than making the caller re-derive which connId is the screen. */
 export type Outbound =
   | { to: "all"; msg: ServerMessage }
-  | { to: "conn"; connId: string; msg: ServerMessage };
+  | { to: "conn"; connId: string; msg: ServerMessage }
+  // Close that socket with this WebSocket close code. The room has already forgotten it, so its
+  // own close event arriving later is a no-op.
+  | { to: "close"; connId: string; code: number; reason: string };
