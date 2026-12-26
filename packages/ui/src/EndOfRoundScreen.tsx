@@ -381,9 +381,13 @@ export function EndOfRoundScreen({
                     >
                       {place.position}
                     </span>
-                    <span className="hb-eor-tier-label" style={{ animationDelay: `${landAtMs}ms` }}>
-                      <TierScore score={place.score} first={first} landAtMs={landAtMs} />
-                    </span>
+                    {/* No empty wrapper on a scoreless podium: it would take the flex gap and push
+                        the rank off centre. */}
+                    {place.score ? (
+                      <span className="hb-eor-tier-label" style={{ animationDelay: `${landAtMs}ms` }}>
+                        <TierScore score={place.score} first={first} landAtMs={landAtMs} />
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               );

@@ -67,6 +67,22 @@ describe("EndOfRoundScreen podium", () => {
     expect(document.getElementById("hb-eor-podium")?.textContent).toContain("scale(1.07)");
   });
 
+  it("leaves a scoreless tier with the rank as its only flex item, so it stays centred", () => {
+    render(
+      <EndOfRoundScreen
+        gameName="G"
+        roundLabel="R1"
+        roomCode="ABCD"
+        playerCount={2}
+        winner={{ name: "Ann", avatarId: "bear", rankLabel: "1", rankSuffix: "ST" }}
+        standings={[row(1, "Ann", "")]}
+        showActions={false}
+      />,
+    );
+    const tier = screen.getAllByTestId("podium-tier")[0] as HTMLElement;
+    expect(tier.querySelectorAll(".hb-eor-tier-label")).toHaveLength(1);
+  });
+
   it("renders podium scores with tabular digits", () => {
     renderPodium();
     const tier = screen.getAllByTestId("podium-tier")[0] as HTMLElement;
