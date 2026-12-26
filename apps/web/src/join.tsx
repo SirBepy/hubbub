@@ -1,12 +1,18 @@
 import { useState, type CSSProperties } from "react";
 import { GlowButton } from "@hubbub/ui";
 import { ROOM_CODE_LENGTH } from "@hubbub/protocol";
-import { IdentityHeader } from "../../controller/src/header";
-import type { Identity } from "../../controller/src/identity";
-import { QrScanButton } from "../../controller/src/qr-scan";
+import { IdentityHeader } from "@hubbub/controller/header";
+import type { Identity } from "@hubbub/controller/identity";
+import { QrScanButton } from "@hubbub/controller/qr-scan";
 
 /** Returning-visit phone screen: real IdentityHeader, then code entry centered
- * between header and footer, then a muted "Host instead" escape at the bottom. */
+ * between header and footer, then a muted "Host instead" escape at the bottom.
+ *
+ * Deliberately separate from @hubbub/controller's JoinScreen. This one is the web shell's
+ * pre-entry screen: no room connection exists yet, so it owns its own code state and offers
+ * "Host instead". The controller's runs inside the live app (and alone on the LAN host), where it
+ * shows join progress and errors and edits identity inline. Merging them would change what one of
+ * the two flows looks like. */
 export function JoinScreen({
   identity,
   onEditIdentity,

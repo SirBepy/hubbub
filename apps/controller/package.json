@@ -5,7 +5,12 @@
   "main": "./src/App.tsx",
   "types": "./src/App.tsx",
   "exports": {
-    ".": "./src/App.tsx"
+    ".": "./src/App.tsx",
+    "./settings": "./src/settings.tsx",
+    "./identity": "./src/identity.ts",
+    "./qr-code": "./src/qr-code.ts",
+    "./header": "./src/header.tsx",
+    "./qr-scan": "./src/qr-scan.tsx"
   },
   "scripts": {
     "dev": "vite --port 5174",

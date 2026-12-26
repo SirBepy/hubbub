@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { App as ControllerApp } from "@hubbub/controller";
 import { transitionView } from "@hubbub/ui";
-import { Settings } from "../../controller/src/settings";
-import { loadIdentity, saveIdentity, type Identity } from "../../controller/src/identity";
-import { parseJoinCode } from "../../controller/src/qr-code";
+import { Settings } from "@hubbub/controller/settings";
+import { loadIdentity, saveIdentity, type Identity } from "@hubbub/controller/identity";
+import { parseJoinCode } from "@hubbub/controller/qr-code";
 import { WelcomeScreen } from "./welcome";
 import { JoinScreen } from "./join";
 
