@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
 import { GlowButton, NeutralButton } from "@hubbub/ui";
+import { iconButton } from "./icon-button";
 
 /** Platform-owned way out of a match, pinned top-right of the in-game header. Leaving ends the
  * match for the whole room, so it asks first. Rematch and every other game action are the game's
@@ -41,19 +42,6 @@ export function ExitGameButton({ onExit }: { onExit: () => void }) {
   );
 }
 
-const iconButton: CSSProperties = {
-  flex: "none",
-  width: 34,
-  height: 34,
-  borderRadius: 9,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "rgba(242,234,217,.06)",
-  border: "1px solid var(--divider-heavy)",
-  color: "rgba(242,234,217,.72)",
-  cursor: "pointer",
-};
 const backdrop: CSSProperties = {
   position: "fixed",
   inset: 0,

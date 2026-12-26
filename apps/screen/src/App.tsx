@@ -449,7 +449,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       <Lobby
         code={code}
         qr={qr}
-        controllerLabel={CONTROLLER_URL.replace(/^https?:\/\//, "")}
+        controllerLabel={HOST_LABEL}
         players={room?.players ?? []}
         hostId={room?.hostId ?? null}
         games={room?.games ?? []}

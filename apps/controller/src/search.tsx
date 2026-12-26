@@ -1,17 +1,11 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import type { GameSummary, Suggestion } from "@hubbub/protocol";
+import { playerCountLabel, type GameSummary, type Suggestion } from "@hubbub/protocol";
 import { BackHeader } from "./header";
 import { GameRow, VoteBadge } from "./game-row";
 
 /** Rows past this index still render, just without their own stagger delay - see lobby.tsx. */
 const ROW_STAGGER_CAP = 8;
-
-function playersLabel(g: GameSummary): string {
-  if (g.maxPlayers === undefined) return `${g.minPlayers}+ players`;
-  if (g.maxPlayers === g.minPlayers) return `${g.minPlayers} players`;
-  return `${g.minPlayers}-${g.maxPlayers} players`;
-}
 
 export function SearchScreen({
   games,
@@ -60,7 +54,7 @@ export function SearchScreen({
             <div key={g.id} className="hb-anim-deal" style={{ "--i": Math.min(i, ROW_STAGGER_CAP) } as CSSProperties}>
               <GameRow
                 game={g}
-                meta={`${g.category ?? "Party"} · ${playersLabel(g)}`}
+                meta={`${g.category ?? "Party"} · ${playerCountLabel(g)}`}
                 badge={<VoteBadge count={mine ? voters.length : voters.length || "·"} active={mine} label={mine ? "VOTED" : "VOTE"} />}
                 highlight={mine ? "mine" : undefined}
                 onClick={() => {

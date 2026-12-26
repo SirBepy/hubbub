@@ -10,6 +10,7 @@ import { X } from "@phosphor-icons/react/dist/csr/X";
 import { Avatar } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
 import { NEUTRAL_RING } from "./header";
+import { iconButton } from "./icon-button";
 
 // Mockup's danger red - not yet a design-system token, so it lives here literally.
 const DANGER = "#E8657F";
@@ -48,7 +49,7 @@ export function MenuScreen({
           <div style={name}>{me.name}</div>
           <div style={sub}>{isHost ? "Host of this room" : "In this room"}</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" style={closeButton}>
+        <button type="button" onClick={onClose} aria-label="Close" style={iconButton}>
           <X size={18} weight="bold" />
         </button>
       </div>
@@ -97,19 +98,6 @@ const page: CSSProperties = { display: "flex", flexDirection: "column", height: 
 const header: CSSProperties = { display: "flex", alignItems: "center", gap: 10, padding: "2px 20px 18px", borderBottom: "1px solid var(--divider)" };
 const name: CSSProperties = { font: "700 22px var(--font-display)", lineHeight: 1.1 };
 const sub: CSSProperties = { marginTop: 2, font: "600 11px var(--font-ui)", color: "var(--text-muted)" };
-const closeButton: CSSProperties = {
-  flex: "none",
-  width: 34,
-  height: 34,
-  borderRadius: 9,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "rgba(242,234,217,.06)",
-  border: "1px solid var(--divider-heavy)",
-  color: "rgba(242,234,217,.72)",
-  cursor: "pointer",
-};
 const item: CSSProperties = { display: "flex", alignItems: "center", gap: 13, padding: "19px 20px", font: "600 18px var(--font-ui)", color: "rgba(242,234,217,.86)", background: "transparent", border: "none", textAlign: "left", cursor: "pointer" };
 const itemDanger: CSSProperties = { color: DANGER, marginTop: "auto", borderTop: "1px solid var(--divider)" };
 const itemLabel: CSSProperties = { display: "block" };

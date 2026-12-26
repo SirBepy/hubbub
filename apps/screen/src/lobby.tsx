@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import type { GameSummary, Player, Suggestion } from "@hubbub/protocol";
+import { playerCountLabel, playerRange, votedGames as rankVotedGames, type GameSummary, type Player, type Suggestion } from "@hubbub/protocol";
 import { Avatar, KeyArt, colorHex, gameKeyArtHexes } from "@hubbub/ui";
 import { sfx } from "@hubbub/sdk/sfx";
 import { User } from "@phosphor-icons/react/dist/csr/User";
@@ -9,14 +9,8 @@ import { User } from "@phosphor-icons/react/dist/csr/User";
 const FIRST_MOUNT_JOIN_SOUND_CAP = 8;
 const FIRST_MOUNT_JOIN_STEP_MS = 70;
 
-function playerCountLabel(g: GameSummary): string {
-  if (g.maxPlayers === undefined) return `${g.minPlayers}+ players`;
-  if (g.maxPlayers === g.minPlayers) return `${g.minPlayers} players`;
-  return `${g.minPlayers}-${g.maxPlayers} players`;
-}
-
 function tileMeta(g: GameSummary): string {
-  const range = g.maxPlayers && g.maxPlayers !== g.minPlayers ? `${g.minPlayers}-${g.maxPlayers}` : `${g.minPlayers}+`;
+  const range = playerRange(g);
   return g.category ? `${g.category} · ${range}` : range;
 }
 
@@ -38,13 +32,8 @@ export function Lobby({
 }) {
   const connectedCount = players.filter((p) => p.connected).length;
   const focused = games[cursorIndex] ?? null;
-  const suggestersOf = (gameId: string) =>
-    suggestions.filter((s) => s.gameId === gameId).map((s) => players.find((p) => p.id === s.playerId)).filter(Boolean) as Player[];
   const voteCountOf = (gameId: string) => suggestions.filter((s) => s.gameId === gameId).length;
-  const votedGames = games
-    .map((g) => ({ game: g, voters: suggestersOf(g.id) }))
-    .filter((row) => row.voters.length > 0)
-    .sort((a, b) => b.voters.length - a.voters.length);
+  const votedGames = rankVotedGames(games, suggestions, players);
 
   // null until the first roster-diff effect runs, which is exactly "have we painted once yet" -
   // read here (render) rather than only in the effect below so this same render can decide each

@@ -2,23 +2,13 @@ import type { CSSProperties } from "react";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import type { GameSummary, Player, Suggestion } from "@hubbub/protocol";
+import { votedGames, type GameSummary, type Player, type Suggestion } from "@hubbub/protocol";
 import { IdentityHeader } from "./header";
 import { GameRow, VoteBadge } from "./game-row";
 
 /** Rows past this index still render, just without a stagger delay of their own - an unbounded
  * stagger on a long vote list would make the bottom rows land visibly late. */
 const ROW_STAGGER_CAP = 8;
-
-function votedGames(games: GameSummary[], suggestions: Suggestion[], players: Player[]) {
-  return games
-    .map((game) => ({
-      game,
-      voters: suggestions.filter((s) => s.gameId === game.id).map((s) => players.find((p) => p.id === s.playerId)).filter(Boolean) as Player[],
-    }))
-    .filter((row) => row.voters.length > 0)
-    .sort((a, b) => b.voters.length - a.voters.length);
-}
 
 function clamp(i: number, max: number) {
   return Math.min(max, Math.max(0, i));

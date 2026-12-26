@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { Avatar, ConnectionBadge, NEUTRAL_RING } from "@hubbub/ui";
 import { ExitGameButton } from "./exit-game";
+import { iconButton } from "./icon-button";
 
 // Re-exported so this app's existing `./header` importers keep resolving it from one place.
 export { NEUTRAL_RING };
@@ -89,19 +90,6 @@ const hostTag: CSSProperties = {
   background: "var(--accent)",
   borderRadius: 3,
   padding: "2px 5px",
-};
-const iconButton: CSSProperties = {
-  flex: "none",
-  width: 34,
-  height: 34,
-  borderRadius: 9,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "rgba(242,234,217,.06)",
-  border: "1px solid var(--divider-heavy)",
-  color: "rgba(242,234,217,.72)",
-  cursor: "pointer",
 };
 const centerTitle: CSSProperties = { flex: 1, font: "700 16px var(--font-display)", textAlign: "center" };
 const spacer: CSSProperties = { flex: "none", width: 34 };
