@@ -22,9 +22,6 @@ export {
 } from "@hubbub/sdk/avatars";
 export type { AvatarSet, AvatarSetId, AvatarCharacter } from "@hubbub/sdk/avatars";
 
-export { PlayerPill } from "./PlayerPill";
-export type { PlayerPillProps } from "./PlayerPill";
-
 export { IdentityCard } from "./IdentityCard";
 export type { IdentityCardProps } from "./IdentityCard";
 

@@ -297,11 +297,6 @@ export function Lobby({
             at the table
           </span>
         </div>
-        {players.length === 0 ? (
-          <span style={{ flex: 1, minWidth: 0, fontSize: "calc(var(--u)*.82)", fontWeight: 600, color: "var(--text-muted)" }}>
-            Scan the QR to join. Seats fill in as players connect.
-          </span>
-        ) : (
         <div style={{ display: "flex", gap: "calc(var(--u)*.85)", overflow: "hidden", flex: 1, minWidth: 0 }}>
           {players.map((p) => {
             const dealIndex = dealIndexById.get(p.id);
@@ -336,7 +331,6 @@ export function Lobby({
             );
           })}
         </div>
-        )}
       </div>
     </div>
   );

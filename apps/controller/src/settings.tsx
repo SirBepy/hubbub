@@ -4,9 +4,9 @@ import { Smiley } from "@phosphor-icons/react/dist/csr/Smiley";
 import { Bird } from "@phosphor-icons/react/dist/csr/Bird";
 import { Image as ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
-import { GlowButton, NeutralButton, Avatar, AVATAR_SETS, randomAvatarId } from "@hubbub/ui";
+import { GlowButton, NeutralButton, Avatar, AVATAR_SETS, NEUTRAL_RING, randomAvatarId } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
-import { NEUTRAL_RING, BackHeader } from "./header";
+import { BackHeader } from "./header";
 import type { Identity } from "./identity";
 
 // Derived from an icon rather than imported from the package root, which structural.test.ts bans.

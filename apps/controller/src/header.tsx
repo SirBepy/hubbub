@@ -4,9 +4,6 @@ import { Avatar, ConnectionBadge, NEUTRAL_RING } from "@hubbub/ui";
 import { ExitGameButton } from "./exit-game";
 import { iconButton } from "./icon-button";
 
-// Re-exported so this app's existing `./header` importers keep resolving it from one place.
-export { NEUTRAL_RING };
-
 /** Pinned identity bar. Tapping the avatar/name opens the menu - deliberately
  * undressed (no pill, border or caret) so it doesn't read as a control. */
 export function IdentityHeader({

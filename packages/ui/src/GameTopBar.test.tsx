@@ -5,7 +5,7 @@ import { GameTopBar, type GameTopBarPlayer } from "./GameTopBar";
 
 afterEach(cleanup);
 
-const player = (id: string, name: string): GameTopBarPlayer => ({ id, name, colorHex: "#ffffff", avatarId: "bear" });
+const player = (id: string, name: string): GameTopBarPlayer => ({ id, name, avatarId: "bear" });
 
 describe("GameTopBar players", () => {
   it("keeps each remaining player on their own chip when an earlier player leaves", () => {

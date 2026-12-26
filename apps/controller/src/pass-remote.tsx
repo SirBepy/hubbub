@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import { HandArrowDown } from "@phosphor-icons/react/dist/csr/HandArrowDown";
-import { Avatar } from "@hubbub/ui";
+import { Avatar, NEUTRAL_RING } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
-import { BackHeader, NEUTRAL_RING } from "./header";
+import { BackHeader } from "./header";
 
 export function PassRemoteScreen({
   players,

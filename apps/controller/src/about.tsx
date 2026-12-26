@@ -1,10 +1,8 @@
 import type { CSSProperties } from "react";
 import { AVATAR_SETS } from "@hubbub/ui";
 import { BackHeader } from "./header";
-
-// Track apps/controller/package.json's version field manually - no JSON import
-// wired up for this app yet.
-const APP_VERSION = "0.0.0";
+// A named JSON import: the bundler keeps only this one field, not the whole package.json.
+import { version as APP_VERSION } from "../package.json";
 
 export function AboutScreen({ onBack }: { onBack: () => void }) {
   return (

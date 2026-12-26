@@ -1,7 +1,6 @@
 import { type CSSProperties } from "react";
 import { ROOM_CODE_LENGTH } from "@hubbub/protocol";
-import { Avatar, GlowButton } from "@hubbub/ui";
-import { NEUTRAL_RING } from "./header";
+import { Avatar, GlowButton, NEUTRAL_RING } from "@hubbub/ui";
 import { QrScanButton } from "./qr-scan";
 import { Settings } from "./settings";
 import type { Identity } from "./identity";

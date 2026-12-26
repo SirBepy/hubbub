@@ -118,18 +118,6 @@ body {
   }
 }
 
-/* Rank numeral entrance on the end-of-round screen. */
-@keyframes hb-rank-in {
-  from {
-    transform: scale(0.82);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
 /* Loading-screen spinner. */
 @keyframes hb-spin {
   to {
@@ -170,11 +158,10 @@ body {
   }
 }
 
-/* Animations are applied inline, so these need !important to win. Entrances and the rank
-   pop drop to instant, falling confetti goes entirely, the spinner pulses instead. */
+/* Animations are applied inline, so these need !important to win. Entrances and pops drop
+   to instant, falling confetti goes entirely, the spinner pulses instead. */
 @media (prefers-reduced-motion: reduce) {
   .hb-anim-enter,
-  .hb-anim-rank,
   .hb-anim-deal,
   .hb-anim-pop,
   .hb-anim-pulse {
@@ -193,17 +180,6 @@ body {
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none !important;
-  }
-}
-
-/* Countdown arc progress sweep (per-game countdown forms drive stroke-dashoffset themselves). */
-@keyframes hb-arc-tick {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  12% {
-    transform: scale(1.06);
   }
 }
 

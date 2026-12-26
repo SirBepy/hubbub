@@ -7,9 +7,8 @@ import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { Bug } from "@phosphor-icons/react/dist/csr/Bug";
 import { SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
 import { X } from "@phosphor-icons/react/dist/csr/X";
-import { Avatar } from "@hubbub/ui";
+import { Avatar, NEUTRAL_RING } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
-import { NEUTRAL_RING } from "./header";
 import { iconButton } from "./icon-button";
 
 // Mockup's danger red - not yet a design-system token, so it lives here literally.

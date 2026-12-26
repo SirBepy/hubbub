@@ -6,7 +6,6 @@ export type GameTopBarPlayer = {
   /** Keys the chip, so a leave never hands a later player's avatar to a different element. */
   id: string;
   name: string;
-  colorHex: string;
   avatarId: string;
   host?: boolean;
   connected?: boolean;
