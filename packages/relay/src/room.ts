@@ -540,7 +540,9 @@ export class Room {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("The game took too long to start. Try again.")), SETUP_TIMEOUT_MS);
     });
-    return Promise.race([this.catalog.setup(gameId, options, players), timeout]).finally(() => clearTimeout(timer));
+    return Promise.race([this.catalog.setup(gameId, options, players), timeout]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    });
   }
 
   private async launchInner(gameId: string, options: unknown, notifyConnId: string | undefined, now: number, epoch: number): Promise<Outbound[]> {
