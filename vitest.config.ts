@@ -14,6 +14,6 @@ export default defineConfig({
     // GHSA-5xrq-8626-4rwp) to match apps/worker's own vitest-pool-workers peer range.
     // .claude/worktrees holds whole checkouts of other Conductor subs; without this a root run
     // collects every copy of every test.
-    exclude: ["**/node_modules/**", "**/dist/**", "apps/worker/**", ".claude/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", "apps/worker/**", ".claude/worktrees/**"],
   },
 });
