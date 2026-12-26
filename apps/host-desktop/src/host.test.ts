@@ -138,7 +138,8 @@ describe("startHost", () => {
       const csp = res.headers.get("content-security-policy") ?? "";
       const ancestors = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("frame-ancestors")) ?? "";
       expect(ancestors.split(" ")).toEqual(
-        expect.arrayContaining([new URL(host.screenUrl).origin, new URL(host.controllerUrl).origin]),
+        // Phones frame it from whatever address they used to reach the controller.
+        expect.arrayContaining([new URL(host.screenUrl).origin, `http://*:${new URL(host.controllerUrl).port}`]),
       );
       expect(csp).toContain("sandbox allow-scripts");
       // The frame has an opaque origin, so every module it imports is a CORS request.

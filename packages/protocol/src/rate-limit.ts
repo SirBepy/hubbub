@@ -5,6 +5,10 @@ export interface RateLimitConfig { max: number; windowMs: number; }
 export function hit(hits: number[], now: number, cfg: RateLimitConfig): number[] {
   const recent = hits.filter((t) => now - t < cfg.windowMs);
   recent.push(now);
+  // Every caller only asks "more than max?", which max+1 entries answer the same way. Without the
+  // trim a flood stores every attempt, and each new one filters them all: quadratic work for
+  // exactly the sender the limit exists to stop.
+  if (recent.length > cfg.max + 1) recent.splice(0, recent.length - (cfg.max + 1));
   return recent;
 }
 

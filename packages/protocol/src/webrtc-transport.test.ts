@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { WebSocket as WsWebSocket, WebSocketServer } from "ws";
 import { isHotPathEligible, trySendOverChannel, WebRtcClientTransport } from "./webrtc-transport.js";
 import type { ClientMessage } from "./messages.js";
-import { MAX_MESSAGE_BYTES } from "./limits.js";
+import { MAX_BLOB_BYTES, MAX_MESSAGE_BYTES } from "./limits.js";
 import { ACTION_LIMIT, OFFER_LIMIT } from "./rate-limit.js";
 
 globalThis.WebSocket ??= WsWebSocket as unknown as typeof globalThis.WebSocket;
@@ -141,6 +141,22 @@ describe("WebRtcClientTransport peer links", () => {
     const p1 = await screenChannel(ws, "p1");
 
     p1(JSON.stringify({ k: "action", payload: "x".repeat(MAX_MESSAGE_BYTES) }));
+    p1(JSON.stringify({ k: "action", payload: "ok" }));
+    expect(actions).toBe(1);
+    t.close();
+  });
+
+  // The relay refuses an action payload over MAX_BLOB_BYTES; the direct link must not be the
+  // way around that.
+  it("the screen drops a DataChannel action whose payload is over the relay's payload cap", async () => {
+    const t = new WebRtcClientTransport(url, "screen", { stunUrl: "" });
+    let actions = 0;
+    t.onMessage((m) => { if (m.t === "gameAction") actions++; });
+    await t.connect();
+    const ws = await server;
+    const p1 = await screenChannel(ws, "p1");
+
+    p1(JSON.stringify({ k: "action", payload: "x".repeat(MAX_BLOB_BYTES + 1) }));
     p1(JSON.stringify({ k: "action", payload: "ok" }));
     expect(actions).toBe(1);
     t.close();

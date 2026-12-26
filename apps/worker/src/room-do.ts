@@ -103,7 +103,11 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     const connId = this.connIdFor(ws);
     if (!connId) return;
     // Same cap as the Node relay's maxPayload, checked before any decode or parse work.
-    const size = typeof message === "string" ? message.length : message.byteLength;
+    // A string's length counts UTF-16 units, up to 3x fewer than its UTF-8 bytes, so a long one
+    // is encoded to measure it; a short one cannot be over the cap whatever it holds.
+    const size = typeof message !== "string"
+      ? message.byteLength
+      : message.length * 3 <= MAX_MESSAGE_BYTES ? message.length : new TextEncoder().encode(message).byteLength;
     if (size > MAX_MESSAGE_BYTES) {
       ws.close(1009, "Message too big");
       return;
@@ -122,10 +126,13 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     // type the last message was.
     const closing = outbound.some((o) => o.to === "close");
     const pushed = msg.t === "gameStatePush" && !closing ? room.unsavedChanges() : null;
-    if (pushed && !pushed.state) {
+    if (pushed) {
       // Throttle, not debounce: leaving a pending alarm alone keeps a steady stream flushing.
-      // A push the room rejected (not the screen, wrong game) leaves nothing to write.
-      if (pushed.gameState && !(await this.hasAlarm())) {
+      // A push the room rejected (not the screen, wrong game) leaves nothing to write. Other
+      // unsaved fields here mean an earlier write failed; they ride the same alarm, so a failing
+      // store costs one retry per window instead of one per push.
+      const dirty = pushed.gameState || pushed.state;
+      if (dirty && !(await this.hasAlarm())) {
         await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
         this.alarmSet = true;
       }
@@ -156,7 +163,8 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     this.alarmSet = false;
     const room = await this.getRoom();
     // The firing alarm is already spent, so there is nothing for flush() to cancel.
-    if (room?.unsavedChanges().gameState) await this.persist(room);
+    const pending = room?.unsavedChanges();
+    if (room && pending && (pending.gameState || pending.state)) await this.persist(room);
   }
 
   /** Writes the room and cancels any coalesced push still waiting, since this write covers it. */

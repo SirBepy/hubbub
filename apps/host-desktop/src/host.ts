@@ -74,7 +74,9 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
       "access-control-allow-origin": "*",
       "cache-control": "no-cache",
       "content-security-policy": frameCsp({
-        shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://${lanIp}:${controller.port}`],
+        // Any host at the controller's port, like the shell's frame-src below: a phone may reach
+        // the controller on another address than the LAN IP this host picked.
+        shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://*:${controller.port}`],
       }),
     });
     // Any host at the sandbox's port: a phone frames it on whatever address it used to reach the

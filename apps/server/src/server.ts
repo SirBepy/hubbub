@@ -171,6 +171,9 @@ export function createServer(
     ws.on("error", (err) => logger.info(`socket error connId=${connId}: ${err.message}`));
 
     ws.on("message", async (raw) => {
+      // A socket the room closed (a flood, a replaced connection) keeps delivering until its
+      // closing handshake ends; the room already forgot it, so its messages are not work to do.
+      if (ws.readyState !== ws.OPEN) return;
       const room = rooms.get(code);
       if (!room) return;
       let msg;

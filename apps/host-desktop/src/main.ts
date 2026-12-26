@@ -36,8 +36,9 @@ async function createWindow() {
   });
 
   installWindowGuards(win.webContents, win.webContents.session, host.screenUrl);
-  // This window is the TV. The page's own Wake Lock request depends on Chromium granting it inside
-  // Electron, so the display is also held awake natively for as long as the app runs.
+  // This window is the TV. Its own Wake Lock request depends on Chromium granting it inside
+  // Electron (and the permission guard has no named permission for it), so the display is also
+  // held awake natively while the window is open.
   powerSaveBlocker.start("prevent-display-sleep");
   await win.loadURL(host.screenUrl + "/");
 }

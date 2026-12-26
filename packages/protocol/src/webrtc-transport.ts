@@ -3,7 +3,7 @@ import type { ClientTransport, ReconnectOptions } from "./transport.js";
 import { WebSocketClientTransport } from "./transport.js";
 import { classifyConnectionTier, type ConnectionTier, type StatsEntryLike } from "./ice-classify.js";
 import { DEFAULT_STUN_URL } from "./constants.js";
-import { MAX_MESSAGE_BYTES } from "./limits.js";
+import { MAX_BLOB_BYTES, MAX_MESSAGE_BYTES, jsonByteLength } from "./limits.js";
 import { ACTION_LIMIT, KeyedLimiter, OFFER_LIMIT, type RateLimitConfig } from "./rate-limit.js";
 
 export type TransportRole = "screen" | "controller";
@@ -151,6 +151,9 @@ class PeerLink {
         return;
       }
       if (wire?.k === "action") {
+        // The relay refuses an action payload over this cap, so the direct link must too.
+        const bytes = jsonByteLength(wire.payload);
+        if (bytes === null || bytes > MAX_BLOB_BYTES) return;
         if (this.admit("action")) this.onAction(wire.payload);
       } else if (wire?.k === "ping") {
         if (this.admit("ping")) channel.send(JSON.stringify({ k: "pong", id: wire.id } satisfies ChannelWire));
