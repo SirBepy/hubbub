@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MAX_STATE_BYTES, type GameSummary } from "@hubbub/protocol";
+import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, type GameSummary } from "@hubbub/protocol";
 import { createLogger } from "./log.js";
 import { Room, timingSafeEqual } from "./room.js";
 import type { GameCatalog, Outbound, TokenSource } from "./types.js";
@@ -667,6 +667,46 @@ describe("Room", () => {
       for (let i = 0; i < 121; i++) results.push(await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: i } }, 1_000));
       expect(findAll(results[119], "gameState")).toBeDefined();
       expect(results[120]).toEqual([]);
+    });
+  });
+
+  describe("player limits", () => {
+    it("refuses a new player once ROOM_MAX_PLAYERS are connected, but a token reconnect still gets in", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      const first = findConn(await room.handleMessage("c0", join("P0"), 0), "c0", "joined");
+      for (let i = 1; i < ROOM_MAX_PLAYERS; i++) await room.handleMessage(`c${i}`, join(`P${i}`), 0);
+
+      const out = await room.handleMessage("extra", join("Late"), 0);
+      expect(findConn(out, "extra", "error")?.code).toBe("room_full");
+
+      room.handleDisconnect("c0");
+      await room.handleMessage("filler", join("Filler"), 0); // takes c0's free connected slot
+      const back = await room.handleMessage("c0b", join("P0", first.token), 0);
+      expect(findConn(back, "c0b", "joined")?.playerId).toBe(first.playerId);
+    });
+
+    it("keeps the record count bounded when tokenless players keep joining and leaving", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      const host = findConn(await room.handleMessage("h", join("Host"), 0), "h", "joined");
+      for (let i = 0; i < 500; i++) {
+        await room.handleMessage(`c${i}`, join(`P${i}`), 0);
+        room.handleDisconnect(`c${i}`);
+      }
+      const players = room.snapshot().players;
+      expect(Object.keys(players).length).toBeLessThanOrEqual(ROOM_MAX_PLAYER_RECORDS);
+      expect(players[host.playerId]).toBeDefined(); // the host is never the ghost evicted
+    });
+
+    it("refuses to launch a game with more connected players than its maxPlayers", async () => {
+      const catalog = fakeCatalog({ summaries: [{ id: "duel", name: "Duel", minPlayers: 1, maxPlayers: 2 }] });
+      const room = Room.create("ABCD", catalog, fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      for (const c of ["c1", "c2", "c3"]) await room.handleMessage(c, join(c), 0);
+      const out = await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      expect(findConn(out, "s", "gameLaunch")).toBeUndefined();
+      expect(findConn(out, "c1", "error")?.code).toBe("setup_failed");
+      expect(findConn(out, "s", "error")?.message).toContain("at most 2");
+      expect(room.snapshot().mode).toBe("lobby");
     });
   });
 

@@ -21,6 +21,15 @@ export const MAX_ID_LENGTH = 64;
  * query strings, so this is generous). Stored in the room config and sent in every roomState. */
 export const MAX_CONFIG_VALUE_LENGTH = 500;
 
+/** Connected players a room admits; a reconnect by token always gets back in, even past it.
+ * Well over the largest game's meta.maxPlayers (Split Opinions, 16), so spectators fit too, and
+ * small enough that every roomState to every connection stays a few KB. */
+export const ROOM_MAX_PLAYERS = 32;
+
+/** Player records a room keeps, connected or not. A phone that reloads without its token leaves
+ * a record behind for good, so past this the oldest disconnected non-host is evicted. */
+export const ROOM_MAX_PLAYER_RECORDS = 2 * ROOM_MAX_PLAYERS;
+
 /** UTF-8 byte length of a value's JSON, 0 for undefined, null when it cannot be serialized (a
  * cycle, a BigInt) and so cannot be broadcast either. */
 export function jsonByteLength(value: unknown): number | null {

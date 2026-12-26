@@ -1,4 +1,4 @@
-import { MAX_STATE_BYTES, jsonByteLength, type Identity } from "@hubbub/protocol";
+import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, jsonByteLength, type Identity } from "@hubbub/protocol";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { noopLogger, type RelayLogger } from "./log.js";
 import type {
@@ -525,6 +525,11 @@ export class Room {
     if (!summary) return [];
     const players = Object.values(this.data.players).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name }));
     if (players.length < summary.minPlayers) return [];
+    if (summary.maxPlayers !== undefined && players.length > summary.maxPlayers) {
+      // setup_failed, not a new code: both clients already show it where the room is looking
+      // (the host's config remote and the TV), and nothing else about the room changes.
+      return this.launchFailed(notifyConnId, `${summary.name} takes at most ${summary.maxPlayers} players; ${players.length} are connected.`);
+    }
     this.info(`setup started gameId=${gameId} players=${players.length}`);
     let setupData: unknown;
     // setup() may await a network fetch for many seconds. The caller's `now` was stamped before
@@ -536,15 +541,7 @@ export class Room {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Game setup failed";
       this.info(`setup_failed gameId=${gameId} reason=${message}`);
-      // The TV is the surface a room full of people is looking at, so it gets the game's own
-      // message too - the host's phone alone leaves everyone else staring at an unchanged screen.
-      const out: Outbound[] = [];
-      const err_ = { t: "error", code: "setup_failed", message } as const;
-      if (notifyConnId) out.push({ to: "conn", connId: notifyConnId, msg: err_ });
-      if (this.data.screenConnId && this.data.screenConnId !== notifyConnId) {
-        out.push({ to: "conn", connId: this.data.screenConnId, msg: err_ });
-      }
-      return out;
+      return this.launchFailed(notifyConnId, message);
     }
     this.info(`game launched gameId=${gameId}`);
     this.lastLaunchAt = now;
@@ -563,7 +560,19 @@ export class Room {
     return out;
   }
 
-  private join(identity: Identity, token?: string): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "no_room"; message: string } {
+  /** The TV is the surface a room full of people is looking at, so it gets the message too - the
+   * host's phone alone leaves everyone else staring at an unchanged screen. */
+  private launchFailed(notifyConnId: string | undefined, message: string): Outbound[] {
+    const out: Outbound[] = [];
+    const err = { t: "error", code: "setup_failed", message } as const;
+    if (notifyConnId) out.push({ to: "conn", connId: notifyConnId, msg: err });
+    if (this.data.screenConnId && this.data.screenConnId !== notifyConnId) {
+      out.push({ to: "conn", connId: this.data.screenConnId, msg: err });
+    }
+    return out;
+  }
+
+  private join(identity: Identity, token?: string): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "room_full"; message: string } {
     if (token) {
       for (const p of Object.values(this.data.players)) {
         if (timingSafeEqual(p.token, token)) {
@@ -574,11 +583,25 @@ export class Room {
         }
       }
     }
+    const all = Object.values(this.data.players);
+    if (all.filter((p) => p.connected).length >= ROOM_MAX_PLAYERS) {
+      return { ok: false, code: "room_full", message: "This room is full." };
+    }
+    if (all.length >= ROOM_MAX_PLAYER_RECORDS) this.evictOldestGhost();
     const id = this.tokens.next();
     const tok = this.tokens.next();
     this.data.players[id] = { id, name: identity.name, colorId: identity.colorId, avatarId: identity.avatarId, connected: true, token: tok };
     this.ensureHost();
     return { ok: true, playerId: id, token: tok, via: "new" };
+  }
+
+  /** Players are kept in join order, so the first disconnected one is the longest-known ghost.
+   * Its token stops working, which is the price of a player who left long ago. */
+  private evictOldestGhost(): void {
+    const ghost = Object.values(this.data.players).find((p) => !p.connected && p.id !== this.data.hostId);
+    if (!ghost) return;
+    delete this.data.players[ghost.id];
+    delete this.data.suggestions[ghost.id];
   }
 
   private setConnected(playerId: string, connected: boolean): void {
