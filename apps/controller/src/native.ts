@@ -75,6 +75,25 @@ export function openJoinTarget(raw: string, navigate: (url: string) => void = (u
   return true;
 }
 
+/** Paints the app, unless it was launched from a join link: then it reloads into that room first,
+ * so the join screen never flashes past. `waitMs` only caps how long a slow native side holds back
+ * the first paint. A link that answers after that still navigates, because the native side hands
+ * it out once and dropping it would lose the link for good. */
+export function bootNativeApp(paint: () => void, waitMs: number, navigate?: (url: string) => void): void {
+  let painted = false;
+  const paintOnce = () => {
+    if (painted) return;
+    painted = true;
+    paint();
+  };
+  const timer = setTimeout(paintOnce, waitMs);
+  void takeLaunchUrl().then((url) => {
+    clearTimeout(timer);
+    if (url && openJoinTarget(url, navigate)) return;
+    paintOnce();
+  });
+}
+
 /** Whether a scanned QR names a server other than the current one, so the caller must reload into
  * the room instead of just filling in the code. */
 export function scanNeedsServerSwitch(raw: string): boolean {

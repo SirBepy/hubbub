@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { isNativeApp, onJoinUrl, openJoinTarget, scanNeedsServerSwitch, takeLaunchUrl, useNativeRoomMode } from "./native";
+import { bootNativeApp, isNativeApp, onJoinUrl, openJoinTarget, scanNeedsServerSwitch, takeLaunchUrl, useNativeRoomMode } from "./native";
 import { loadServerChoice, saveServerChoice } from "./server-address";
 
 type Listener = (data: unknown) => void;
@@ -113,6 +113,54 @@ describe("join links", () => {
     const navigate = vi.fn();
     expect(openJoinTarget("https://hubbub.sirbepy.dev/about", navigate)).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  describe("bootNativeApp", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function deferredLaunchUrl() {
+      stubCapacitor();
+      let answer: (v: unknown) => void = () => undefined;
+      const cap = (window as unknown as { Capacitor: { nativePromise: ReturnType<typeof vi.fn> } }).Capacitor;
+      cap.nativePromise.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      return (url: string | null) => answer({ url });
+    }
+
+    it("reloads into the launch link's room without painting first", async () => {
+      const reply = deferredLaunchUrl();
+      const paint = vi.fn();
+      const navigate = vi.fn();
+      bootNativeApp(paint, 1500, navigate);
+      reply("https://hubbub.sirbepy.dev/?room=ABCD");
+      await vi.runAllTimersAsync();
+      expect(navigate).toHaveBeenCalledWith("/?room=ABCD");
+      expect(paint).not.toHaveBeenCalled();
+    });
+
+    it("paints at once when there is no launch link", async () => {
+      const reply = deferredLaunchUrl();
+      const paint = vi.fn();
+      bootNativeApp(paint, 1500, vi.fn());
+      reply(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(paint).toHaveBeenCalledTimes(1);
+      await vi.runAllTimersAsync();
+      expect(paint).toHaveBeenCalledTimes(1);
+    });
+
+    it("paints after the wait, and still follows a link that answers later", async () => {
+      const reply = deferredLaunchUrl();
+      const paint = vi.fn();
+      const navigate = vi.fn();
+      bootNativeApp(paint, 1500, navigate);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(paint).toHaveBeenCalledTimes(1);
+      reply("https://hubbub.sirbepy.dev/?room=WXYZ");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(navigate).toHaveBeenCalledWith("/?room=WXYZ");
+      expect(paint).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("needs a server switch only when a scanned QR names a different server", () => {

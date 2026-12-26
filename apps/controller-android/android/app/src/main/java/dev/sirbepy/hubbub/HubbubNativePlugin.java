@@ -73,6 +73,9 @@ public class HubbubNativePlugin extends Plugin {
 
     private static String joinUrlFrom(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        // Reopening the app from recents after its process died redelivers the original link
+        // intent, which would drop the player back into a room from an old game night.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
         Uri data = intent.getData();
         return data == null ? null : data.toString();
     }

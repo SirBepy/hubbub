@@ -118,4 +118,4 @@ const codeInput: CSSProperties = {
   letterSpacing: "0.12em",
 };
 const footerRow: CSSProperties = { marginTop: "auto", display: "flex", justifyContent: "center", paddingBottom: "max(14px, env(safe-area-inset-bottom))" };
-const errorText: CSSProperties ={ color: "var(--player-magenta)", font: "500 13px var(--font-ui)" };
+const errorText: CSSProperties = { color: "var(--player-magenta)", font: "500 13px var(--font-ui)" };
