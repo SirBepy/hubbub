@@ -68,7 +68,8 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
       shellHeaders,
     );
     // Same policy the cloud sandbox origin ships in its _headers (apps/sandbox/build-assets.ts),
-    // with both shells as frame ancestors: the TV loads from loopback, phones from the LAN IP.
+    // with the shells as frame ancestors: the TV on loopback, phones on any host at the
+    // controller's port, and the Android app's bundled shell.
     sandbox = await startStaticServer(opts.sandboxDir, opts.sandboxPort ?? DEFAULT_SANDBOX_PORT, "0.0.0.0", {
       ...FRAME_SECURITY_HEADERS,
       "access-control-allow-origin": "*",
