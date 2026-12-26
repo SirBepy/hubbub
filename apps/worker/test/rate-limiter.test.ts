@@ -15,11 +15,11 @@ describe("RateLimiterDO sharding by IP", () => {
     expect(await b.checkCreate()).toBe(false);
   });
 
-  it("keeps checkJoin and checkDeezer as independent budgets on the same instance", async () => {
+  it("keeps checkJoin and checkCreate as independent budgets on the same instance", async () => {
     const stub = env.RATE_LIMITER.getByName("ip:3.3.3.3");
     for (let i = 0; i < 20; i++) expect(await stub.checkJoin()).toBe(false);
     expect(await stub.checkJoin()).toBe(true);
-    expect(await stub.checkDeezer()).toBe(false);
+    expect(await stub.checkCreate()).toBe(false);
   });
 });
 

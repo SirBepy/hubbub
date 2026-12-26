@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import { DEFAULT_RELAY_ORIGIN, DEFAULT_SHELL_ORIGIN, frameCspFor, selectBundles, sandboxHeadersFile } from "./build-assets";
+import { DEFAULT_SHELL_ORIGIN, frameCspFor, selectBundles, sandboxHeadersFile } from "./build-assets";
 // Relative, not by package name: the config is bundled by esbuild, which externalises bare
 // specifiers, and these workspace packages ship raw TypeScript with no dist for Node to load.
 import { BUNDLE_HEADERS, FRAME_SECURITY_HEADERS } from "../../packages/sandbox/src/csp";
@@ -10,7 +10,6 @@ import { gameRepoFsAllow } from "../../vite.game-repos";
 
 const PORT = 5176;
 const SHELL_ORIGIN = process.env.HUBBUB_SHELL_ORIGIN ?? DEFAULT_SHELL_ORIGIN;
-const RELAY_ORIGIN = process.env.HUBBUB_RELAY_ORIGIN ?? DEFAULT_RELAY_ORIGIN;
 
 const BUNDLE_ROUTE = /^\/games\/([a-zA-Z0-9._-]{1,64})\/[a-zA-Z0-9._-]{1,64}\.js$/;
 
@@ -44,9 +43,9 @@ function devBundleRoute(): Plugin {
  * Bundles are copied from the sibling repos' own builds, so those must be built first. */
 function productionAssets(): Plugin {
   let outDir = "";
-  // A deploy sets both origins; CI's plain `pnpm build` sets neither and has no sibling game
+  // A deploy sets the shell origin; CI's plain `pnpm build` does not and has no sibling game
   // repos checked out, so it legitimately finds nothing to copy and must still pass.
-  const deployShaped = () => !!process.env.HUBBUB_SHELL_ORIGIN && !!process.env.HUBBUB_RELAY_ORIGIN;
+  const deployShaped = () => !!process.env.HUBBUB_SHELL_ORIGIN;
   return {
     name: "hubbub-production-assets",
     apply: "build",
@@ -54,8 +53,8 @@ function productionAssets(): Plugin {
       outDir = resolve(config.root, config.build.outDir);
       if (!deployShaped()) {
         config.logger.warn(
-          `\n[hubbub-sandbox] HUBBUB_SHELL_ORIGIN / HUBBUB_RELAY_ORIGIN not both set: building a CSP for ` +
-            `${SHELL_ORIGIN} / ${RELAY_ORIGIN}. Fine for a local check, never deploy this output.\n`,
+          `\n[hubbub-sandbox] HUBBUB_SHELL_ORIGIN not set: building a CSP for ` +
+            `${SHELL_ORIGIN}. Fine for a local check, never deploy this output.\n`,
         );
       }
     },
@@ -74,7 +73,7 @@ function productionAssets(): Plugin {
       }
       writeFileSync(
         resolve(outDir, "_headers"),
-        sandboxHeadersFile({ shellOrigin: SHELL_ORIGIN, relayOrigin: RELAY_ORIGIN }),
+        sandboxHeadersFile({ shellOrigin: SHELL_ORIGIN }),
       );
     },
   };
@@ -92,7 +91,6 @@ export default defineConfig({
       // Vite's HMR socket is the only dev-only addition; everything else matches production.
       "Content-Security-Policy": frameCspFor({
         shellOrigin: SHELL_ORIGIN,
-        relayOrigin: RELAY_ORIGIN,
         extraConnect: [`ws://localhost:${PORT}`],
       }),
     },

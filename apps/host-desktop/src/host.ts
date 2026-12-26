@@ -57,14 +57,12 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
     );
     // Same policy the cloud sandbox origin ships in its _headers (apps/sandbox/build-assets.ts),
     // with both shells as frame ancestors: the TV loads from loopback, phones from the LAN IP.
-    const relays = [`localhost:${wsPort}`, `127.0.0.1:${wsPort}`, `${lanIp}:${wsPort}`];
     sandbox = await startStaticServer(opts.sandboxDir, opts.sandboxPort ?? DEFAULT_SANDBOX_PORT, "0.0.0.0", {
       ...FRAME_SECURITY_HEADERS,
       "access-control-allow-origin": "*",
       "cache-control": "no-cache",
       "content-security-policy": frameCsp({
         shellOrigin: [`http://127.0.0.1:${screen.port}`, `http://${lanIp}:${controller.port}`],
-        connectOrigins: relays.flatMap((h) => [`http://${h}`, `ws://${h}`]),
       }),
     });
   } catch (err) {

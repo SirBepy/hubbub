@@ -113,6 +113,13 @@ describe("startHost", () => {
       expect(res.headers.get("access-control-allow-origin")).toBe("*");
     });
 
+    it("gives game code no network reach beyond its own origin, the relay included", async () => {
+      const res = await fetch(`${host.sandboxUrl}/frame.html?game=x&role=screen&v=dev`);
+      const csp = res.headers.get("content-security-policy") ?? "";
+      const connect = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("connect-src"));
+      expect(connect).toBe("connect-src 'self'");
+    });
+
     it("lists only games with a bundle the sandbox origin can serve", async () => {
       const code = await createRoomHttp(host.serverUrl);
       const screen = await open(roomSocketUrl(host.serverUrl, code));

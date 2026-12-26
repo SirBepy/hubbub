@@ -1,30 +1,19 @@
 import { FRAME_SECURITY_HEADERS, frameCsp } from "../../packages/sandbox/src/csp";
 
-/** Dev-loop defaults. A build that falls back to these ships a CSP that only works on localhost,
- * so the build warns, and the deploy workflow asserts the real shell origin made it into
+/** Dev-loop default. A build that falls back to it ships a CSP that only works on localhost, so
+ * the build warns, and the deploy workflow asserts the real shell origin made it into
  * `_headers`. */
 export const DEFAULT_SHELL_ORIGIN = "http://localhost:5175";
-export const DEFAULT_RELAY_ORIGIN = "http://localhost:7787";
 
 /** The version segment the shell asks for (`version="dev"` in the screen and controller apps).
  * It is not content-addressed, which is why the bundle rule below must not be cached forever. */
 export const BUNDLE_VERSION = "dev";
 
-/** The relay is reached over both fetch (http) and its websocket upgrade (ws), and a CSP
- * `connect-src` host source does not cover the other scheme. `new URL().origin` also drops a
- * stray path or trailing slash, which would otherwise silently never match. */
-export function relayConnectOrigins(relayOrigin: string): string[] {
-  const origin = new URL(relayOrigin).origin;
-  return [origin, origin.replace(/^http/, "ws")];
-}
-
 /** The frame CSP for both the dev server and the built `_headers`, so a malformed or trailing-slash
- * origin is normalised in exactly one place. `extraConnect` is for dev-only sockets (Vite's HMR). */
-export function frameCspFor(o: { shellOrigin: string; relayOrigin: string; extraConnect?: string[] }): string {
-  return frameCsp({
-    shellOrigin: new URL(o.shellOrigin).origin,
-    connectOrigins: [...relayConnectOrigins(o.relayOrigin), ...(o.extraConnect ?? [])],
-  });
+ * origin is normalised in exactly one place (`new URL().origin` drops a stray path or slash that
+ * would otherwise silently never match). `extraConnect` is for dev-only sockets (Vite's HMR). */
+export function frameCspFor(o: { shellOrigin: string; extraConnect?: string[] }): string {
+  return frameCsp({ shellOrigin: new URL(o.shellOrigin).origin, connectOrigins: o.extraConnect });
 }
 
 type HeaderRule = { path: string; headers: Record<string, string> };
@@ -40,7 +29,7 @@ export function renderHeadersFile(rules: HeaderRule[]): string {
   );
 }
 
-export function sandboxHeadersFile(o: { shellOrigin: string; relayOrigin: string }): string {
+export function sandboxHeadersFile(o: { shellOrigin: string }): string {
   return renderHeadersFile([
     {
       path: "/*",

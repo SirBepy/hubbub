@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { frameCspFor, relayConnectOrigins, sandboxHeadersFile, selectBundles } from "./build-assets";
+import { frameCspFor, sandboxHeadersFile, selectBundles } from "./build-assets";
 
 describe("sandboxHeadersFile", () => {
-  const text = sandboxHeadersFile({
-    shellOrigin: "https://hubbub.example.dev/",
-    relayOrigin: "https://hubbub.example.dev",
+  const text = sandboxHeadersFile({ shellOrigin: "https://hubbub.example.dev/" });
+
+  it("pins frame-ancestors to the shell origin", () => {
+    expect(text).toContain("frame-ancestors https://hubbub.example.dev;");
   });
 
-  it("pins frame-ancestors to the shell origin and allows its relay over http and ws", () => {
-    expect(text).toContain("frame-ancestors https://hubbub.example.dev;");
-    expect(text).toContain("connect-src 'self' https://hubbub.example.dev wss://hubbub.example.dev;");
+  // Game bundles are untrusted and run on every TV and phone: a relay grant would let one open
+  // sockets and create or join rooms from each player's IP. No game needs it, since setup()
+  // runs in the relay and the frame talks to the shell only over postMessage.
+  it("grants game code no connect origin beyond its own, the relay (the shell origin) included", () => {
+    expect(text).toContain("connect-src 'self';");
+    expect(text).not.toMatch(/connect-src[^;]*(https|wss):/);
   });
 
   it("opens CORS on every path, for the opaque-origin frame", () => {
@@ -36,27 +40,16 @@ describe("sandboxHeadersFile", () => {
   });
 
   it("rejects an origin that is not a URL rather than emitting a CSP that never matches", () => {
-    expect(() => sandboxHeadersFile({ shellOrigin: "hubbub", relayOrigin: "https://a.dev" })).toThrow();
-  });
-});
-
-describe("relayConnectOrigins", () => {
-  it("maps http to ws and https to wss, dropping any path", () => {
-    expect(relayConnectOrigins("http://localhost:8788/x")).toEqual(["http://localhost:8788", "ws://localhost:8788"]);
-    expect(relayConnectOrigins("https://a.dev")).toEqual(["https://a.dev", "wss://a.dev"]);
+    expect(() => sandboxHeadersFile({ shellOrigin: "hubbub" })).toThrow();
   });
 });
 
 describe("frameCspFor", () => {
-  it("gives the dev and production CSP the same connect-src for a trailing-slash relay origin", () => {
-    const dev = frameCspFor({
-      shellOrigin: "http://localhost:5175/",
-      relayOrigin: "http://localhost:7787/",
-      extraConnect: ["ws://localhost:5176"],
-    });
-    const prod = sandboxHeadersFile({ shellOrigin: "http://localhost:5175/", relayOrigin: "http://localhost:7787/" });
-    expect(dev).toContain("connect-src 'self' http://localhost:7787 ws://localhost:7787 ws://localhost:5176;");
-    expect(prod).toContain("connect-src 'self' http://localhost:7787 ws://localhost:7787;");
+  it("adds only the dev server's own HMR socket on top of the production CSP", () => {
+    const dev = frameCspFor({ shellOrigin: "http://localhost:5175/", extraConnect: ["ws://localhost:5176"] });
+    const prod = sandboxHeadersFile({ shellOrigin: "http://localhost:5175/" });
+    expect(dev).toContain("connect-src 'self' ws://localhost:5176;");
+    expect(prod).toContain("connect-src 'self';");
     expect(dev).toContain("frame-ancestors http://localhost:5175;");
   });
 });

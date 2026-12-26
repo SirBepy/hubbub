@@ -8,7 +8,11 @@ export interface CspOrigins {
   /** The shell(s) allowed to frame this document. Pins `frame-ancestors`. A list for the desktop
    * host, whose TV and phones load the shell from two different origins. */
   shellOrigin: string | readonly string[];
-  connectOrigins: string[];
+  /** Dev-only sockets (Vite's HMR). Production grants none: game code never needs the network,
+   * because setup() runs in the relay and the frame talks to the shell over postMessage, so a
+   * grant (the relay above all) would only serve a malicious bundle opening sockets and creating
+   * or joining rooms from every TV and phone it runs on. */
+  connectOrigins?: string[];
 }
 
 /** The full directive list from the 2026-08-08 record, section 2.3. `img-src`, `media-src` and
@@ -16,7 +20,7 @@ export interface CspOrigins {
  * and phishing channels that never touch fetch, an `<img src>` beacon and a `<form action>`
  * submit. `sandbox allow-scripts` as a RESPONSE header re-applies it when loaded top-level. */
 export function frameCsp(o: CspOrigins): string {
-  const connect = ["'self'", ...o.connectOrigins].join(" ");
+  const connect = ["'self'", ...(o.connectOrigins ?? [])].join(" ");
   return [
     "default-src 'none'",
     "script-src 'self'",

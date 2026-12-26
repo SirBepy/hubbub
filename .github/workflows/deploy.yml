@@ -98,7 +98,6 @@ jobs:
         working-directory: hubbub
         env:
           HUBBUB_SHELL_ORIGIN: ${{ env.SHELL_URL }}
-          HUBBUB_RELAY_ORIGIN: ${{ env.SHELL_URL }}
 
       # The build falls back to a localhost CSP when the origins are missing; shipping that would
       # make every game frame refuse to embed under the real shell.
