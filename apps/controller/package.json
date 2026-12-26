@@ -10,6 +10,7 @@
     "./identity": "./src/identity.ts",
     "./qr-code": "./src/qr-code.ts",
     "./header": "./src/header.tsx",
+    "./press": "./src/press.ts",
     "./qr-scan": "./src/qr-scan.tsx"
   },
   "scripts": {

@@ -10,6 +10,7 @@ import { X } from "@phosphor-icons/react/dist/csr/X";
 import { Avatar, NEUTRAL_RING } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
 import { iconButton } from "./icon-button";
+import { usePressStyles } from "./press";
 
 // Mockup's danger red - not yet a design-system token, so it lives here literally.
 const DANGER = "#E8657F";
@@ -40,6 +41,7 @@ export function MenuScreen({
   onAbout: () => void;
   onLeave: () => void;
 }) {
+  usePressStyles();
   return (
     <main className="hb-anim-deal" style={page}>
       <div style={header}>
@@ -48,7 +50,7 @@ export function MenuScreen({
           <div style={name}>{me.name}</div>
           <div style={sub}>{isHost ? "Host of this room" : "In this room"}</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" style={iconButton}>
+        <button type="button" className="hb-press" onClick={onClose} aria-label="Close" style={iconButton}>
           <X size={18} weight="bold" />
         </button>
       </div>
@@ -59,7 +61,7 @@ export function MenuScreen({
       <MenuItem icon={<Question size={22} weight="bold" />} label="How to play" onClick={onHowToPlay} />
       <MenuItem icon={<Info size={22} weight="bold" />} label="About" onClick={onAbout} />
       {isHost ? (
-        <label style={item}>
+        <label className="hb-tap" style={item}>
           <span style={{ color: "var(--accent)", display: "flex" }}>
             <Bug size={22} weight="bold" />
           </span>
@@ -83,7 +85,7 @@ export function MenuScreen({
 
 function MenuItem({ icon, label, hint, onClick, danger }: { icon: ReactNode; label: string; hint?: string; onClick: () => void; danger?: boolean }) {
   return (
-    <button type="button" onClick={onClick} style={{ ...item, ...(danger ? itemDanger : null) }}>
+    <button type="button" className="hb-tap" onClick={onClick} style={{ ...item, ...(danger ? itemDanger : null) }}>
       <span style={{ color: danger ? DANGER : "var(--accent)", display: "flex" }}>{icon}</span>
       <span>
         <span style={itemLabel}>{label}</span>

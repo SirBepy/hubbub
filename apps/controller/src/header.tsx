@@ -3,6 +3,7 @@ import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { Avatar, ConnectionBadge, NEUTRAL_RING } from "@hubbub/ui";
 import { ExitGameButton } from "./exit-game";
 import { iconButton } from "./icon-button";
+import { usePressStyles } from "./press";
 
 /** Pinned identity bar. Tapping the avatar/name opens the menu - deliberately
  * undressed (no pill, border or caret) so it doesn't read as a control. */
@@ -24,9 +25,10 @@ export function IdentityHeader({
   /** In-game only, host only: shows the top-right exit (with its own confirm). */
   onExit?: () => void;
 }) {
+  usePressStyles();
   return (
-    <div className="hb-anim-deal" style={bar}>
-      <button type="button" onClick={onOpenMenu} style={meButton}>
+    <div style={bar}>
+      <button type="button" className="hb-press" onClick={onOpenMenu} style={meButton}>
         <Avatar size={34} colorHex={NEUTRAL_RING} avatarId={avatarId} surface={1} />
         <span style={meName}>{name}</span>
         {isHost ? <span style={hostTag}>HOST</span> : null}
@@ -39,9 +41,10 @@ export function IdentityHeader({
 
 /** Back-caret + centered title, used by every drill-down sub-screen. */
 export function BackHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  usePressStyles();
   return (
-    <div className="hb-anim-deal" style={bar}>
-      <button type="button" onClick={onBack} aria-label="Back" style={iconButton}>
+    <div style={bar}>
+      <button type="button" className="hb-press" onClick={onBack} aria-label="Back" style={iconButton}>
         <CaretLeft size={18} weight="bold" />
       </button>
       <span style={centerTitle}>{title}</span>

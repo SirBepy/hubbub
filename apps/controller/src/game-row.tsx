@@ -20,6 +20,7 @@ export function GameRow({
   return (
     <button
       type="button"
+      className="hb-tap"
       onClick={onClick}
       style={{
         ...row,
@@ -48,16 +49,27 @@ export function VoteBadge({ count, active, label }: { count: number | string; ac
   );
 }
 
+// Named properties only: a vote or highlight change eases instead of snapping.
+const ROW_TRANSITION = "background-color 150ms ease-out, border-color 150ms ease-out";
+// A <button> neither fills its block nor inherits text colour, so both are explicit: without them
+// a search row shrank to its text and drew the game name in the UA's black.
 const row: CSSProperties = {
+  width: "100%",
+  color: "var(--text-primary)",
   display: "flex",
   alignItems: "center",
   gap: 11,
   padding: "10px 11px",
   borderRadius: "var(--radius-lg)",
   background: "rgba(242,234,217,.045)",
-  border: "1px solid var(--divider)",
+  // Longhands, not the border shorthand: the highlight variants override borderColor alone, and
+  // React cannot cleanly remove a longhand layered over a shorthand when the highlight drops.
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor: "var(--divider)",
   textAlign: "left",
   cursor: "pointer",
+  transition: ROW_TRANSITION,
 };
 const tvRow: CSSProperties = { borderColor: "var(--ink-amber-highlight)", boxShadow: "0 0 0 1px var(--ink-amber-highlight) inset" };
 const mineRow: CSSProperties = { borderColor: "rgba(247,207,99,.4)", background: "rgba(247,207,99,.07)" };
@@ -87,6 +99,7 @@ const badge: CSSProperties = {
   color: "var(--text-secondary)",
   font: "700 9px var(--font-ui)",
   letterSpacing: "0.1em",
+  transition: ROW_TRANSITION + ", color 150ms ease-out",
 };
 const badgeOn: CSSProperties = { borderColor: "var(--ink-amber-highlight)", background: "rgba(247,207,99,.16)", color: "var(--ink-amber-highlight)" };
 const badgeCount: CSSProperties = { font: "400 16px var(--font-display)", lineHeight: 1 };

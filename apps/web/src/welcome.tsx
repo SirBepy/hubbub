@@ -1,26 +1,28 @@
 import type { CSSProperties } from "react";
 import { GlowButton } from "@hubbub/ui";
+import { usePressStyles } from "@hubbub/controller/press";
 
 /** First-run phone screen: pick guest or Google before the avatar picker.
  * Google is a visual placeholder only - no auth, no dependency, no network call. */
 export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
+  usePressStyles();
   return (
     <main style={page}>
-      <div style={mark}>
+      <div className="hb-anim-deal" style={{ ...mark, "--i": 0 } as CSSProperties}>
         <BurstMark />
         <div style={wordmark}>
           HUB<span style={{ color: "var(--accent)" }}>BUB</span>
         </div>
       </div>
 
-      <div style={greeting}>
+      <div className="hb-anim-deal" style={{ ...greeting, "--i": 1 } as CSSProperties}>
         <h1 style={heading}>Let&rsquo;s get you in</h1>
         <p style={subcopy}>Pick how you&rsquo;d like to show up. You can always add an account later.</p>
       </div>
 
-      <div style={actions}>
+      <div className="hb-anim-deal" style={{ ...actions, "--i": 2 } as CSSProperties}>
         <GlowButton height={58} label="Continue as guest" onClick={onContinue} />
-        <button type="button" onClick={onContinue} style={googleButton}>
+        <button type="button" className="hb-press" onClick={onContinue} style={googleButton}>
           <GoogleMark />
           Continue with Google
         </button>

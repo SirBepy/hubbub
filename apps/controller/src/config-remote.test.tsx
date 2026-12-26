@@ -28,6 +28,22 @@ function renderRemote(values: Record<string, string> = DEFAULTS, isHost = true) 
   return { onSet, ...view };
 }
 
+describe("ConfigRemote touch feedback", () => {
+  it("buzzes when a select changes", () => {
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    renderRemote();
+    fireEvent.change(screen.getByRole("combobox", { name: "Song pool" }), { target: { value: "rock" } });
+    expect(vibrate).toHaveBeenCalledWith(8);
+  });
+
+  it("sizes text controls at 16px so iOS does not zoom on focus", () => {
+    renderRemote();
+    const css = Array.from(document.querySelectorAll("style")).map((s) => s.textContent).join(" ");
+    expect(css).toMatch(/\.hb-cfg-select select, \.hb-cfg-input \{[^}]*font: 600 16px/);
+  });
+});
+
 describe("ConfigRemote", () => {
   it("lists every visible setting at once, with no cursor or field-stepping controls", () => {
     renderRemote();

@@ -3,7 +3,9 @@ import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { votedGames, type GameSummary, type Player, type Suggestion } from "@hubbub/protocol";
+import { vibrate } from "@hubbub/ui";
 import { IdentityHeader } from "./header";
+import { usePressStyles } from "./press";
 import { GameRow, VoteBadge } from "./game-row";
 
 /** Rows past this index still render, just without a stagger delay of their own - an unbounded
@@ -35,6 +37,7 @@ export function HostLobby({
   onOpenMenu: () => void;
   onOpenSearch: () => void;
 }) {
+  usePressStyles();
   const rows = votedGames(games, suggestions, players);
   const focused = games[cursorIndex];
 
@@ -65,19 +68,19 @@ export function HostLobby({
         )}
       </div>
       <div style={footer}>
-        <button type="button" onClick={onOpenSearch} style={searchField}>
+        <button type="button" className="hb-press" onClick={onOpenSearch} style={searchField}>
           <MagnifyingGlass size={18} weight="bold" />
           Search games
         </button>
         <div style={remote}>
-          <button type="button" aria-label="Previous" disabled={cursorIndex === 0} onClick={() => onFocus(clamp(cursorIndex - 1, games.length - 1))} style={arrow}>
+          <button type="button" className="hb-press" aria-label="Previous" disabled={cursorIndex === 0} onClick={() => onFocus(clamp(cursorIndex - 1, games.length - 1))} style={arrowStyle(cursorIndex === 0)}>
             <CaretLeft size={22} weight="bold" />
           </button>
-          <button type="button" onClick={onStart} disabled={!focused} style={play_}>
+          <button type="button" className="hb-key" onClick={onStart} disabled={!focused} style={play_}>
             <b style={playLabel}>PLAY</b>
             <span style={playName}>{focused?.name ?? "-"}</span>
           </button>
-          <button type="button" aria-label="Next" disabled={cursorIndex >= games.length - 1} onClick={() => onFocus(clamp(cursorIndex + 1, games.length - 1))} style={arrow}>
+          <button type="button" className="hb-press" aria-label="Next" disabled={cursorIndex >= games.length - 1} onClick={() => onFocus(clamp(cursorIndex + 1, games.length - 1))} style={arrowStyle(cursorIndex >= games.length - 1)}>
             <CaretRight size={22} weight="bold" />
           </button>
         </div>
@@ -107,6 +110,7 @@ export function PlayerLobby({
   onOpenMenu: () => void;
   onOpenSearch: () => void;
 }) {
+  usePressStyles();
   const rows = votedGames(games, suggestions, players);
   const hostName = players.find((p) => p.id === hostId)?.name ?? "The host";
 
@@ -126,7 +130,10 @@ export function PlayerLobby({
                   meta={<VoterNames voters={voters} playerId={playerId} />}
                   badge={<VoteBadge count={voters.length} active={mine} label={mine ? "VOTED" : "VOTE"} />}
                   highlight={mine ? "mine" : undefined}
-                  onClick={() => onSuggest(game.id)}
+                  onClick={() => {
+                    vibrate(10);
+                    onSuggest(game.id);
+                  }}
                 />
               </div>
             );
@@ -134,7 +141,7 @@ export function PlayerLobby({
         )}
       </div>
       <div style={footer}>
-        <button type="button" onClick={onOpenSearch} style={searchField}>
+        <button type="button" className="hb-press" onClick={onOpenSearch} style={searchField}>
           <MagnifyingGlass size={18} weight="bold" />
           Search games
         </button>
@@ -160,7 +167,7 @@ function VoterNames({ voters, playerId }: { voters: Player[]; playerId: string }
 const page: CSSProperties = { display: "flex", flexDirection: "column", height: "100dvh", background: "var(--surface-0)", color: "var(--text-primary)" };
 const body: CSSProperties = { flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 14px 0", display: "flex", flexDirection: "column", gap: 9 };
 const emptyHint: CSSProperties = { margin: "24px 0 0", textAlign: "center", font: "500 13px var(--font-ui)", color: "var(--text-faint)" };
-const footer: CSSProperties = { flex: "none", padding: "10px 14px 18px", display: "flex", flexDirection: "column", gap: 9 };
+const footer: CSSProperties = { flex: "none", padding: "10px 14px max(18px, env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 9 };
 const searchField: CSSProperties = {
   display: "flex",
   alignItems: "center",
@@ -187,6 +194,13 @@ const arrow: CSSProperties = {
   color: "rgba(242,234,217,.75)",
   cursor: "pointer",
 };
+// Disabled reads as dimmed and inert; opacity eases so reaching either end fades the arrow.
+const arrowStyle = (disabled: boolean): CSSProperties => ({
+  ...arrow,
+  opacity: disabled ? 0.3 : 1,
+  cursor: disabled ? "default" : "pointer",
+  transition: "opacity 150ms ease-out, transform 100ms ease-out, background-color 150ms ease-out",
+});
 const play_: CSSProperties = {
   flex: 1,
   minWidth: 0,

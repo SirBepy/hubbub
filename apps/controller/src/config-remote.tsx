@@ -159,7 +159,10 @@ function Segmented({ field, value, onSet }: ControlProps) {
 function Select({ field, value, onSet }: ControlProps) {
   return (
     <div className="hb-cfg-select">
-      <select aria-labelledby={`cfg-${field.key}`} value={value} onChange={(e) => onSet(field.key, e.currentTarget.value)}>
+      <select aria-labelledby={`cfg-${field.key}`} value={value} onChange={(e) => {
+          vibrate(8);
+          onSet(field.key, e.currentTarget.value);
+        }}>
         {(field.options ?? []).map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
@@ -251,7 +254,7 @@ const CONFIG_REMOTE_CSS = `
 
 .hb-cfg-select { position: relative; }
 .hb-cfg-select select, .hb-cfg-input {
-  width: 100%; height: 52px; padding: 0 14px; color: var(--text-primary); font: 600 15px var(--font-ui);
+  width: 100%; height: 52px; padding: 0 14px; color: var(--text-primary); font: 600 16px var(--font-ui);
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 .hb-cfg-select select { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; }
@@ -286,7 +289,7 @@ const errorBanner: CSSProperties = {
   color: "var(--player-magenta)", font: "500 13px var(--font-ui)",
 };
 const body: CSSProperties = { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" };
-const footer: CSSProperties = { flex: "none", padding: 16, borderTop: "1px solid var(--divider)", display: "flex", gap: 8 };
+const footer: CSSProperties = { flex: "none", padding: "16px 16px max(16px, env(safe-area-inset-bottom))", borderTop: "1px solid var(--divider)", display: "flex", gap: 8 };
 const waiting: CSSProperties = { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, padding: 24, textAlign: "center" };
 const waitingTitle: CSSProperties = { font: "600 18px var(--font-ui)" };
 const waitingSub: CSSProperties = { font: "500 13px var(--font-ui)", color: "var(--text-muted)" };

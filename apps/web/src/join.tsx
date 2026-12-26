@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { GlowButton } from "@hubbub/ui";
+import { GlowButton, useInjectedStyles, vibrate } from "@hubbub/ui";
 import { ROOM_CODE_LENGTH } from "@hubbub/protocol";
 import { IdentityHeader } from "@hubbub/controller/header";
 import type { Identity } from "@hubbub/controller/identity";
@@ -25,6 +25,7 @@ export function JoinScreen({
   onHostInstead: () => void;
 }) {
   const [code, setCode] = useState("");
+  useInjectedStyles("hb-join-code-styles", CODE_CSS);
 
   return (
     <main style={page}>
@@ -36,7 +37,14 @@ export function JoinScreen({
         <div style={codeRow}>
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            onChange={(e) => {
+              const next = e.target.value.toUpperCase();
+              if (next.length === ROOM_CODE_LENGTH && code.length < ROOM_CODE_LENGTH) vibrate(10);
+              setCode(next);
+            }}
+            className="hb-join-code"
+            autoCapitalize="characters"
+            autoCorrect="off"
             placeholder="CODE"
             maxLength={ROOM_CODE_LENGTH}
             style={codeInput}
@@ -54,6 +62,12 @@ export function JoinScreen({
     </main>
   );
 }
+
+// A scoped sheet because inline styles cannot express :focus; the input is 30px so iOS never zooms it.
+const CODE_CSS = `
+.hb-join-code { transition: border-color 150ms ease-out; }
+.hb-join-code:focus { border-color: var(--ink-amber-highlight); outline: none; box-shadow: 0 0 0 1px var(--ink-amber-highlight); }
+`;
 
 const page: CSSProperties = {
   display: "flex",
@@ -89,7 +103,7 @@ const codeInput: CSSProperties = {
   font: "700 30px var(--font-display)",
   letterSpacing: "0.22em",
 };
-const footer: CSSProperties = { flex: "none", display: "flex", justifyContent: "center", padding: "14px 0 30px" };
+const footer: CSSProperties = { flex: "none", display: "flex", justifyContent: "center", padding: "14px 0 max(30px, env(safe-area-inset-bottom))" };
 const hostLink: CSSProperties = {
   background: "none",
   border: "none",
