@@ -58,6 +58,31 @@ export function useSettled(key: unknown, delayMs: number): boolean {
   return settled;
 }
 
+/** Mount state for a node that has to fade out instead of vanishing. `mounted` stays true for
+ *  `exitMs` after `open` turns false, so the exit transition can run on a node still in the DOM;
+ *  `shown` is what the transition keys on. With `enter`, a node opened after the first render
+ *  mounts hidden and flips to shown one frame later, so its enter transition has a start value;
+ *  without it (an overlay that must cover from its very first frame) it mounts already shown. */
+export function usePresence(open: boolean, exitMs: number, enter = true): { mounted: boolean; shown: boolean } {
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(open && !enter);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      if (!enter) {
+        setShown(true);
+        return;
+      }
+      const raf = requestAnimationFrame(() => setShown(true));
+      return () => cancelAnimationFrame(raf);
+    }
+    setShown(false);
+    const id = setTimeout(() => setMounted(false), exitMs);
+    return () => clearTimeout(id);
+  }, [open, exitMs, enter]);
+  return { mounted, shown };
+}
+
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /** Counts from the number on screen now to `to` over `durationMs`: from 0 on mount, and from the

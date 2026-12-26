@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { prefersReducedMotion, useCountUp, useInjectedStyles, useSettled, vibrate } from "./motion";
+import { prefersReducedMotion, useCountUp, useInjectedStyles, usePresence, useSettled, vibrate } from "./motion";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -73,6 +73,42 @@ describe("useCountUp", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     const { result } = renderHook(() => useCountUp(80, 400));
     expect(result.current).toBe(80);
+  });
+});
+
+describe("usePresence", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the node mounted, hidden, for the exit time before unmounting it", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ open }) => usePresence(open, 200, false), { initialProps: { open: true } });
+    expect(result.current).toEqual({ mounted: true, shown: true });
+    rerender({ open: false });
+    expect(result.current).toEqual({ mounted: true, shown: false });
+    act(() => vi.advanceTimersByTime(199));
+    expect(result.current.mounted).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.mounted).toBe(false);
+  });
+
+  it("with enter, mounts hidden and shows one frame later so the enter transition has a start", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] });
+    const { result, rerender } = renderHook(({ open }) => usePresence(open, 200), { initialProps: { open: false } });
+    expect(result.current).toEqual({ mounted: false, shown: false });
+    rerender({ open: true });
+    expect(result.current).toEqual({ mounted: true, shown: false });
+    act(() => vi.advanceTimersByTime(20));
+    expect(result.current).toEqual({ mounted: true, shown: true });
+  });
+
+  it("reopening mid-exit cancels the unmount", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ open }) => usePresence(open, 200, false), { initialProps: { open: true } });
+    rerender({ open: false });
+    act(() => vi.advanceTimersByTime(100));
+    rerender({ open: true });
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current).toEqual({ mounted: true, shown: true });
   });
 });
 

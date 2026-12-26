@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ExitGameButton } from "./exit-game";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { EXIT_DIALOG_OUT_MS, ExitGameButton } from "./exit-game";
 
 afterEach(cleanup);
 
@@ -22,6 +22,23 @@ describe("ExitGameButton", () => {
     const dialog = screen.getByRole("dialog");
     expect(container.contains(dialog)).toBe(false);
     expect(dialog.parentElement).toBe(document.body);
+  });
+
+  it("keeps the closing dialog in the DOM, faded and untappable, until its exit has played", () => {
+    vi.useFakeTimers();
+    try {
+      render(<ExitGameButton onExit={() => {}} />);
+      fireEvent.click(screen.getByLabelText("Exit game"));
+      fireEvent.click(screen.getByText("Stay"));
+      const leaving = document.body.querySelector<HTMLElement>('[role="dialog"]');
+      expect(leaving).not.toBeNull();
+      expect(leaving!.style.opacity).toBe("0");
+      expect(leaving!.style.pointerEvents).toBe("none");
+      act(() => vi.advanceTimersByTime(EXIT_DIALOG_OUT_MS));
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Stay closes the prompt without exiting", () => {

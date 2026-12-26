@@ -48,6 +48,7 @@ export { KeyArt, gameKeyArtHexes } from "./KeyArt";
 export type { KeyArtProps } from "./KeyArt";
 
 export { GameLoadingScreen } from "./GameLoadingScreen";
+export { FadeOutLayer, FADE_OUT_LAYER_MS } from "./FadeOutLayer";
 export type { GameLoadingScreenProps } from "./GameLoadingScreen";
 
 export { GameFailedScreen, SandboxUnavailableScreen } from "./GameFailedScreen";
@@ -63,6 +64,6 @@ export { hostLabelFontScale } from "./host-label-scale";
 
 export { transitionView } from "./transition";
 export { safeGet, safeSet, safeRemove, localStore, sessionStore, type StorageGetter } from "./safe-storage";
-export { vibrate, prefersReducedMotion, useInjectedStyles, usePrefersReducedMotion, useDocumentVisible, useSettled, useCountUp } from "./motion";
+export { vibrate, prefersReducedMotion, useInjectedStyles, usePrefersReducedMotion, useDocumentVisible, useSettled, useCountUp, usePresence } from "./motion";
 
 export { TVSettings, type SettingsToggle } from "./TVSettings";

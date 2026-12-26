@@ -7,8 +7,11 @@
 
 :root {
   /* Fluid scale unit: every TV size is a multiple of this, so the screen adapts
-     to any viewport instead of a fixed canvas. Source: Table Night mockups. */
-  --u: clamp(8px, 1.15vh + 0.34vw, 19px);
+     to any viewport instead of a fixed canvas. Source: Table Night mockups.
+     The ceiling sits above 4K's value (~38px at 3840x2160): a TV is read from across the room,
+     so a bigger screen shows the same layout bigger, never a 1080p-sized island in a dark field.
+     At 1920x1080 the preferred value is ~19px, the old cap, so 1080p is unchanged. */
+  --u: clamp(8px, 1.15vh + 0.34vw, 40px);
 
   /* How wide TV content is allowed to run. ~61% of the viewport wherever --u is
      unclamped, so a 1080p TV reads a column at ~1180px instead of a 1791px wall. */
@@ -158,28 +161,27 @@ body {
   }
 }
 
-/* Animations are applied inline, so these need !important to win. Entrances and pops drop
-   to instant, falling confetti goes entirely, the spinner pulses instead. */
+/* Animations are applied inline, so these need !important to win. Reduced motion keeps the
+   timing and swaps the movement for a fade: entrances, pops and the changed line still arrive
+   rather than snap. The stagger is kept but tightened so a fade-only roster does not crawl.
+   The pulse is pure emphasis on something already on screen, so it goes; falling confetti goes
+   entirely; the spinner pulses instead. */
 @media (prefers-reduced-motion: reduce) {
   .hb-anim-enter,
   .hb-anim-deal,
   .hb-anim-pop,
+  .hb-anim-land {
+    animation: hb-fade-in 200ms ease-out 1 both !important;
+    animation-delay: calc(var(--i, 0) * 30ms) !important;
+  }
   .hb-anim-pulse {
     animation: none !important;
-  }
-  /* A fade instead of the rise, so the changed line still arrives rather than snapping. */
-  .hb-anim-land {
-    animation: hb-fade-in 300ms ease 1 !important;
   }
   .hb-anim-confetti {
     display: none !important;
   }
   .hb-anim-spin {
     animation: hb-pulse 1.4s ease-in-out infinite !important;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none !important;
   }
 }
 
@@ -274,14 +276,23 @@ body {
   animation: hb-land 900ms cubic-bezier(0.16, 1, 0.3, 1) 1;
 }
 
-/* Page swap as a dealt card: the outgoing view drops away fast, the incoming one lands with the
-   same rise-and-settle every other arrival uses, so a phase change reads like the rest of the
-   platform's motion instead of a one-off browser transition. */
+/* Page swap: a plain crossfade, opacity only. The incoming screen's own parts already deal in
+   (hb-anim-deal on its sections), so moving the whole root as well stacked a second rise on top
+   of theirs, and scaling a full-viewport 4K snapshot is the heaviest thing a weak TV GPU can be
+   asked to do. Under reduced motion this same fade is the whole transition. */
 ::view-transition-old(root) {
-  animation: hb-drop-out 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hb-fade-out 160ms ease-out both;
 }
 ::view-transition-new(root) {
-  animation: hb-deal-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hb-fade-in 220ms ease-out both;
+}
+@keyframes hb-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* TVSettings buttons rest at muted ink so they stay out of the way of the game; hover lifts them

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type CSSProperties } from "react";
 import { InputActionProvider } from "@hubbub/sdk/input";
-import { GameLoadingScreen, transitionView } from "@hubbub/ui";
+import { FadeOutLayer, GameLoadingScreen, transitionView } from "@hubbub/ui";
 import { getSettingsSchema } from "./game";
 import { EndActions } from "./end-actions";
 import { GameFailed } from "./game-failed";
@@ -250,13 +250,16 @@ function ControllerApp({ initialCode, initialIdentity }: { initialCode?: string;
                     onFailure={() => setFailedGameId(live.gameId)}
                   />
                 )
-              ) : (
+              ) : null}
+              {/* Over the game slot rather than in place of it, so the controller mounts under the
+                  loading screen and the loader dissolves into it instead of being swapped out. */}
+              <FadeOutLayer show={!failedGameId && !(live && transportRef.current)}>
                 <GameLoadingScreen
                   gameName={pendingSummary?.name ?? "Game"}
                   identityColors={pendingSummary?.identityColors}
                   category={pendingSummary?.category}
                 />
-              )}
+              </FadeOutLayer>
             </div>
           </div>
         </main>
@@ -327,4 +330,4 @@ const gamePage: CSSProperties = {
   color: "var(--text-primary)",
 };
 const gameBody: CSSProperties = { flex: 1, minHeight: 0, overflowY: "auto", padding: "0 16px", display: "flex", flexDirection: "column" };
-const gameStage: CSSProperties = { flex: 1, minHeight: 0 };
+const gameStage: CSSProperties = { position: "relative", flex: 1, minHeight: 0 };

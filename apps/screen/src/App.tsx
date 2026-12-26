@@ -10,6 +10,7 @@ import {
   EndOfRoundScreen,
   GameFailedScreen,
   GameLoadingScreen,
+  FadeOutLayer,
   SandboxUnavailableScreen,
   type GameTopBarPlayer,
   type SettingsToggle,
@@ -397,15 +398,13 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
               )}
             </GameSlot>
           </div>
-          {readyGame ? null : (
-            <div style={{ position: "absolute", inset: 0 }}>
-              <GameLoadingScreen
-                gameName={pendingSummary?.name ?? "Game"}
-                identityColors={pendingSummary?.identityColors}
-                category={pendingSummary?.category}
-              />
-            </div>
-          )}
+          <FadeOutLayer show={!readyGame}>
+            <GameLoadingScreen
+              gameName={pendingSummary?.name ?? "Game"}
+              identityColors={pendingSummary?.identityColors}
+              category={pendingSummary?.category}
+            />
+          </FadeOutLayer>
         </div>
       </TVStage>
     );
