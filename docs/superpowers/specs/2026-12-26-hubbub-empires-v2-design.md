@@ -301,7 +301,7 @@ The stage: a dark studio set with a spotlight. Layout of the board (Play) screen
 6. **Pool exhausted with 2+ leaders:** game ends (3.6).
 7. **Simultaneous submit:** only the phone holding the sheet can send `guess`; the screen ignores any other `guess` and any `guess` after the turn moved.
 8. **Turn passes to a captured target:** the turn goes to the target's leader, never to a captured member.
-9. **Privacy of words on phones:** UNVERIFIED whether a controller receives the full game state (and so every word) from the relay; would check `packages/relay` and the controller state hook. If it does, a player could read the pool from devtools. Accept for v1 (couch honour system) unless the SDK grows a per-player state projection; the builder must check before Phase 2. Pair modes make this matter more (a partner's words are meant for one phone only).
+9. **Privacy of words on phones:** resolved in the build (section 13). Phones get `publicState` (no words, no authors) plus their own `privateState` (their own words, a partner's words in pair modes), routed to that one phone by the relay.
 10. **Voice model still downloading** when the game starts: captions only until it is ready, then Barry starts talking mid-game.
 
 ## 11. Visual identity (summary; the style guide is the reference)
@@ -323,3 +323,32 @@ The stage: a dark studio set with a spotlight. Layout of the board (Play) screen
 5. **Polish:** motion from the style guide, Memory vs Open, compact podiums, reduced-motion fallbacks, Barry's character art.
 
 Repo: a new sibling game repo via `/create-game`, registered in `packages/games-manifest/scripts/generate.mjs` (the roster is generated; never edit its output).
+
+## 13. Build decisions (2026-12-26)
+
+Forks the builder decided with no one to ask, recorded so a later session does not re-open them. Repo: `../hubbub-game-whose-word` (`@hubbub/game-whose-word`, id `whose-word`).
+
+**Platform**
+- **Per-player private state is a platform feature now.** `GameLogic.publicState` (sent to every phone) and `privateState(state, playerId)` (sent to one phone) were added to the SDK, relay, protocol and sandbox bridge. The controller gets `privateState` as a prop. Phones never receive another player's words or any author.
+- **Host-only actions are gated by the UI**, not the reducer: the host's phone shows Skip turn and Reshuffle, other phones do not.
+- **No `result()`.** A non-null result swaps the TV to the platform's single-winner end screen, which has room for neither scoreboard. The game's own results stage is the end screen; the phone's results view carries the platform's rematch controls. The final standings live in `state.final`.
+- **No `<form>` in the game UI.** The production sandbox frame has no `allow-forms`, so Chrome blocks a form submit outright. Enter and the Guess button call submit directly. True for every game on the sandbox path.
+
+**Rules**
+- **Disconnect with the timer Off:** no automatic 30s pass (edge case 1). The host's phone gets **Skip turn** instead, which keeps the reducer free of a disconnect clock.
+- **Barry's grace:** the turn timer starts 2.5s after the turn does (`HOST_GRACE_MS`), standing in for "the timer pauses while Barry speaks", which the reducer cannot see.
+- **Reveal:** 4s per word, 2 passes, fixed.
+- **Fall-together partners:** a captured partner's words stay guessable.
+- **Gone players stay targets:** their words still cost their lives (edge case 2).
+- **Reshuffle** of pairs is allowed only while nobody has sealed their words.
+- **Late joiners are spectators** until the next game.
+- **The capture that ends the show deals no new word:** the card would land on the results screen.
+- **No forced reveal when only the holder's own words are open.** Forcing one would leak authorship. The holder passes by a bluff (a wrong-author guess hands the buzzer on) or by the timer.
+
+**Screens**
+- **Moments run on the clock.** The TV's find/buzz moment (3.2s) and the phone's verdict are pure, timestamp-driven state (`src/moment.ts`, `src/feedback.ts`), so a fresh state update never restarts or freezes them.
+- The results rest list is capped at 5 rows. The board auto-scales from 4 to 8 columns.
+- Fonts (Bowlby One, Figtree) are subset and base64-inlined; Phosphor icons 2.1.10 are bundled.
+
+**Voice (Phase 4 deferred)**
+- **Barry speaks through the browser's built-in `speechSynthesis` for now, with typed captions.** Piper is not bundled yet. Findings on 2026-12-26: one voice is about 63 MB, over Cloudflare's 25 MiB static-asset file cap (so it needs chunking); the phonemizer espeak-ng is GPL-3; of the English voices, `en_US-joe-medium` is CC0 while alan and ryan are non-commercial. The licence call is Joe's, filed as a todo.

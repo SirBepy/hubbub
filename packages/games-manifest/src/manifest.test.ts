@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { GAME_LOGICS, SANDBOX_GAME_IDS } from "./logics.js";
 import { GAME_CHUNKS } from "./lazy.js";
@@ -19,6 +21,15 @@ describe("games manifest", () => {
     for (const [id, logic] of Object.entries(GAME_LOGICS)) {
       expect(logic.meta.debug === true, id).toBe(id === "tap-race");
     }
+  });
+
+  // The generator omits a sibling repo absent on disk (public CI has none), so this runs only where
+  // the game's repo sits next to this checkout, the same folder the generator looks in.
+  const whoseWordRepo = fileURLToPath(new URL("../../../../hubbub-game-whose-word", import.meta.url));
+  it.skipIf(!existsSync(whoseWordRepo))("registers Whose Word Is It Anyway? with its settings when its repo is present", () => {
+    expect(GAME_LOGICS).toHaveProperty("whose-word");
+    expect(GAME_CHUNKS).toHaveProperty("whose-word");
+    expect(SANDBOX_GAME_IDS).toContain("whose-word");
   });
 
   it("gives every browser chunk all three loaders", () => {

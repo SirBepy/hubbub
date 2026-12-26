@@ -366,6 +366,9 @@ importers:
       '@hubbub/game-tap-race':
         specifier: link:../../../hubbub-game-tap-race
         version: link:../../../hubbub-game-tap-race
+      '@hubbub/game-whose-word':
+        specifier: link:../../../hubbub-game-whose-word
+        version: link:../../../hubbub-game-whose-word
 
   packages/games/tictactoe:
     dependencies:

@@ -70,6 +70,15 @@ const EXTERNAL_GAMES = [
     logic: "splitOpinionsLogic",
     settings: "SPLIT_OPINIONS_SETTINGS_SCHEMA",
   },
+  {
+    id: "whose-word",
+    pkg: "@hubbub/game-whose-word",
+    dir: "hubbub-game-whose-word",
+    screen: "WhoseWordScreen",
+    controller: "WhoseWordController",
+    logic: "whoseWordLogic",
+    settings: "WHOSE_WORD_SETTINGS_SCHEMA",
+  },
 ];
 
 // Teaching artifacts, never in a shipped catalogue. Opt in locally with `pnpm dev:games:on`.
