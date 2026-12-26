@@ -18,6 +18,8 @@ const srcDir = path.join(packageDir, "src");
 // `noBundle` marks a core game with no bundler, so no dist/bundle.js ever exists for the
 // production sandbox origin to serve. It still runs in-process in the dev loops and on the local
 // server; it is only left out of SANDBOX_GAME_IDS, which gates the cloud catalogue.
+// `debug` marks a test fixture rather than a real game: it is stamped onto the game's meta, so its
+// summary carries the flag and the relay hides it until the room turns on "Show debug games".
 const CORE_GAMES = [
   {
     id: "ttt",
@@ -48,6 +50,7 @@ const EXTERNAL_GAMES = [
     controller: "TapRaceController",
     logic: "tapRaceLogic",
     settings: null,
+    debug: true,
   },
   {
     id: "music-guesser",
@@ -101,7 +104,13 @@ const games = [...CORE_GAMES, ...present, ...dev];
 
 function logicsSource() {
   const imports = games.map((g) => `import { ${g.logic} } from "${g.pkg}";`).join("\n");
-  const entries = games.map((g) => `  ${key(g.id)}: ${g.logic},`).join("\n");
+  const entries = games
+    .map((g) =>
+      g.debug
+        ? `  ${key(g.id)}: { ...${g.logic}, meta: { ...${g.logic}.meta, debug: true } },`
+        : `  ${key(g.id)}: ${g.logic},`,
+    )
+    .join("\n");
   const sandboxIds = games
     .filter((g) => !g.noBundle)
     .map((g) => JSON.stringify(g.id))

@@ -24,8 +24,9 @@ describe("room lobby, through the real Worker + Durable Object", () => {
     expect(state.mode).toBe("lobby");
     // The real @hubbub/games-manifest catalog, not a stub. Compared to the manifest rather than
     // `> 0`: a checkout without sibling game repos has only the two unbundled core games, which
-    // the production catalogue deliberately omits.
-    expect(state.games.length).toBe(SANDBOX_GAME_IDS.filter((id) => id in GAME_LOGICS).length);
+    // the production catalogue deliberately omits. Debug games stay hidden until the room opts in.
+    const listed = SANDBOX_GAME_IDS.filter((id) => id in GAME_LOGICS && !GAME_LOGICS[id].meta.debug);
+    expect(state.games.map((g: any) => g.id).sort()).toEqual([...listed].sort());
 
     const p2 = await attach(code);
     p2.ws.send(JSON.stringify({ t: "joinRoom", name: "Mira", colorId: 1, avatarId: "🐶" }));

@@ -18,4 +18,9 @@ describe("production catalogue", () => {
   it.skipIf(!("tap-race" in GAME_LOGICS))("keeps a bundled sibling game", () => {
     expect(ids).toContain("tap-race");
   });
+
+  // Kept in the catalogue (so the room can launch it once debug games are on), only flagged.
+  it.skipIf(!("tap-race" in GAME_LOGICS))("flags tap-race as a debug game", () => {
+    expect(catalog.summaries.find((s) => s.id === "tap-race")?.debug).toBe(true);
+  });
 });

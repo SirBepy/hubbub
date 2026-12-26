@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import type { InputLegendEntry } from "@hubbub/sdk/input";
 import { sfx } from "@hubbub/sdk/sfx";
 import { InputLegendTray } from "./InputLegendTray";
-import { TVSettings } from "./TVSettings";
+import { TVSettings, type SettingsToggle } from "./TVSettings";
 
 /**
  * Fluid full-viewport TV container: felt ground gradient + dot texture, sets
@@ -12,7 +12,16 @@ import { TVSettings } from "./TVSettings";
  * The input legend hangs here rather than on each screen, so every TV surface picks it up at
  * once and none of them hardcodes a per-screen string.
  */
-export function TVStage({ children, inputLegend }: { children: ReactNode; inputLegend?: InputLegendEntry[] }) {
+export function TVStage({
+  children,
+  inputLegend,
+  settingsToggles,
+}: {
+  children: ReactNode;
+  inputLegend?: InputLegendEntry[];
+  /** Extra on/off rows for the corner settings panel. */
+  settingsToggles?: SettingsToggle[];
+}) {
   // Any click or key on the TV page counts as the user gesture Chrome's autoplay policy wants -
   // wiring it once here means no individual screen has to remember to unlock sound itself.
   useEffect(() => sfx.installAutoUnlock(), []);
@@ -43,7 +52,7 @@ export function TVStage({ children, inputLegend }: { children: ReactNode; inputL
       >
         {children}
         <InputLegendTray entries={inputLegend ?? []} />
-        <TVSettings />
+        <TVSettings toggles={settingsToggles} />
       </div>
     </div>
   );

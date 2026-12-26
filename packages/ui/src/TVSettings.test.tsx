@@ -173,3 +173,28 @@ describe("TVSettings volume row", () => {
     expect(sfx.volume).toBeGreaterThan(0);
   });
 });
+
+describe("TVSettings toggle rows", () => {
+  it("renders no switch unless a toggle is passed", () => {
+    render(<TVSettings />);
+    fireEvent.click(gear());
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("renders a passed toggle as a labelled switch that reports the flipped value", () => {
+    const onChange = vi.fn();
+    render(<TVSettings toggles={[{ label: "Show debug games", checked: false, onChange }]} />);
+    fireEvent.click(gear());
+    const toggle = screen.getByRole("switch", { name: "Show debug games" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("closes on Escape from the switch too", () => {
+    render(<TVSettings toggles={[{ label: "Show debug games", checked: true, onChange: vi.fn() }]} />);
+    fireEvent.click(gear());
+    fireEvent.keyDown(screen.getByRole("switch"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

@@ -26,6 +26,9 @@ export interface GameMeta {
   /** width/height. Omit for fluid layout (default); set only when the game needs a fixed
    * frame (3D, a racer) - the screen app letterboxes to this ratio. Never a pixel size. */
   aspectRatio?: number;
+  /** A test/debug fixture, not a real game: hidden from every game list until the room turns on
+   * "Show debug games". The manifest generator sets it per game, so a game repo need not. */
+  debug?: boolean;
 }
 
 /** One player's final placing. Tied players share a `position` and consume the places below it,

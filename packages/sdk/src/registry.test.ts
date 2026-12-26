@@ -36,6 +36,16 @@ describe("gameSummaries", () => {
     expect(gameSummaries(reg)[0].aspectRatio).toBe(16 / 9);
   });
 
+  it("propagates the debug flag from meta, and leaves it off for a game that omits it", () => {
+    const reg: GameRegistry = {
+      a: { ...fake("Fixture", 1), meta: { name: "Fixture", minPlayers: 1, debug: true } },
+      b: fake("Real", 1),
+    };
+    const [a, b] = gameSummaries(reg);
+    expect(a.debug).toBe(true);
+    expect(b.debug).toBeUndefined();
+  });
+
   it("leaves aspectRatio undefined for a fluid game that omits it", () => {
     const reg: GameRegistry = { a: fake("Alpha", 2, 2) };
     expect(gameSummaries(reg)[0].aspectRatio).toBeUndefined();

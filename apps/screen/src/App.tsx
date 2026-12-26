@@ -14,6 +14,7 @@ import {
   SandboxUnavailableScreen,
   colorHex,
   type GameTopBarPlayer,
+  type SettingsToggle,
 } from "@hubbub/ui";
 import { getSettingsSchema } from "./game";
 import { useScreenAuthority } from "./use-screen-authority";
@@ -25,8 +26,10 @@ import { ConfigPanel } from "./config-panel";
 import { SERVER_URL, CONTROLLER_URL, STUN_URL, SANDBOX_URL } from "./config";
 import { formatHostLabel } from "./format-host-label";
 import { loadScreenSession, saveScreenSession, clearScreenSession } from "./screen-session";
+import { loadShowDebugGames, saveShowDebugGames } from "./debug-games-pref";
 
 const HOST_LABEL = formatHostLabel(CONTROLLER_URL);
+const tvStorage = () => localStorage;
 
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
@@ -109,7 +112,12 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       // room's screen instead of the TV sitting on a lobby nobody can reach. A reattach already
       // holds it, so a drop before roomCreated arrives still has one to present.
       let screenToken = knownToken;
-      const offReconnect = t.onReconnect(() => t.send({ t: "attachScreen", token: screenToken }));
+      // No showDebugGames on a reattach: the room already has one, and the host's phone may have
+      // changed it while this TV was offline, which this TV's saved copy would silently undo. A
+      // drop before the first roomCreated holds no token yet, so that attach is still the first.
+      const offReconnect = t.onReconnect(() =>
+        t.send(screenToken ? { t: "attachScreen", token: screenToken } : { t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) }),
+      );
       const offMessage = t.onMessage((msg) => {
         if (msg.t === "roomCreated") {
           screenToken = msg.screenToken;
@@ -118,6 +126,9 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           QRCode.toDataURL(`${CONTROLLER_URL}/?room=${msg.code}`).then(setQr);
         } else if (msg.t === "roomState") {
           if (msg.mode !== "configuring") setSetupError(null);
+          // The room's value is the truth (a fresh room took this TV's on attach), so the TV keeps
+          // whatever it says, including a toggle made on the host's phone.
+          if (msg.showDebugGames !== undefined) saveShowDebugGames(tvStorage, msg.showDebugGames);
           const ids = new Set(msg.players.map((p) => p.id));
           latestPlayers = msg.players;
           if (msg.mode === "in-game" && rosterIdsChanged(prevPlayerIds, ids)) {
@@ -138,6 +149,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
             suggestions: msg.suggestions,
             config: msg.config ?? null,
             inputLegend: msg.inputLegend ?? [],
+            showDebugGames: msg.showDebugGames ?? false,
           });
         } else if (msg.t === "gameState") {
           // This is the relay echoing the screen's own push. The sandbox frame renders from its
@@ -209,7 +221,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         transportRef.current = t;
         await t.connect();
         off = wire(t);
-        t.send({ t: "attachScreen" });
+        t.send({ t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) });
       } catch {
         if (!cancelled) setConnectError("Couldn't reach the server. Check your connection and refresh.");
       }
@@ -242,12 +254,26 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   const pendingGameId = room?.currentGameId ?? null;
   const pendingSummary = room?.games.find((g) => g.id === pendingGameId) ?? null;
 
+  // Shows the room's value once there is one: it is what the lobby is actually listing. Saved here
+  // as well as on the echo, so the choice holds for this TV's next fresh room even if no echo comes.
+  const showDebugGames = room?.showDebugGames ?? loadShowDebugGames(tvStorage);
+  const settingsToggles: SettingsToggle[] = [
+    {
+      label: "Show debug games",
+      checked: showDebugGames,
+      onChange: (on) => {
+        saveShowDebugGames(tvStorage, on);
+        transportRef.current?.send({ t: "setShowDebugGames", on });
+      },
+    },
+  ];
+
   // Outranks every other in-game branch: once a game has died, nothing about it should keep
   // rendering, least of all its own last frame looking merely paused.
   if (failedGameId) {
     const failedSummary = room?.games.find((g) => g.id === failedGameId) ?? null;
     return (
-      <TVStage inputLegend={room?.inputLegend}>
+      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
         <GameFailedScreen gameName={failedSummary?.name ?? "Game"} identityColors={failedSummary?.identityColors} />
       </TVStage>
     );
@@ -255,7 +281,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
 
   if (room?.mode === "in-game" && SANDBOX_ORIGIN_ERROR) {
     return (
-      <TVStage inputLegend={room?.inputLegend}>
+      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
         <SandboxUnavailableScreen />
       </TVStage>
     );
@@ -290,7 +316,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);
       return (
-        <TVStage inputLegend={room?.inputLegend}>
+        <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
           <EndOfRoundScreen
             gameName={pendingSummary?.name ?? "Game"}
             roundLabel="Results"
@@ -313,7 +339,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     }));
 
     return (
-      <TVStage inputLegend={room?.inputLegend}>
+      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
         <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <div
             className="hb-anim-enter"
@@ -365,7 +391,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     const schema = getSettingsSchema(room.config.gameId) ?? [];
     const gameName = room.games.find((g) => g.id === room.config!.gameId)?.name ?? "";
     return (
-      <TVStage inputLegend={room?.inputLegend}>
+      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
         {/* Plain fade, not a second choreography: the lobby-to-game beat already opened the box. */}
         <div className="hb-anim-enter" style={{ flex: 1, minHeight: 0, display: "flex", animation: "hb-fade-in 200ms ease-out 1 both" }}>
         <ConfigPanel
@@ -385,7 +411,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   // Zero players: hero screen instead of the lobby. First join flips this for good.
   if ((room?.players.length ?? 0) === 0) {
     return (
-      <TVStage inputLegend={room?.inputLegend}>
+      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
         <Hero code={code} qr={qr} error={connectError ?? undefined} />
         {preplayCorner}
       </TVStage>
@@ -393,7 +419,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   }
 
   return (
-    <TVStage inputLegend={room?.inputLegend}>
+    <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
       <Lobby
         code={code}
         qr={qr}

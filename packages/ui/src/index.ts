@@ -67,4 +67,4 @@ export { hostLabelFontScale } from "./host-label-scale";
 export { transitionView } from "./transition";
 export { vibrate, prefersReducedMotion, useInjectedStyles } from "./motion";
 
-export { TVSettings } from "./TVSettings";
+export { TVSettings, type SettingsToggle } from "./TVSettings";

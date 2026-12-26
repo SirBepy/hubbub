@@ -15,5 +15,7 @@ export function gameSummaries(registry: GameRegistry): GameSummary[] {
     description: game.meta.description,
     identityColors: game.meta.identityColors,
     aspectRatio: game.meta.aspectRatio,
+    // Omitted rather than `debug: false`, so a real game's summary stays exactly what it was.
+    ...(game.meta.debug ? { debug: true } : {}),
   }));
 }

@@ -33,7 +33,7 @@ describe("screen socket reconnect", () => {
   it("reattaches to the same room with its screen token once a dropped socket reopens", async () => {
     const { App } = await import("./App");
     render(<App />);
-    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen" }), { timeout: 10000 });
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
     const t = harness.last!;
     t.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" });
 

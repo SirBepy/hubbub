@@ -694,4 +694,105 @@ describe("Room", () => {
       expect(on.lines).toContain("[TDP4] state pushed gameId=counter");
     });
   });
+
+  describe("debug games", () => {
+    // The debug fixture sits between two real games so an index-based slip (cursor over the full
+    // list instead of the visible one) lands on the wrong game and fails loudly.
+    const WITH_DEBUG: GameSummary[] = [
+      { id: "counter", name: "Counter", minPlayers: 1 },
+      { id: "fixture", name: "Fixture", minPlayers: 1, debug: true },
+      { id: "solo", name: "Solo", minPlayers: 1 },
+    ];
+    const debugCatalog = () => fakeCatalog({ summaries: WITH_DEBUG });
+    const ids = (out: Outbound[]) => findAll(out, "roomState").games.map((g: GameSummary) => g.id);
+
+    async function lobbyRoom() {
+      const room = Room.create("DBG1", debugCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c2", join("Bo"), 0);
+      return room;
+    }
+
+    it("hides debug games from the lobby list by default", async () => {
+      const room = Room.create("DBG1", debugCatalog(), fakeTokens());
+      const out = await room.handleMessage("s", { t: "attachScreen" }, 0);
+      expect(ids(out)).toEqual(["counter", "solo"]);
+      expect(findAll(out, "roomState").showDebugGames).toBe(false);
+    });
+
+    it("takes the screen's saved preference on attach", async () => {
+      const room = Room.create("DBG1", debugCatalog(), fakeTokens());
+      const out = await room.handleMessage("s", { t: "attachScreen", showDebugGames: true }, 0);
+      expect(ids(out)).toEqual(["counter", "fixture", "solo"]);
+      expect(findAll(out, "roomState").showDebugGames).toBe(true);
+    });
+
+    it("moves the cursor over the visible list only, so a hidden game is never launched", async () => {
+      const room = await lobbyRoom();
+      await room.handleMessage("c1", { t: "lobbyNav", dir: "right" }, 0);
+      const launch = findConn(await room.handleMessage("c1", { t: "lobbyConfirm" }, 0), "s", "gameLaunch");
+      expect(launch.gameId).toBe("solo");
+    });
+
+    it("rejects a suggestion for a hidden debug game", async () => {
+      const room = await lobbyRoom();
+      expect(await room.handleMessage("c2", { t: "suggestGame", gameId: "fixture" }, 0)).toEqual([]);
+    });
+
+    it("lets the host turn debug games on and launch one", async () => {
+      const room = await lobbyRoom();
+      const out = await room.handleMessage("c1", { t: "setShowDebugGames", on: true }, 0);
+      expect(ids(out)).toEqual(["counter", "fixture", "solo"]);
+      await room.handleMessage("c1", { t: "lobbyNav", dir: "right" }, 0);
+      const launch = findConn(await room.handleMessage("c1", { t: "lobbyConfirm" }, 0), "s", "gameLaunch");
+      expect(launch.gameId).toBe("fixture");
+    });
+
+    it("lets the screen toggle it, but not a non-host controller", async () => {
+      const room = await lobbyRoom();
+      expect(await room.handleMessage("c2", { t: "setShowDebugGames", on: true }, 0)).toEqual([]);
+      expect(room.snapshot().showDebugGames).toBe(false);
+      const out = await room.handleMessage("s", { t: "setShowDebugGames", on: true }, 0);
+      expect(findAll(out, "roomState").showDebugGames).toBe(true);
+    });
+
+    it("keeps the cursor on the same game across a toggle, and drops a hidden game's suggestion", async () => {
+      const room = await lobbyRoom();
+      await room.handleMessage("c1", { t: "setShowDebugGames", on: true }, 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 2 }, 0); // solo
+      await room.handleMessage("c2", { t: "suggestGame", gameId: "fixture" }, 0);
+      const out = await room.handleMessage("c1", { t: "setShowDebugGames", on: false }, 0);
+      const state = findAll(out, "roomState");
+      expect(state.games[state.cursorIndex].id).toBe("solo");
+      expect(state.suggestions).toEqual([]);
+
+      // Focused on the debug game itself when it disappears: the cursor stays in range.
+      await room.handleMessage("c1", { t: "setShowDebugGames", on: true }, 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 1 }, 0);
+      const hidden = findAll(await room.handleMessage("c1", { t: "setShowDebugGames", on: false }, 0), "roomState");
+      expect(hidden.cursorIndex).toBeLessThan(hidden.games.length);
+    });
+
+    it("keeps a running debug game in the list when the setting goes off mid-game", async () => {
+      const room = await lobbyRoom();
+      await room.handleMessage("c1", { t: "setShowDebugGames", on: true }, 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 1 }, 0);
+      await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      const state = findAll(await room.handleMessage("s", { t: "setShowDebugGames", on: false }, 0), "roomState");
+      expect(state.currentGameId).toBe("fixture");
+      expect(ids([{ to: "all", msg: state }])).toContain("fixture");
+    });
+
+    it("survives a snapshot round trip, and defaults off for a snapshot taken before the flag existed", async () => {
+      const room = await lobbyRoom();
+      await room.handleMessage("c1", { t: "setShowDebugGames", on: true }, 0);
+      const revived = Room.fromSnapshot(JSON.parse(JSON.stringify(room.snapshot())), debugCatalog(), fakeTokens());
+      expect(revived.snapshot().showDebugGames).toBe(true);
+
+      const { showDebugGames: _drop, ...legacy } = room.snapshot();
+      const old = Room.fromSnapshot(legacy as any, debugCatalog(), fakeTokens());
+      expect(old.snapshot().showDebugGames).toBe(false);
+    });
+  });
 });

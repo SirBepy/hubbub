@@ -28,6 +28,9 @@ export const GameSummarySchema = z.object({
   // width/height. Bounded to reject garbage (0, negative, NaN, Infinity) at the boundary;
   // 0.2-5 comfortably spans portrait phone-ish to ultra-wide.
   aspectRatio: z.number().positive().finite().min(0.2).max(5).optional(),
+  // A test/debug fixture. The relay already leaves these out of `games` unless the room's
+  // showDebugGames is on (or one is the game already running), so a client never filters on it.
+  debug: z.boolean().optional(),
 });
 export type GameSummary = z.infer<typeof GameSummarySchema>;
 
@@ -63,7 +66,12 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   // Object is addressed by name at connect time, so the code must be known before any message.
   // token: the screenToken from a prior roomCreated, for a reload to reattach as the same
   // screen rather than a stranger with the room code taking it over. Absent on a first attach.
-  z.object({ t: z.literal("attachScreen"), token: z.string().optional() }),
+  // showDebugGames: the TV's saved "Show debug games" setting, applied before the attach's own
+  // roomState goes out so the lobby never flashes the wrong list.
+  z.object({ t: z.literal("attachScreen"), token: z.string().optional(), showDebugGames: z.boolean().optional() }),
+  // Host's phone or the room's screen. The setting lives with the TV, which persists whatever
+  // roomState.showDebugGames says, so either device's toggle survives a TV refresh.
+  z.object({ t: z.literal("setShowDebugGames"), on: z.boolean() }),
   z.object({ t: z.literal("joinRoom"), ...IdentitySchema.shape, token: z.string().optional() }),
   z.object({ t: z.literal("setIdentity"), ...IdentitySchema.shape }),
   z.object({ t: z.literal("lobbyNav"), dir: z.enum(["up", "down", "left", "right"]) }),
@@ -119,6 +127,7 @@ export const ServerMessageSchema = z.discriminatedUnion("t", [
     suggestions: z.array(SuggestionSchema),
     config: RoomConfigSchema.nullable().optional(),
     inputLegend: InputLegendSchema.optional(),
+    showDebugGames: z.boolean().optional(),
   }),
   z.object({ t: z.literal("gameState"), gameId: z.string(), state: z.unknown() }),
   // Server -> screen only: setup() already ran server-side; the screen calls init() itself

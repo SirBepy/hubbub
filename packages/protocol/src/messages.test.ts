@@ -108,6 +108,27 @@ describe("protocol messages", () => {
     expect(parseClientMessage(JSON.stringify(bare))).toEqual(bare);
   });
 
+  it("keeps a GameSummary's debug flag through the wire schema", () => {
+    const raw = { id: "tap-race", name: "Tap Race", minPlayers: 1, debug: true };
+    expect(GameSummarySchema.parse(raw)).toEqual(raw);
+  });
+
+  it("parses the show-debug-games toggle and the screen's attach-time preference", () => {
+    const toggle = { t: "setShowDebugGames", on: true };
+    const attach = { t: "attachScreen", token: "abc", showDebugGames: false };
+    expect(parseClientMessage(JSON.stringify(toggle))).toEqual(toggle);
+    expect(parseClientMessage(JSON.stringify(attach))).toEqual(attach);
+    expect(() => parseClientMessage(JSON.stringify({ t: "setShowDebugGames" }))).toThrow();
+  });
+
+  it("carries showDebugGames on roomState", () => {
+    const raw = {
+      t: "roomState", players: [], hostId: null, mode: "lobby", currentGameId: null,
+      cursorIndex: 0, games: [], suggestions: [], showDebugGames: true,
+    };
+    expect(parseServerMessage(JSON.stringify(raw))).toEqual(raw);
+  });
+
   it("accepts a GameSummary omitting aspectRatio", () => {
     const raw = { id: "ttt", name: "Tic-Tac-Toe", minPlayers: 2, maxPlayers: 2 };
     expect(GameSummarySchema.parse(raw).aspectRatio).toBeUndefined();

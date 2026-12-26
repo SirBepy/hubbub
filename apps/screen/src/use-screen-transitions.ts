@@ -13,6 +13,7 @@ export interface RoomState {
   suggestions: Suggestion[];
   config: RoomConfig | null;
   inputLegend: InputLegendEntry[];
+  showDebugGames: boolean;
 }
 
 /** Owns the three pieces of state that decide which top-level branch App.tsx renders (room,

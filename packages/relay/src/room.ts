@@ -73,6 +73,9 @@ export interface RoomSnapshot {
   // Minted on the first attachScreen (mirrors a player's join() token), null until then.
   // A later attachScreen must present it to reattach - see the handler below.
   screenToken: string | null;
+  // Off hides every debug-flagged game from the lobby. cursorIndex and every lobby message index
+  // into that visible list, never into catalog.summaries.
+  showDebugGames: boolean;
 }
 
 // Guards against timing side channels on token comparison. Length is checked first (not
@@ -126,6 +129,7 @@ export class Room {
       inputLegend: null,
       screenConnId: null,
       screenToken: null,
+      showDebugGames: false,
     }, logger);
     logger.info(`[${code}] room created`);
     return room;
@@ -139,6 +143,7 @@ export class Room {
       ...snapshot,
       inputLegend: snapshot.inputLegend ?? null,
       failedGameId: snapshot.failedGameId ?? null,
+      showDebugGames: snapshot.showDebugGames ?? false,
     }, logger);
   }
 
@@ -198,6 +203,7 @@ export class Room {
       if (this.data.screenConnId && this.data.screenConnId !== connId) this.forgetConn(this.data.screenConnId);
       this.data.connections[connId] = { role: "screen" };
       this.data.screenConnId = connId;
+      if (msg.showDebugGames !== undefined) this.setShowDebugGames(msg.showDebugGames);
       return [
         { to: "conn", connId, msg: { t: "roomCreated", code: this.data.code, screenToken } },
         ...this.broadcastRoomState(),
@@ -252,7 +258,7 @@ export class Room {
         this.data.inputLegend = next;
         return this.broadcastRoomState();
       }
-      const count = this.catalog.summaries.length;
+      const count = this.visibleGames().length;
       if (msg.t === "lobbyNav") {
         if (this.data.mode !== "lobby") return [];
         this.moveCursor(msg.dir, count);
@@ -265,7 +271,7 @@ export class Room {
       }
       if (msg.t === "lobbyConfirm") {
         if (this.data.mode !== "lobby") return [];
-        const summary = this.catalog.summaries[this.data.cursorIndex];
+        const summary = this.visibleGames()[this.data.cursorIndex];
         if (!summary) return [];
         return this.launch(summary.id, msg.options, connId, now);
       }
@@ -293,10 +299,19 @@ export class Room {
       return this.launch(summary.id, this.data.lastOptions, connId, now);
     }
 
+    if (msg.t === "setShowDebugGames") {
+      const isScreen = conn?.role === "screen" && this.data.screenConnId === connId;
+      const isHost = !!conn?.playerId && this.data.hostId === conn.playerId;
+      if (!isScreen && !isHost) return [];
+      if (msg.on === this.data.showDebugGames) return [];
+      this.setShowDebugGames(msg.on);
+      return this.broadcastRoomState();
+    }
+
     if (msg.t === "suggestGame") {
       if (!conn?.playerId || this.data.mode !== "lobby") return [];
       if (this.limited("suggestGame", connId, now, UI_ACTION_LIMIT)) return [];
-      if (!this.catalog.summaries.some((s) => s.id === msg.gameId)) return [];
+      if (!this.visibleGames().some((s) => s.id === msg.gameId)) return [];
       if (!this.data.players[conn.playerId]) return [];
       if (this.data.suggestions[conn.playerId] === msg.gameId) delete this.data.suggestions[conn.playerId];
       else this.data.suggestions[conn.playerId] = msg.gameId;
@@ -306,7 +321,7 @@ export class Room {
     if (msg.t === "configStart") {
       if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
       if (this.data.mode !== "lobby") return [];
-      const summary = this.catalog.summaries[this.data.cursorIndex];
+      const summary = this.visibleGames()[this.data.cursorIndex];
       if (!summary) return [];
       const schema = this.catalog.settingsSchema(summary.id);
       if (!schema) return this.launch(summary.id, undefined, connId, now);
@@ -559,6 +574,37 @@ export class Room {
     this.data.cursorIndex = Math.min(count - 1, Math.max(0, index));
   }
 
+  /** The lobby's list. Launch, rematch and failure lookups read catalog.summaries instead, so a
+   * debug game already running is not orphaned by someone turning the setting off mid-game. */
+  private visibleGames() {
+    return this.data.showDebugGames ? this.catalog.summaries : this.catalog.summaries.filter((s) => !s.debug);
+  }
+
+  /** What roomState lists. Clients look the running or configuring game up in `games` for its name,
+   * colours and aspect ratio, so a debug game hidden mid-game rides along at the END: the lobby
+   * cursor's indices into the visible prefix stay valid. */
+  private listedGames() {
+    const visible = this.visibleGames();
+    if (this.data.mode === "lobby") return visible;
+    const activeId = this.data.mode === "configuring" ? this.data.config?.gameId : this.data.currentGameId;
+    if (!activeId || visible.some((s) => s.id === activeId)) return visible;
+    const active = this.catalog.summaries.find((s) => s.id === activeId);
+    return active ? [...visible, active] : visible;
+  }
+
+  /** The list's indices shift when debug games appear or vanish, so the cursor follows the game
+   * it was on, and a vote for a game nobody can now see is dropped. */
+  private setShowDebugGames(on: boolean): void {
+    const focusedId = this.visibleGames()[this.data.cursorIndex]?.id;
+    this.data.showDebugGames = on;
+    const visible = this.visibleGames();
+    const index = visible.findIndex((s) => s.id === focusedId);
+    this.data.cursorIndex = index >= 0 ? index : Math.min(Math.max(0, visible.length - 1), this.data.cursorIndex);
+    for (const [playerId, gameId] of Object.entries(this.data.suggestions)) {
+      if (!visible.some((s) => s.id === gameId)) delete this.data.suggestions[playerId];
+    }
+  }
+
   /** Read through the author check on every broadcast, so a host that drops or hands the room on
    * takes its legend with it without every mutation site having to remember. */
   private liveInputLegend(): InputLegendEntry[] | undefined {
@@ -575,10 +621,11 @@ export class Room {
       mode: this.data.mode,
       currentGameId: this.data.currentGameId,
       cursorIndex: this.data.cursorIndex,
-      games: this.catalog.summaries,
+      games: this.listedGames(),
       suggestions: Object.entries(this.data.suggestions).map(([playerId, gameId]) => ({ gameId, playerId })),
       config: this.data.config,
       inputLegend: this.liveInputLegend(),
+      showDebugGames: this.data.showDebugGames,
     };
     return [{ to: "all", msg }];
   }

@@ -15,6 +15,7 @@ export type RoomState = {
   games: GameSummary[];
   suggestions: Suggestion[];
   config: RoomConfig | null;
+  showDebugGames?: boolean;
 };
 export type GameSlot = { gameId: string; state: any };
 

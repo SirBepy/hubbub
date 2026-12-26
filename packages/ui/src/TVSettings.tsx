@@ -8,16 +8,23 @@ import { sfx } from "@hubbub/sdk/sfx";
 /** Where the volume lands when the user un-mutes from a slider they had dragged to zero. */
 const RESTORED_VOLUME = 1;
 
+/** An on/off row the host app adds to the panel; ui stays ignorant of what it controls. */
+export interface SettingsToggle {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
 /**
- * Bottom-right settings button on every TV surface. Opens a compact panel; volume is its only
- * row today, and `SettingsRow` is the seam for the next one.
+ * Bottom-right settings button on every TV surface. Opens a compact panel: volume always, then
+ * any `toggles` the app passes in.
  *
  * Sound unlock does not live here: TVStage installs a page-wide gesture listener that stays until
  * the AudioContext is actually running, so the first gesture that unlocks it can be a click or key
  * anywhere. The explicit `sfx.unlock()` calls below only make sure that using this panel counts as
  * a gesture too.
  */
-export function TVSettings() {
+export function TVSettings({ toggles = [] }: { toggles?: SettingsToggle[] } = {}) {
   const [open, setOpen] = useState(false);
   const [, forceRender] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -50,6 +57,9 @@ export function TVSettings() {
         <div id={panelId} role="dialog" aria-label="Settings" style={panel}>
           <h2 style={panelTitle}>Settings</h2>
           <VolumeRow />
+          {toggles.map((t) => (
+            <ToggleRow key={t.label} toggle={t} />
+          ))}
         </div>
       ) : null}
       <button
@@ -149,6 +159,26 @@ function VolumeRow() {
   );
 }
 
+/** Label beside the control rather than above it: a switch is narrow, and a row reads as one line. */
+function ToggleRow({ toggle }: { toggle: SettingsToggle }) {
+  const inputId = useId();
+  return (
+    <div style={toggleRow}>
+      <label htmlFor={inputId} style={rowLabel}>
+        {toggle.label}
+      </label>
+      <input
+        id={inputId}
+        type="checkbox"
+        role="switch"
+        checked={toggle.checked}
+        onChange={(event) => toggle.onChange(event.currentTarget.checked)}
+        style={switchInput}
+      />
+    </div>
+  );
+}
+
 const SLIDER_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
 const root: CSSProperties = {
@@ -216,6 +246,21 @@ const rowLabel: CSSProperties = {
   fontSize: "calc(var(--u)*.86)",
   fontWeight: 600,
   color: "var(--text-secondary)",
+};
+
+const toggleRow: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "calc(var(--u)*.5)", minHeight: 44 };
+
+// Native checkbox in the product accent, same reasoning as the range below: the platform owns
+// focus, keyboard and the checked state.
+const switchInput: CSSProperties = {
+  flex: "none",
+  width: "calc(var(--u)*1.1)",
+  height: "calc(var(--u)*1.1)",
+  minWidth: 22,
+  minHeight: 22,
+  margin: 0,
+  accentColor: "var(--accent)",
+  cursor: "pointer",
 };
 
 const volumeControl: CSSProperties = { display: "flex", alignItems: "center", gap: "calc(var(--u)*.3)" };

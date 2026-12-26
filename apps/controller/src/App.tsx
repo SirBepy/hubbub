@@ -133,6 +133,8 @@ function ControllerApp({ initialCode }: { initialCode?: string } = {}) {
         <MenuScreen
           me={me}
           isHost={isHost}
+          showDebugGames={room.showDebugGames ?? false}
+          onShowDebugGames={(on) => transportRef.current?.send({ t: "setShowDebugGames", on })}
           onClose={() => openView(null)}
           onShare={() => openView("share")}
           onPassRemote={() => openView("passRemote")}
