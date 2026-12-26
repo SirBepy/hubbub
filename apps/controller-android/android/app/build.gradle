@@ -12,7 +12,8 @@ android {
         applicationId "dev.sirbepy.hubbub"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // CI passes the run number, so every published APK installs over the previous one.
+        // CI passes its run number (plus an optional offset), so every published APK installs over
+        // the previous one and Google Play, which refuses a code it has seen, takes every bundle.
         versionCode((System.getenv("HUBBUB_VERSION_CODE") ?: "1").toInteger())
         versionName(System.getenv("HUBBUB_VERSION_NAME") ?: "0.1.0-dev")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

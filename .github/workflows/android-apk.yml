@@ -2,7 +2,9 @@ name: android-apk
 
 # Builds the Capacitor-wrapped phone controller (apps/controller-android) into an installable APK,
 # boots it on an emulator to prove it reaches the join screen, then publishes it. docs/android.md
-# covers the signing secrets and why the project is laid out the way it is.
+# covers the signing secrets and why the project is laid out the way it is. With the release key
+# it also builds the Play app bundle, and on a v* tag or a manual run uploads that to Google Play's
+# internal testing track (the play job; account setup in docs/android-play.md).
 on:
   push:
     branches: [develop, main]
@@ -20,6 +22,10 @@ on:
         description: "Branch to take each game from (main = released, develop = current work)"
         default: main
         type: string
+      play:
+        description: "Also upload the app bundle to Google Play internal testing"
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -31,6 +37,7 @@ concurrency:
 
 env:
   APK_NAME: hubbub-controller.apk
+  AAB_NAME: hubbub-controller.aab
 
 jobs:
   build:
@@ -38,6 +45,7 @@ jobs:
     outputs:
       signed: ${{ steps.apk.outputs.signed }}
       version-name: ${{ steps.version.outputs.name }}
+      version-code: ${{ steps.version.outputs.code }}
     steps:
       # Same sibling layout as deploy.yml: games-manifest links to ../../../hubbub-game-*, and each
       # game links back to ../hubbub/packages/*, so the platform must sit in a dir named "hubbub".
@@ -138,11 +146,19 @@ jobs:
         working-directory: hubbub/apps/controller-android
         run: npx cap sync android
 
+      # Google Play refuses any version code it has seen before, so the code is this workflow's run
+      # number, which only grows. Every APK and app bundle shares the sequence, so a sideloaded
+      # build and a Play build never collide either. The optional ANDROID_VERSION_CODE_OFFSET repo
+      # variable lifts the sequence above codes already uploaded if this workflow is ever renamed
+      # or recreated, which restarts its run numbers at 1.
       - name: Version
         id: version
+        env:
+          OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then name="${GITHUB_REF_NAME#v}"; else name="0.1.${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"; fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((GITHUB_RUN_NUMBER + OFFSET))" >> "$GITHUB_OUTPUT"
 
       # Without the release keystore the debug build is the fallback. Its key is the runner's
       # auto-generated debug keystore, cached under a fixed key so successive runs reuse it and a
@@ -163,7 +179,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          HUBBUB_VERSION_CODE: ${{ github.run_number }}
+          HUBBUB_VERSION_CODE: ${{ steps.version.outputs.code }}
           HUBBUB_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           set_count=0
@@ -181,8 +197,11 @@ jobs:
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/hubbub-release.jks"
             # Pasted secrets can carry line breaks, which base64 -d rejects.
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$ANDROID_KEYSTORE_PATH"
-            bash ./gradlew --no-daemon assembleRelease
+            # One gradle run, one key: the APK for sideloading and the app bundle for Play, which
+            # signs the bundle with this key as its upload key (docs/android-play.md).
+            bash ./gradlew --no-daemon assembleRelease bundleRelease
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
+            cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/$AAB_NAME"
             rm -f "$ANDROID_KEYSTORE_PATH"
             echo "signed=release" >> "$GITHUB_OUTPUT"
           else
@@ -196,11 +215,13 @@ jobs:
       - name: Report the signing certificate
         env:
           SIGNED: ${{ steps.apk.outputs.signed }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           fp=$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP/$APK_NAME" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           {
             echo "### Android controller APK"
+            echo "- Version code: ${VERSION_CODE}"
             echo "- Signed with: **${SIGNED}** key"
             echo "- Certificate SHA-256: \`${fp}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -209,6 +230,15 @@ jobs:
         with:
           name: hubbub-controller-apk
           path: ${{ runner.temp }}/${{ env.APK_NAME }}
+          if-no-files-found: error
+
+      # Only a release-signed bundle is any use to Play; the debug fallback has none. This artifact
+      # is also what the very first Play upload, which Google only takes by hand, starts from.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.apk.outputs.signed == 'release'
+        with:
+          name: hubbub-controller-aab
+          path: ${{ runner.temp }}/${{ env.AAB_NAME }}
           if-no-files-found: error
 
   # Installs the built APK on a real emulator and asserts the WebView rendered the join screen,
@@ -299,3 +329,65 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
           gh release upload "$GITHUB_REF_NAME" "apk/${APK_NAME}" --clobber
+
+  # Uploads the app bundle to Google Play's internal testing track on a v* tag or a manual run.
+  # Skips with a notice, never a failure, while Play is not set up: no service account secret, or
+  # no release keystore (so no bundle). docs/android-play.md is the account checklist.
+  play:
+    needs: [build, smoke]
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.play)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Play is set up
+        id: gate
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice title=Google Play upload skipped::The PLAY_SERVICE_ACCOUNT_JSON secret is not set. See docs/android-play.md."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif [ "$SIGNED" != "release" ]; then
+            echo "::notice title=Google Play upload skipped::No release keystore secrets, so there is no signed app bundle. See docs/android.md, Signing."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.gate.outputs.upload == 'true'
+        with:
+          sparse-checkout: play/whatsnew
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.gate.outputs.upload == 'true'
+        with:
+          name: hubbub-controller-aab
+          path: aab
+
+      # r0adkll/upload-google-play v1.1.5. Play refuses an upload for an app that has never had a
+      # release, so the first one is made by hand in Play Console (docs/android-play.md). A
+      # never-published app also only accepts draft releases: the PLAY_RELEASE_STATUS repo
+      # variable switches the status to "draft" until that first release is rolled out.
+      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        if: steps.gate.outputs.upload == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.sirbepy.hubbub
+          releaseFiles: aab/${{ env.AAB_NAME }}
+          tracks: internal
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          releaseName: ${{ needs.build.outputs.version-name }} (${{ needs.build.outputs.version-code }})
+          whatsNewDirectory: play/whatsnew
+
+      - name: Report the Play upload
+        if: steps.gate.outputs.upload == 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version-name }}
+          VERSION_CODE: ${{ needs.build.outputs.version-code }}
+          STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+        run: |
+          {
+            echo "### Google Play"
+            echo "- Uploaded ${VERSION} (version code ${VERSION_CODE}) to the **internal** track as **${STATUS}**"
+          } >> "$GITHUB_STEP_SUMMARY"

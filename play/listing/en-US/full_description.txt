@@ -1,0 +1,25 @@
+Hubbub turns any TV or laptop into a party game console, and every phone in the room into a controller.
+
+One screen shows the game. Everyone else joins from their phone: type the four-letter room code, or scan the QR code on the screen. No console, no extra controllers, no setup for your guests.
+
+HOW IT WORKS
+- Open hubbub.sirbepy.dev on a TV, laptop or any big screen. It shows a room code and a QR code.
+- Open this app on your phone, pick a name and an avatar, and join the room.
+- Vote for a game in the lobby. The host starts it, and your phone becomes the controller for that game.
+
+WHAT YOU GET
+- A growing set of party games: quick strategy duels, music guessing and opinion games for the whole group.
+- Big, simple phone controls built for playing while you watch the screen.
+- Your screen stays awake while you are in a room, so nobody drops out mid-game.
+- Lost Wi-Fi for a moment? Rejoin and keep your seat.
+
+PLAY ON YOUR OWN WI-FI
+Hubbub also runs on a computer on your home network with the Hubbub desktop host. Point the app at that computer's address, or scan its QR code, and play without the cloud.
+
+NO ACCOUNT, NO ADS
+Join as a guest with just a name and an avatar. There are no ads and no in-app purchases.
+
+OPEN SOURCE
+Hubbub is open source under the MIT license.
+
+The camera is used only to scan the room's QR code. Images stay on your phone.

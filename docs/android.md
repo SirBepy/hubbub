@@ -129,10 +129,13 @@ and `adb reverse tcp:5176 tcp:<sandbox port>`, then pick "A host on this Wi-Fi" 
 controller, web, packages or the Android project, on `v*` tags, and by hand:
 
 1. **build:** installs the platform (plus the private games when the App secrets exist), builds
-   `apps/web`, copies it into the Android project, and assembles a release APK when all four
-   keystore secrets are set, otherwise a debug one. The version code is the run number.
+   `apps/web`, copies it into the Android project, and assembles a release APK plus a signed Play
+   app bundle when all four keystore secrets are set, otherwise a debug APK only. The version code
+   is the run number (plus the optional `ANDROID_VERSION_CODE_OFFSET` variable).
 2. **smoke:** boots an API 35 emulator, installs the APK, waits for the welcome screen, then fires
    the join link and checks the app (not a browser) received it. Screenshots are kept as the
    `smoke-screenshots` artifact.
 3. **release:** moves the `latest-android` prerelease to this commit with the new APK, and on a tag
    attaches the APK to that version's release.
+4. **play:** on a tag or a manual run, uploads the app bundle to Google Play's internal testing
+   track, or skips with a notice while Play is not set up. Setup: [android-play.md](android-play.md).
