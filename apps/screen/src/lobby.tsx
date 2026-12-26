@@ -378,7 +378,8 @@ export function Lobby({
               }
             >
               <div style={{ width: "calc(var(--u)*1.9)", margin: "0 auto" }}>
-                <Avatar size={32} colorHex={colorHex(p.colorId)} avatarId={p.avatarId} surface={2} />
+                {/* 1.7u is the old 32px at 1080p, so 4K scales it with the rest of the lobby. */}
+                <Avatar size="calc(var(--u)*1.7)" colorHex={colorHex(p.colorId)} avatarId={p.avatarId} surface={2} />
               </div>
               <span
                 style={{

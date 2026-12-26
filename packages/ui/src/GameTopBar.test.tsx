@@ -34,3 +34,12 @@ describe("GameTopBar chip motion", () => {
     expect((dimmed.parentElement as HTMLElement).className).toContain("hb-anim-deal");
   });
 });
+
+describe("GameTopBar chip size", () => {
+  it("sizes each avatar off --u so a 4K TV scales it with the bar", () => {
+    render(<GameTopBar title="Game" roomCode="ABCD" hostLabel="HUBBUB" players={[player("a", "Ann")]} />);
+    const chip = screen.getByText("Ann").parentElement as HTMLElement;
+    const avatar = chip.firstElementChild?.firstElementChild as HTMLElement;
+    expect(avatar.style.width).toBe("calc(var(--u)*1.5)");
+  });
+});

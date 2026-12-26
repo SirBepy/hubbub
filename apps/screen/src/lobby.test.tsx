@@ -92,6 +92,13 @@ describe("Lobby focus and presence motion", () => {
     expect(chip.style.opacity).toBe("0.32");
   });
 
+  it("sizes the roster avatar off --u so a 4K TV scales it with the panels", () => {
+    render(lobby());
+    const chip = screen.getByText("P1").parentElement as HTMLElement;
+    const avatar = chip.firstElementChild?.firstElementChild as HTMLElement;
+    expect(avatar.style.width).toBe("calc(var(--u)*1.7)");
+  });
+
   it("caps the first-paint chip stagger at 5", () => {
     const players = Array.from({ length: 12 }, (_, i) => player(String(i)));
     render(lobby({ players }));
