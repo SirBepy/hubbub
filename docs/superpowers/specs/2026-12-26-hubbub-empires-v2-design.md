@@ -40,7 +40,7 @@ What the code does NOT do: there is no player list, no turn order, no guessing, 
 
 ## 3. Core rules
 
-**Players:** min 3, `meta.maxPlayers` 12 (the podium row is designed for 12; above that the TV switches to compact podiums, see 10.4).
+**Players:** min 3, `meta.maxPlayers` 20 (raised from 12 on 2026-12-26; how the TV scales is in 13.1).
 
 ### 3.1 Empires, lives and words
 
@@ -72,9 +72,9 @@ The active leader picks a target player and types a word.
 
 ### 3.4 Team modes
 
-`mode` setting: **Solo** (default), **Pairs: fall together**, **Pairs: fall apart**. Both pair modes were requested by Joe on 2026-12-26.
+`mode` setting: **Solo** (default), **Pairs: fall together**, **Pairs: fall apart**. Both pair modes were requested by Joe on 2026-12-26. Superseded the same day by `teamSize` + `teamFall` (13.1): everything below holds for a team of any size, "partner" meaning every teammate.
 
-- **Pairing:** random at the start of Write; the host can reshuffle from the host phone before words are sealed. Odd player count: one team of three.
+- **Pairing:** random, in a Teams step before Write; the host can re-roll there. Uneven counts: see 13.1.
 - **Sharing:** after both partners seal, each partner's phone shows the other's words under "Your partner wrote" (private to that phone, and it stays on the not-your-turn screen). The point is the table talk: partners know which words not to guess and can whisper.
 - **Turns:** a team takes one turn slot in turn order. The input sheet goes to the partners alternately, one turn each; the other phone shows "{partner} has the buzzer".
 - **Fall together:** a team is one empire with two (or three) members who are all leaders of it. When **any** partner's lives reach 0, the whole team is captured.
@@ -154,9 +154,10 @@ Settings are platform `choice` fields (strings, D-pad cyclable, `packages/sdk/sr
 
 | Key | Label | Options | Default | Notes |
 |---|---|---|---|---|
-| `mode` | Mode | Solo, Pairs: fall together, Pairs: fall apart | Solo | Joe, 2026-12-26 (section 3.4). |
-| `wordsPerPlayer` | Words per player | 1, 2, 3, 4, 5 | 3 | Joe's setting. Also each player's lives. 1 = the classic game. |
-| `startingReveals` | Words shown at start | 3, 4, 5, 6, 8, 10, One per player | One per player | Joe's setting. Clamped at runtime to the pool size and to at least 2. |
+| `teamSize` | Players per team (1 = solo) | 1 to 20 | 1 | Replaces `mode` (section 13.1). 1 = solo. |
+| `teamFall` | When a teammate is captured | Only they go, Whole team goes | Only they go | Fall apart / fall together from 3.4, for any team size. Ignored when `teamSize` is 1. |
+| `wordsPerPlayer` | Words per player | 1 to 30 | 3 | Joe's setting. Also each player's lives. 1 = the classic game. |
+| `startingReveals` | Words shown at start | One per player, 2 to 40 | One per player | Joe's setting. Clamped at runtime to the pool size and to at least 2. |
 | `showLives` | Show lives on TV | Off, On | Off | Joe, 2026-12-26: hidden by default "because it adds more chaos, people forget how many lives a person has left". Every phone always shows its own lives (and in pair modes the partner's). |
 | `showAnswers` | Show found answers | Off, On | Off | Joe, 2026-12-26. Off: a found word shows its word and author only during the find moment, then the tile closes to a plain "found" tile. On: found tiles keep the word and the author's avatar. |
 | `host` | Host | Voice and captions, Captions only, Off | Voice and captions | Off silences Barry and hides his bubble; the game plays the same. |
@@ -340,7 +341,7 @@ Forks the builder decided with no one to ask, recorded so a later session does n
 - **Reveal:** 4s per word, 2 passes, fixed.
 - **Fall-together partners:** a captured partner's words stay guessable.
 - **Gone players stay targets:** their words still cost their lives (edge case 2).
-- **Reshuffle** of pairs is allowed only while nobody has sealed their words.
+- **Reshuffle** of teams happens only in the Teams step, before anyone writes (section 13.1).
 - **Late joiners are spectators** until the next game.
 - **The capture that ends the show deals no new word:** the card would land on the results screen.
 - **No forced reveal when only the holder's own words are open.** Forcing one would leak authorship. The holder passes by a bluff (a wrong-author guess hands the buzzer on) or by the timer.
@@ -352,3 +353,18 @@ Forks the builder decided with no one to ask, recorded so a later session does n
 
 **Voice (Phase 4 deferred)**
 - **Barry speaks through the browser's built-in `speechSynthesis` for now, with typed captions.** Piper is not bundled yet. Findings on 2026-12-26: one voice is about 63 MB, over Cloudflare's 25 MiB static-asset file cap (so it needs chunking); the phonemizer espeak-ng is GPL-3; of the English voices, `en_US-joe-medium` is CC0 while alan and ryan are non-commercial. The licence call is Joe's, filed as a todo.
+
+### 13.1 Big rooms: 20 players and any team size (2026-12-26)
+
+Joe asked the same evening for a 14-20 player game where the host picks any team size and any word count. Decided by the builder with no one to ask:
+
+- **`meta.maxPlayers` is 20.** The platform room cap is 32 and the relay's 64 KiB state cap holds 20 players x 30 words with room to spare (tested).
+- **The platform's per-IP join limit was the real cap, and it is now 3 x the room cap (96 a minute).** It was 20 a minute, shared with room creation's number: a 20-phone playthrough had its 20th phone refused (the TV's own socket is a join too). In cloud mode every phone on one home WiFi shares the router's public IP, so the same refusal would hit a real party, and a WiFi drop that makes 14 phones rejoin at once comes close. Room creation keeps its own 20 a minute (`ROOM_CREATE_LIMIT_PER_IP`); failed joins per room code keep 10 a minute. Cost: one IP can now try 96 room codes a minute instead of 20, out of about a million.
+- **The TV's in-game top bar (`GameTopBar`) shrinks its player chips past about 16 players.** At 20 its fixed-width chips overflowed and the clip fell on the first players, the host included. Chips now narrow (names ellipsize), and any overflow left clips the end of the row.
+- **Team size replaces the Solo/Pairs mode.** `teamSize` 1 to 20 plus `teamFall` (only they go / whole team goes). Internally the mode ids stay `solo`, `pairs-apart`, `pairs-together`; the pair rules of 3.4 apply to a team of any size.
+- **Uneven counts:** the game makes as many teams as it needs so none is bigger than the chosen size (at least 2 teams), and sizes differ by at most one, so the last teams are the smaller ones. 14 players at size 4 = 4, 4, 3, 3; 20 at size 3 = six teams of 3 and one of 2. A size of half the room or more gives two teams.
+- **A Teams step before Write** (team modes only): the TV shows "Find your team" with every team's members, phones show "You're on Team N, with ...", and the host taps **Teams look good** or **Re-roll teams**. Re-rolls stop once writing starts.
+- **Words per player 1 to 30, words shown at start 2 to 40 (or one per player).** Every value is clamped when read, so an out-of-range value from an old room still resolves.
+- **Partner words are not sent past 40 per phone** (team words x team size): a big team's phone would carry most of the pool in its private state. Small teams keep the 3.4 behaviour.
+- **TV scale:** past 10 podiums the row splits into two; a team podium shows the team label plus a line of names; the write progress swaps pips for an "x of y" count past 10 words a podium; the board folds found tiles into one "N found" tile when it runs out of room; the overall scoreboard goes compact past 10 rows; results in team modes list teams (rank, members, total points).
+- **Phone writing:** one field that keeps focus, Enter or the add button adds the word as a chip (tap to remove), "x of n" shown, a duplicate is rejected with "You already wrote that one".
