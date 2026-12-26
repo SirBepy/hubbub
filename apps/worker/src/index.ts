@@ -1,17 +1,9 @@
 import { newRoomCode } from "@hubbub/protocol/tokens";
-import { limiterIpKey, roomCodeFromPath } from "@hubbub/relay";
+import { CORS_HEADERS, RATE_LIMIT_MESSAGE, limiterIpKey, roomCodeFromPath } from "@hubbub/relay";
 import type { WorkerEnv } from "./env.js";
 
 export { RoomDO } from "./room-do.js";
 export { RateLimiterDO } from "./rate-limiter-do.js";
-
-// Mirrors apps/server/src/server.ts's CORS_HEADERS - "*" is fine (unauthenticated, no cookies).
-const CORS_HEADERS = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "POST, OPTIONS",
-  "access-control-allow-headers": "content-type",
-};
-const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
 
 // Behind Cloudflare every connection shares the proxy's own address; CF-Connecting-IP carries
 // the real client IP (req.socket.remoteAddress is meaningless here, unlike the Node server).

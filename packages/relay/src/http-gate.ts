@@ -1,6 +1,21 @@
 // The HTTP edge both relays put in front of a room: apps/server (Node, LAN and the desktop host)
 // and apps/worker (Cloudflare). Runtime-agnostic, so neither app keeps its own copy.
 import { isRoomCode } from "@hubbub/protocol";
+import type { RateLimitConfig } from "@hubbub/protocol/rate-limit";
+
+// Real thresholds (design spec "Room codes and abuse"): room creations and join attempts per
+// client IP, and failed joins per room code.
+export const JOIN_LIMIT_PER_IP: RateLimitConfig = { max: 20, windowMs: 60_000 };
+export const JOIN_FAILS_PER_CODE: RateLimitConfig = { max: 10, windowMs: 60_000 };
+export const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
+
+// Cloud deploys serve the web app and the relay from one origin, so CORS only bites in local
+// dev (apps/web on 5175 vs the relay on 7787). "*" is fine: unauthenticated, no cookies.
+export const CORS_HEADERS: Readonly<Record<string, string>> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
 
 /** The room code in a `/room/:code` path (query string already stripped), or null for anything
  * newRoomCode() could not have produced. A malformed percent-escape is "no code", never a thrown

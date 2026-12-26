@@ -6,7 +6,16 @@ import { newToken } from "@hubbub/protocol/tokens";
 import { hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { gameSummaries, type GameRegistry } from "@hubbub/sdk";
 import { getSettingsSchema } from "@hubbub/games-manifest/settings";
-import { createLogger, limiterIpKey, roomCodeFromPath, toCatalog, type LogLevel, type Outbound, type RelayLogger } from "@hubbub/relay";
+import {
+  CORS_HEADERS,
+  JOIN_FAILS_PER_CODE,
+  JOIN_LIMIT_PER_IP,
+  RATE_LIMIT_MESSAGE,
+  createLogger,
+  limiterIpKey,
+  roomCodeFromPath,
+  toCatalog,
+  type LogLevel, type Outbound, type RelayLogger } from "@hubbub/relay";
 import { RoomManager } from "./rooms.js";
 
 // LOG_LEVEL=debug also emits per-gameStatePush lines (noisy for a tickRateHz game); default
@@ -24,12 +33,6 @@ export interface JoinRateLimitOptions {
    * fresh per-IP budget for every attempt. Defaults to the TRUST_PROXY env var. */
   trustProxy?: "cloudflare";
 }
-
-// Real thresholds (design spec "Room codes and abuse"). Injectable so tests can throttle
-// without firing 20+ real messages from the loopback address they all share.
-const DEFAULT_PER_IP: RateLimitConfig = { max: 20, windowMs: 60_000 };
-const DEFAULT_PER_CODE: RateLimitConfig = { max: 10, windowMs: 60_000 };
-const RATE_LIMIT_MESSAGE = "Too many join attempts. Try again shortly.";
 
 // In-memory per-key timestamp lists, reset on restart is fine: rooms are already ephemeral
 // with no persistence layer to match.
@@ -68,9 +71,9 @@ export function createServer(
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   // Separate counters for POST /api/rooms vs the /room/:code upgrade: a screen's own room
   // creation must not eat into the budget the join-flood limiter guards.
-  const ipLimitedCreate = createLimiter(rateLimit.perIp ?? DEFAULT_PER_IP);
-  const ipLimitedJoin = createLimiter(rateLimit.perIp ?? DEFAULT_PER_IP);
-  const codeLimited = createLimiter(rateLimit.perCode ?? DEFAULT_PER_CODE);
+  const ipLimitedCreate = createLimiter(rateLimit.perIp ?? JOIN_LIMIT_PER_IP);
+  const ipLimitedJoin = createLimiter(rateLimit.perIp ?? JOIN_LIMIT_PER_IP);
+  const codeLimited = createLimiter(rateLimit.perCode ?? JOIN_FAILS_PER_CODE);
   const trustProxy = rateLimit.trustProxy ?? (process.env.TRUST_PROXY === "cloudflare" ? "cloudflare" : undefined);
   const rooms = new RoomManager(toCatalog(games, gameSummaries(games), settingsSchema), { next: newToken }, logger);
   // connId -> live socket. Only @hubbub/relay's Room decides WHO is in a room's broadcast set
@@ -94,14 +97,6 @@ export function createServer(
       }
     }
   }
-
-  // Cloud deploys serve the web app and this relay from the same origin, so CORS only bites
-  // in local dev (apps/web on 5175 vs server on 7787). "*" is fine: unauthenticated, no cookies.
-  const CORS_HEADERS = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
-  };
 
   // POST /api/rooms (allocate + return the code) and the /room/:code upgrade gate live on one
   // http.Server in front of the noServer WebSocketServer - a Durable Object is addressed by
