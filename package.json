@@ -21,6 +21,7 @@
     "dev:sandbox:on": "node packages/games-manifest/scripts/sandbox-mode.mjs on",
     "dev:sandbox:off": "node packages/games-manifest/scripts/sandbox-mode.mjs off",
     "prod:local": "node scripts/local-production.mjs",
+    "e2e:phone-scroll": "node apps/controller/e2e/phone-scroll.e2e.mjs",
     "dev:sandbox":"turbo run dev --concurrency=5 --filter=@hubbub/server --filter=@hubbub/web --filter=@hubbub/sandbox-app"
   },
   "devDependencies": {

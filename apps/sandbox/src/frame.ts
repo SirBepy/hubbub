@@ -17,6 +17,8 @@ class FrameError extends Error {}
 // go. Painting into this document instead would put a second error surface on the TV, competing
 // with the shell's own and visible for however long the shell's ready-timeout takes to fire.
 const { port, role } = await awaitBootstrap();
+// frame.html's stylesheet keys its overflow off this: the TV clips, a phone scrolls.
+document.documentElement.dataset.role = role;
 
 try {
   const params = new URLSearchParams(location.search);

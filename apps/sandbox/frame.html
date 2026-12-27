@@ -13,6 +13,12 @@
       }
       body {
         background: transparent;
+      }
+      /* Only the TV clips: nobody scrolls a television. A phone's game view (Split Opinions'
+         eight answers, an end screen's buttons) is often taller than the phone, and the frame
+         is the only scroller that can reach it, since the shell cannot see inside. frame.ts
+         sets the role before the game mounts. */
+      html[data-role="screen"] body {
         overflow: hidden;
       }
     </style>
