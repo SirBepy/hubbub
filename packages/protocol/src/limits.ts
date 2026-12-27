@@ -22,7 +22,7 @@ export const MAX_ID_LENGTH = 64;
 export const MAX_CONFIG_VALUE_LENGTH = 500;
 
 /** Connected players a room admits; a reconnect by token always gets back in, even past it.
- * Well over the largest game's meta.maxPlayers (Split Opinions, 16), so spectators fit too, and
+ * Well over the largest game's meta.maxPlayers (20), so spectators fit too, and
  * small enough that every roomState to every connection stays a few KB. */
 export const ROOM_MAX_PLAYERS = 32;
 
