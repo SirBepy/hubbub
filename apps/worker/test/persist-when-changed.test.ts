@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { env, reset, runInDurableObject } from "cloudflare:test";
 import { createRoom, attach } from "./helpers.js";
+import { ACTIVITY_COALESCE_MS } from "../src/room-do.js";
 
 afterEach(async () => { await reset(); });
 
@@ -34,6 +35,7 @@ describe("storage writes", () => {
       });
     });
 
+    const before = Date.now();
     // Host-only, so the room drops each one without a reply.
     for (let i = 0; i < 50; i++) guest.ws.send(JSON.stringify({ t: "returnToLobby" }));
     // Re-sending the identity the guest already has changes nothing either; its roomState reply
@@ -42,7 +44,11 @@ describe("storage writes", () => {
     await guest.next();
 
     expect(putCount).toBe(0);
-    expect(await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm())).toBeNull();
+    // The guest did use their phone, so their idle clock moved; that rides the lazy activity
+    // window instead of costing a write now.
+    const alarmAt = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
+    expect(alarmAt).not.toBeNull();
+    expect(alarmAt!).toBeGreaterThanOrEqual(before + ACTIVITY_COALESCE_MS);
 
     // A real change still writes straight away.
     guest.ws.send(JSON.stringify({ t: "setIdentity", name: "Mira2", colorId: 1, avatarId: "🐶" }));

@@ -1,8 +1,8 @@
-import type { ClientMessage, ServerMessage } from "./messages.js";
+import { countsAsActivity, type ClientMessage, type ServerMessage } from "./messages.js";
 import type { ClientTransport, ReconnectOptions } from "./transport.js";
 import { WebSocketClientTransport } from "./transport.js";
 import { classifyConnectionTier, type ConnectionTier, type StatsEntryLike } from "./ice-classify.js";
-import { DEFAULT_STUN_URL } from "./constants.js";
+import { ACTIVITY_HEARTBEAT_MS, DEFAULT_STUN_URL } from "./constants.js";
 import { MAX_BLOB_BYTES, MAX_MESSAGE_BYTES, jsonByteLength } from "./limits.js";
 import { ACTION_LIMIT, KeyedLimiter, OFFER_LIMIT, type RateLimitConfig } from "./rate-limit.js";
 
@@ -210,6 +210,8 @@ export class WebRtcClientTransport implements ClientTransport {
   private readonly pingLimiter = new KeyedLimiter(PING_LIMIT);
   private readonly offerLimiter = new KeyedLimiter(OFFER_LIMIT);
   private wsUnsubMessage: () => void = () => {};
+  // When this controller last sent the relay a message that resets its idle clock.
+  private lastActivityAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     url: string,
@@ -228,9 +230,26 @@ export class WebRtcClientTransport implements ClientTransport {
 
   send(msg: ClientMessage): void {
     if (this.role === "controller" && isHotPathEligible(msg) && this.controllerLink?.channelOpen) {
-      if (this.controllerLink.send(msg.payload)) return;
+      if (this.controllerLink.send(msg.payload)) {
+        this.heartbeat();
+        return;
+      }
     }
+    if (msg.t === "activity") {
+      this.heartbeat();
+      return;
+    }
+    if (this.role === "controller" && countsAsActivity(msg)) this.lastActivityAt = Date.now();
     this.ws.send(msg);
+  }
+
+  /** Tells the relay this phone is in use, unless the relay already heard something that counts
+   * within ACTIVITY_HEARTBEAT_MS. Input only, never a timer: an untouched phone must go idle. */
+  private heartbeat(): void {
+    const now = Date.now();
+    if (now - this.lastActivityAt < ACTIVITY_HEARTBEAT_MS) return;
+    this.lastActivityAt = now;
+    this.ws.send({ t: "activity" });
   }
 
   onMessage(handler: (msg: ServerMessage) => void): () => void {

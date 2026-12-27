@@ -91,6 +91,11 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("lobbyConfirm"), options: ClientBlob.optional() }),
   z.object({ t: z.literal("returnToLobby") }),
   z.object({ t: z.literal("transferHost"), toPlayerId: ClientId }),
+  // The host's phone or the room's screen. The player's slot survives, so they can rejoin.
+  z.object({ t: z.literal("kickPlayer"), playerId: ClientId }),
+  // "Someone is using this phone": sent only after real input, at most every ACTIVITY_HEARTBEAT_MS,
+  // so the relay's idle clock also sees input that went over the DataChannel instead of to it.
+  z.object({ t: z.literal("activity") }),
   z.object({ t: z.literal("suggestGame"), gameId: ClientId }),
   z.object({ t: z.literal("rematch") }),
   z.object({ t: z.literal("inputLegend"), entries: InputLegendSchema }),
@@ -164,6 +169,12 @@ export const ServerMessageSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("error"), code: z.string(), message: z.string() }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;
+
+/** Whether a controller message shows a person is using the phone. WebRTC signalling and the
+ * gamepad legend are sent by the app on its own, so they never keep an idle player in the room. */
+export function countsAsActivity(msg: ClientMessage): boolean {
+  return msg.t !== "rtcSignal" && msg.t !== "inputLegend";
+}
 
 export function parseClientMessage(raw: string): ClientMessage {
   return ClientMessageSchema.parse(JSON.parse(raw));

@@ -16,6 +16,7 @@ function renderMenu(isHost: boolean, showDebugGames: boolean, onShowDebugGames =
       onClose={noop}
       onShare={noop}
       onPassRemote={noop}
+      onRemovePlayer={noop}
       onChangeAvatar={noop}
       onHowToPlay={noop}
       onAbout={noop}

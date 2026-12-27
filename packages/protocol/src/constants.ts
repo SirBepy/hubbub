@@ -13,6 +13,13 @@ export function isRoomCode(value: string): boolean {
   return ROOM_CODE_RE.test(value);
 }
 
+// A player whose phone sends the relay nothing that counts as activity (see countsAsActivity)
+// for this long is let go: their slot, name and avatar stay, so rejoining picks up where they were.
+export const IDLE_KICK_MS = 3 * 60_000;
+// Input that takes the WebRTC DataChannel never reaches the relay, so a phone in use tells it so
+// over the WebSocket at most this often. Well under IDLE_KICK_MS so one late beat cannot cost a slot.
+export const ACTIVITY_HEARTBEAT_MS = 30_000;
+
 // Cloudflare's public STUN needs no auth and matches where we already host; override per deploy.
 // No TURN server - the WebSocket relay is the deliberate fallback (see transport design).
 export const DEFAULT_STUN_URL = "stun:stun.cloudflare.com:3478";

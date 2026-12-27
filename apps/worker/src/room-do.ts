@@ -16,6 +16,9 @@ const logger = createLogger("info", (line) => console.log(line));
 // 5s, not 1s: the free plan's daily write quota is the binding limit, and a longer window only
 // widens what an eviction can lose, which is the best-effort replay cache a rejoiner gets.
 export const GAME_STATE_COALESCE_MS = 5_000;
+// Activity (each player's idle clock) moves on nearly every message, so it waits longer. What an
+// eviction loses here only makes an idle player's 3 minutes start up to this much earlier.
+export const ACTIVITY_COALESCE_MS = 30_000;
 // Pure forwards: handleMessage never touches this.data for these.
 const NO_PERSIST_TYPES = new Set(["action", "rtcSignal"]);
 
@@ -40,9 +43,11 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   // coordination the way per-IP limiting does (see RateLimiterDO). In-memory only, like
   // apps/server's equivalent counter.
   private codeFails: number[] = [];
-  // Whether a coalescing alarm is set, so a 60/s push stream does not read storage per message.
-  // Undefined until this wake has asked storage once: the alarm outlives an eviction, this does not.
-  private alarmSet: boolean | undefined;
+  // When the one alarm is set for (null: none), so a 60/s push stream does not read storage per
+  // message. Undefined until this wake has asked storage once: the alarm outlives an eviction, this does not.
+  private alarmAt: number | null | undefined;
+  // Whether that alarm is there only to flush a lazy write, which a full write makes unneeded.
+  private alarmForFlush = false;
   // connId per socket, so routing skips a deserializeAttachment() per socket per message. Keyed by
   // the socket itself and filled from getWebSockets(), which stays the only source of which
   // sockets are live (design constraint 3); a miss just deserializes again.
@@ -63,6 +68,7 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     if (!snap) return null;
     const room = Room.fromSnapshot(migrateEmojiField(snap), catalog, tokens, logger);
     this.room = room;
+    const now = Date.now();
     // Hibernation keeps sockets, so getWebSockets() still lists them; a restart (deploy, crash)
     // drops them without any webSocketClose, leaving players "connected" in storage forever.
     const live = this.ctx.getWebSockets().flatMap((ws) => {
@@ -70,9 +76,10 @@ export class RoomDO extends DurableObject<WorkerEnv> {
       return att?.connId ? [att.connId] : [];
     });
     const before = room.connIds().length;
-    const outbound = room.pruneConnections(live);
+    const outbound = room.pruneConnections(live, now);
     if (room.connIds().length !== before) {
       await this.flush(room);
+      await this.schedule(room);
       this.route(room, outbound);
     }
     return room;
@@ -117,7 +124,10 @@ export class RoomDO extends DurableObject<WorkerEnv> {
       msg = parseClientMessage(typeof message === "string" ? message : new TextDecoder().decode(message));
     } catch {
       const outbound = room.handleBadMessage(connId, Date.now());
-      if (outbound.some((o) => o.to === "close")) await this.flushBestEffort(room);
+      if (outbound.some((o) => o.to === "close")) {
+        await this.flushBestEffort(room);
+        await this.schedule(room);
+      }
       this.route(room, outbound);
       return;
     }
@@ -125,20 +135,17 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     // A close means the room just dropped that connection, which must reach storage whatever
     // type the last message was.
     const closing = outbound.some((o) => o.to === "close");
-    const pushed = msg.t === "gameStatePush" && !closing ? room.unsavedChanges() : null;
-    if (pushed) {
-      // Throttle, not debounce: leaving a pending alarm alone keeps a steady stream flushing.
-      // A push the room rejected (not the screen, wrong game) leaves nothing to write. Other
-      // unsaved fields here mean an earlier write failed; they ride the same alarm, so a failing
-      // store costs one retry per window instead of one per push.
-      const dirty = pushed.gameState || pushed.state;
-      if (dirty && !(await this.hasAlarm())) {
-        await this.ctx.storage.setAlarm(Date.now() + GAME_STATE_COALESCE_MS);
-        this.alarmSet = true;
-      }
-    } else if (closing || !NO_PERSIST_TYPES.has(msg.t)) {
+    // A push's game state, and activity from any message, ride the alarm (schedule() below).
+    // Other unsaved fields on a push mean an earlier write failed; they ride the same alarm, so a
+    // failing store costs one retry per window instead of one per push.
+    if (closing || (msg.t !== "gameStatePush" && msg.t !== "activity" && !NO_PERSIST_TYPES.has(msg.t))) {
       await this.flushBestEffort(room);
     }
+    // A pure forward or a heartbeat can only move an idle clock later, so an alarm already due
+    // within the activity window covers it: this skips stringifying the room per 60/s action.
+    const cheap = !closing && (NO_PERSIST_TYPES.has(msg.t) || msg.t === "activity");
+    const current = this.alarmAt;
+    if (!(cheap && typeof current === "number" && current <= Date.now() + ACTIVITY_COALESCE_MS)) await this.schedule(room);
     this.route(room, outbound);
   }
 
@@ -147,8 +154,9 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     if (!room) return;
     const connId = this.connIdFor(ws);
     if (!connId) return;
-    const outbound = room.handleDisconnect(connId);
+    const outbound = room.handleDisconnect(connId, Date.now());
     await this.flushBestEffort(room);
+    await this.schedule(room);
     this.route(room, outbound);
   }
 
@@ -156,30 +164,68 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     await this.webSocketClose(ws);
   }
 
-  /** Fires when a coalesced gameStatePush write comes due. The alarm survives hibernation, but an
-   * eviction before it runs loses the unflushed push: that blob is best-effort by design. A DO
-   * has only one alarm slot; a future idle-cleanup alarm must share this same slot, not add one. */
+  /** The one alarm slot serves both a coalesced write coming due and the room's own deadlines
+   * (Room.nextDeadline: host grace, idle players). The alarm survives hibernation, but an eviction
+   * before it runs loses the unflushed push: that blob is best-effort by design. */
   async alarm(): Promise<void> {
-    this.alarmSet = false;
+    this.alarmAt = null;
+    this.alarmForFlush = false;
     const room = await this.getRoom();
-    // The firing alarm is already spent, so there is nothing for flush() to cancel.
-    const pending = room?.unsavedChanges();
-    if (room && pending && (pending.gameState || pending.state)) await this.persist(room);
+    if (!room) return;
+    const outbound = room.tick(Date.now());
+    const pending = room.unsavedChanges();
+    // Whatever was pending is likely still streaming in (a game's pushes, phones in use), so the
+    // next alarm is set one window out now: re-armed here once per window, it is never moved
+    // later to a far deadline and then back again by the very next message.
+    const window = pending.state || pending.gameState ? GAME_STATE_COALESCE_MS : pending.activity ? ACTIVITY_COALESCE_MS : null;
+    if (pending.state || pending.gameState || pending.activity) {
+      try {
+        await this.persist(room);
+      } catch (err) {
+        // schedule() sees the write still owed and retries it on the next window.
+        console.log(`room flush failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    await this.schedule(room, false, window);
+    this.route(room, outbound);
   }
 
-  /** Writes the room and cancels any coalesced push still waiting, since this write covers it. */
+  /** Writes the room and releases an alarm that was only waiting to flush, since this write covers it. */
   private async flush(room: Room): Promise<void> {
     await this.persist(room);
-    // deleteAlarm() is a storage write op even with no alarm set; getAlarm() is only a read.
-    if (await this.hasAlarm()) {
-      await this.ctx.storage.deleteAlarm();
-      this.alarmSet = false;
-    }
+    if (this.alarmForFlush) await this.schedule(room, true);
   }
 
-  private async hasAlarm(): Promise<boolean> {
-    if (this.alarmSet === undefined) this.alarmSet = (await this.ctx.storage.getAlarm()) !== null;
-    return this.alarmSet;
+  /** Points the alarm at the earliest of a lazy write coming due and the room's next deadline.
+   * Throttle, not debounce: an earlier alarm is left alone (it fires, finds little to do and
+   * schedules again), since moving it on every message would cost a storage write each time.
+   * `release` moves a flush-only alarm later, or deletes it, once a full write made it unneeded.
+   * `expectWindow` books a flush that many ms out even with nothing unsaved yet. */
+  private async schedule(room: Room, release = false, expectWindow: number | null = null): Promise<void> {
+    const now = Date.now();
+    const pending = room.unsavedChanges();
+    const flushAt = pending.state || pending.gameState ? now + GAME_STATE_COALESCE_MS
+      : pending.activity ? now + ACTIVITY_COALESCE_MS
+      : expectWindow !== null ? now + expectWindow
+      : null;
+    const deadline = room.nextDeadline();
+    const want = flushAt === null ? deadline : deadline === null ? flushAt : Math.min(flushAt, deadline);
+    const current = await this.currentAlarm();
+    if (current !== null && !release && (want === null || current <= want)) return;
+    if (current === want) return;
+    if (want === null) {
+      // deleteAlarm() is a storage write op even with no alarm set; getAlarm() is only a read.
+      await this.ctx.storage.deleteAlarm();
+    } else {
+      await this.ctx.storage.setAlarm(want);
+    }
+    this.alarmAt = want;
+    this.alarmForFlush = want !== null && want === flushAt;
+  }
+
+  private async currentAlarm(): Promise<number | null> {
+    if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm();
+    return this.alarmAt;
   }
 
   /** Storage is the replay cache for a DO that gets evicted, while the in-memory room is what the

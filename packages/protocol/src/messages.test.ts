@@ -39,6 +39,8 @@ describe("protocol messages", () => {
     expect(parseClientMessage(JSON.stringify({ t: "setIdentity", name: "Jo", colorId: 0, avatarId: "🐼" }))).toEqual({ t: "setIdentity", name: "Jo", colorId: 0, avatarId: "🐼" });
     expect(parseClientMessage(JSON.stringify({ t: "suggestGame", gameId: "ttt" }))).toEqual({ t: "suggestGame", gameId: "ttt" });
     expect(parseClientMessage(JSON.stringify({ t: "rematch" }))).toEqual({ t: "rematch" });
+    expect(parseClientMessage(JSON.stringify({ t: "kickPlayer", playerId: "p2" }))).toEqual({ t: "kickPlayer", playerId: "p2" });
+    expect(parseClientMessage(JSON.stringify({ t: "activity" }))).toEqual({ t: "activity" });
   });
 
   it("parses lobbyConfirm carrying per-game start options", () => {

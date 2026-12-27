@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { env, reset, evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { env, reset, evictDurableObject, runInDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { createRoom, attach } from "./helpers.js";
 
 afterEach(async () => { await reset(); });
@@ -56,6 +56,15 @@ describe("Durable Object hibernation", () => {
     const p1 = await attach(code);
     p1.ws.send(JSON.stringify({ t: "joinRoom", name: "Bepy", colorId: 0, avatarId: "🐱" }));
     const joined = await p1.next();
+    await p1.next(); // roomState: the ghost is still inside a dropped host's grace
+
+    // Workerd's clock cannot be skipped, so the grace is moved into the past for the alarm to find.
+    await runInDurableObject(stub, async (instance, state) => {
+      const snap = (await state.storage.get<any>("room"))!;
+      await state.storage.put("room", { ...snap, hostGrace: { playerId: "ghost", until: Date.now() - 1 } });
+      (instance as unknown as { room: undefined }).room = undefined;
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     const state = await p1.next(); // roomState
 
     expect(state.players.find((p: any) => p.id === "ghost").connected).toBe(false);

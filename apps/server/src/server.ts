@@ -82,6 +82,25 @@ export function createServer(
   const sockets = new Map<string, WebSocket>();
 
   const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
+  // One timer per room for Room.nextDeadline() (host grace, idle players). Only ever moved
+  // earlier: a later deadline is picked up when the early timer fires and finds nothing due.
+  const timers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+  function schedule(code: string) {
+    const at = rooms.get(code)?.nextDeadline() ?? null;
+    const current = timers.get(code);
+    if (at === null || (current && current.at <= at)) return;
+    if (current) clearTimeout(current.timer);
+    const timer = setTimeout(() => {
+      timers.delete(code);
+      const room = rooms.get(code);
+      if (!room) return;
+      route(code, room.tick(Date.now()));
+      schedule(code);
+    }, Math.max(0, at - Date.now()));
+    // A pending idle check must not keep the process (or a test run) alive on its own.
+    timer.unref?.();
+    timers.set(code, { at, timer });
+  }
   function route(code: string, outbound: Outbound[]) {
     const room = rooms.get(code);
     for (const o of outbound) {
@@ -179,17 +198,19 @@ export function createServer(
       if (!room) return;
       let msg;
       try { msg = parseClientMessage(raw.toString()); }
-      catch { route(code, room.handleBadMessage(connId, Date.now())); return; }
+      catch { route(code, room.handleBadMessage(connId, Date.now())); schedule(code); return; }
       const outbound = await room.handleMessage(connId, msg, Date.now());
       route(code, outbound);
+      schedule(code);
     });
 
     ws.on("close", () => {
       sockets.delete(connId);
       const room = rooms.get(code);
       if (!room) return;
-      const outbound = room.handleDisconnect(connId);
+      const outbound = room.handleDisconnect(connId, Date.now());
       route(code, outbound);
+      schedule(code);
     });
   });
 
@@ -197,6 +218,8 @@ export function createServer(
     server: http,
     listening,
     close: () => new Promise<void>((resolve) => {
+      for (const { timer } of timers.values()) clearTimeout(timer);
+      timers.clear();
       wss.clients.forEach((c) => c.terminate());
       wss.close();
       http.close(() => resolve());

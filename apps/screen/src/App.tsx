@@ -293,12 +293,20 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     },
   ];
 
+  // Every TV surface's settings panel can remove a connected player; the relay keeps their slot.
+  const stage = {
+    inputLegend: room?.inputLegend,
+    settingsToggles,
+    settingsPlayers: (room?.players ?? []).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name })),
+    onRemovePlayer: (playerId: string) => transportRef.current?.send({ t: "kickPlayer", playerId }),
+  };
+
   // Outranks every other in-game branch: once a game has died, nothing about it should keep
   // rendering, least of all its own last frame looking merely paused.
   if (failedGameId) {
     const failedSummary = room?.games.find((g) => g.id === failedGameId) ?? null;
     return (
-      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+      <TVStage {...stage}>
         <GameFailedScreen gameName={failedSummary?.name ?? "Game"} identityColors={failedSummary?.identityColors} />
       </TVStage>
     );
@@ -306,7 +314,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
 
   if (room?.mode === "in-game" && SANDBOX_ORIGIN_ERROR) {
     return (
-      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+      <TVStage {...stage}>
         <SandboxUnavailableScreen />
       </TVStage>
     );
@@ -341,7 +349,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);
       return (
-        <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+        <TVStage {...stage}>
           <EndOfRoundScreen
             gameName={pendingSummary?.name ?? "Game"}
             roundLabel="Results"
@@ -364,7 +372,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     }));
 
     return (
-      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+      <TVStage {...stage}>
         <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <div
             className="hb-anim-enter"
@@ -414,7 +422,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     const schema = getSettingsSchema(room.config.gameId) ?? [];
     const gameName = room.games.find((g) => g.id === room.config!.gameId)?.name ?? "";
     return (
-      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+      <TVStage {...stage}>
         {/* Plain fade, not a second choreography: the lobby-to-game beat already opened the box. */}
         <div className="hb-anim-enter" style={{ flex: 1, minHeight: 0, display: "flex", animation: "hb-fade-in 200ms ease-out 1 both" }}>
         <ConfigPanel
@@ -434,7 +442,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   // Zero players: hero screen instead of the lobby. First join flips this for good.
   if ((room?.players.length ?? 0) === 0) {
     return (
-      <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+      <TVStage {...stage}>
         <Hero code={code} qr={qr} error={connectError ?? undefined} />
         {preplayCorner}
       </TVStage>
@@ -442,7 +450,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   }
 
   return (
-    <TVStage inputLegend={room?.inputLegend} settingsToggles={settingsToggles}>
+    <TVStage {...stage}>
       <Lobby
         code={code}
         qr={qr}

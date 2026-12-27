@@ -118,16 +118,6 @@ describe("lobby mechanics", () => {
     screen.close(); host.close();
   });
 
-  it("migrates host when the host disconnects", async () => {
-    const { base, screen, code } = await setup();
-    const host = await open(roomSocketUrl(base, code)); join(host, "Ann"); const hj = await nextOf(host, "joined");
-    const guest = await open(roomSocketUrl(base, code)); join(guest, "Bo"); const gj = await nextOf(guest, "joined");
-    await nextOf(screen, "roomState");
-    host.close();
-    let room = await nextOf(screen, "roomState");
-    // the disconnect may arrive before host migration broadcast; read until host changes
-    while (room.hostId === hj.playerId) room = await nextOf(screen, "roomState");
-    expect(room.hostId).toBe(gj.playerId);
-    screen.close(); guest.close();
-  });
+  // Host migration on disconnect waits out the host's grace: server.presence.test.ts covers it
+  // under fake time.
 });

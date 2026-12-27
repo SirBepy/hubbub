@@ -18,6 +18,8 @@ import { ShareScreen } from "./share";
 import { AboutScreen } from "./about";
 import { HowToPlayScreen } from "./how-to-play";
 import { PassRemoteScreen } from "./pass-remote";
+import { RemovePlayerScreen } from "./remove-player";
+import { useActivityHeartbeat } from "./activity";
 import { JoinScreen } from "./join";
 import { IdentityHeader } from "./header";
 import { loadIdentity, saveIdentity, type Identity } from "./identity";
@@ -35,7 +37,7 @@ const LazyDirectControllerView = DEV_LOADER ? lazy(() => import("./direct-contro
 
 // Sub-screens reached from the lobby footer or the fullscreen menu. Share/PassRemote/
 // HowToPlay/About all drill down from the menu, so their back caret returns to it.
-type PhoneView = "search" | "menu" | "share" | "howToPlay" | "about" | "passRemote" | null;
+type PhoneView = "search" | "menu" | "share" | "howToPlay" | "about" | "passRemote" | "removePlayer" | null;
 
 /** The phone owns the gamepad: it is already the thing allowed to send rematch/returnToLobby,
  * so binding a pad here needs no new server authority. The TV only displays the legend. */
@@ -85,6 +87,7 @@ function ControllerApp({
   const isHost = room?.hostId === playerId;
 
   usePublishInputLegend(transportRef, status);
+  useActivityHeartbeat(transportRef, status === "in");
 
   const pendingGameId = room?.currentGameId ?? null;
   // A player in a room is waiting on the TV even between games, so the app keeps the phone awake
@@ -151,6 +154,7 @@ function ControllerApp({
           onClose={() => openView(null)}
           onShare={() => openView("share")}
           onPassRemote={() => openView("passRemote")}
+          onRemovePlayer={() => openView("removePlayer")}
           onChangeAvatar={() => openSettings(true)}
           onHowToPlay={() => openView("howToPlay")}
           onAbout={() => openView("about")}
@@ -173,6 +177,16 @@ function ControllerApp({
           players={room.players}
           playerId={playerId}
           onTransfer={(toPlayerId) => transportRef.current?.send({ t: "transferHost", toPlayerId })}
+          onBack={() => openView("menu")}
+        />
+      );
+    }
+    if (phoneView === "removePlayer" && isHost) {
+      return (
+        <RemovePlayerScreen
+          players={room.players}
+          playerId={playerId}
+          onRemove={(target) => transportRef.current?.send({ t: "kickPlayer", playerId: target })}
           onBack={() => openView("menu")}
         />
       );

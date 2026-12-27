@@ -1,9 +1,10 @@
-import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { WebSocket as WsWebSocket, WebSocketServer } from "ws";
 import { isHotPathEligible, trySendOverChannel, WebRtcClientTransport } from "./webrtc-transport.js";
 import type { ClientMessage } from "./messages.js";
 import { MAX_BLOB_BYTES, MAX_MESSAGE_BYTES } from "./limits.js";
 import { ACTION_LIMIT, OFFER_LIMIT } from "./rate-limit.js";
+import { ACTIVITY_HEARTBEAT_MS } from "./constants.js";
 
 globalThis.WebSocket ??= WsWebSocket as unknown as typeof globalThis.WebSocket;
 
@@ -65,6 +66,30 @@ describe("WebRtcClientTransport peer links", () => {
 
   const nextSignal = (ws: WsWebSocket) =>
     new Promise<any>((r) => ws.once("message", (raw) => r(JSON.parse(raw.toString()))));
+
+  it("a controller tells the relay it is in use at most every ACTIVITY_HEARTBEAT_MS, and not right after a counted message", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const t = new WebRtcClientTransport(url, "controller", { stunUrl: "" });
+    await t.connect();
+    const ws = await server;
+    const got: string[] = [];
+    ws.on("message", (raw) => got.push(JSON.parse(raw.toString()).t));
+
+    t.send({ t: "activity" });
+    t.send({ t: "activity" });
+    clock.mockReturnValue(1_000_000 + ACTIVITY_HEARTBEAT_MS);
+    t.send({ t: "suggestGame", gameId: "g" });
+    t.send({ t: "activity" });
+    // Signalling is not activity, so it does not stand in for a heartbeat.
+    t.send({ t: "rtcSignal", data: { kind: "candidate" } });
+    clock.mockReturnValue(1_000_000 + 2 * ACTIVITY_HEARTBEAT_MS);
+    t.send({ t: "activity" });
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(got).toEqual(["activity", "suggestGame", "rtcSignal", "activity"]);
+    t.close();
+    clock.mockRestore();
+  });
 
   it("the screen replaces a player's link when that player offers again (a phone that reloaded or reconnected)", async () => {
     const t = new WebRtcClientTransport(url, "screen", { stunUrl: "" });

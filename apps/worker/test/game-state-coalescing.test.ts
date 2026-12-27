@@ -163,7 +163,10 @@ describe("gameStatePush write coalescing", () => {
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
     await screen.next(); // arms the alarm
     await rename(p1, "Bepy2");
-    expect(await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm())).toBeNull();
+    // The slot goes back to the room's own next deadline (an idle check minutes out), not the push's window.
+    const alarmAt = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
+    expect(alarmAt).not.toBeNull();
+    expect(alarmAt!).toBeGreaterThan(Date.now() + GAME_STATE_COALESCE_MS);
   });
 
   it("keeps membership and game durable across an eviction, but drops an un-flushed pending push", async () => {

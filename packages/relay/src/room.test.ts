@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, type GameSummary } from "@hubbub/protocol";
+import { IDLE_KICK_MS, MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, type GameSummary } from "@hubbub/protocol";
 import { createLogger } from "./log.js";
-import { Room, SETUP_TIMEOUT_MS, timingSafeEqual } from "./room.js";
+import { HOST_GRACE_MS, HOST_RECLAIM_MS, REMOVED_CLOSE_CODE, Room, SETUP_TIMEOUT_MS, timingSafeEqual } from "./room.js";
 import type { GameCatalog, Outbound, TokenSource } from "./types.js";
 
 function capturingLogger(level: "info" | "debug" = "info") {
@@ -52,7 +52,7 @@ describe("Room", () => {
     const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
     const out1 = await room.handleMessage("c1", join("Ann"), 0);
     const joined1 = findConn(out1, "c1", "joined");
-    room.handleDisconnect("c1");
+    room.handleDisconnect("c1", 0);
     expect(room.snapshot().players[joined1.playerId].connected).toBe(false);
 
     const out2 = await room.handleMessage("c2", join("Ann", joined1.token), 0);
@@ -62,15 +62,184 @@ describe("Room", () => {
     expect(room.snapshot().players[joined1.playerId].connected).toBe(true);
   });
 
-  it("migrates host to the oldest connected player on disconnect, and a reconnecting former host does not reclaim it", async () => {
+  it("migrates host to the oldest connected player once the grace runs out, and a former host back after the reclaim window does not take it", async () => {
     const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
     const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
     const b = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
-    room.handleDisconnect("c1");
+    room.handleDisconnect("c1", 0);
+    room.tick(HOST_GRACE_MS);
     expect(room.snapshot().hostId).toBe(b.playerId);
 
-    await room.handleMessage("c3", join("Ann", a.token), 0);
+    await room.handleMessage("c3", join("Ann", a.token), HOST_RECLAIM_MS);
     expect(room.snapshot().hostId).toBe(b.playerId);
+  });
+
+  describe("host grace and reclaim", () => {
+    async function hostAndTwo() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
+      const b = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
+      const c = findConn(await room.handleMessage("c3", join("Cy"), 0), "c3", "joined");
+      return { room, a, b, c };
+    }
+
+    it("changes nothing anyone can see for HOST_GRACE_MS after the host drops", async () => {
+      const { room, a } = await hostAndTwo();
+      expect(room.handleDisconnect("c1", 1_000)).toEqual([]);
+      expect(room.nextDeadline()).toBe(1_000 + HOST_GRACE_MS);
+      expect(room.tick(1_000 + HOST_GRACE_MS - 1)).toEqual([]);
+      expect(room.snapshot().hostId).toBe(a.playerId);
+      // Anything else that broadcasts in the meantime still shows the host present.
+      const state = findAll(await room.handleMessage("c2", { t: "suggestGame", gameId: "counter" }, 2_000), "roomState");
+      expect(state.hostId).toBe(a.playerId);
+      expect(state.players.find((p: any) => p.id === a.playerId).connected).toBe(true);
+    });
+
+    it("a host back inside the grace (a page refresh) simply stays host", async () => {
+      const { room, a } = await hostAndTwo();
+      room.handleDisconnect("c1", 0);
+      await room.handleMessage("c1b", join("Ann", a.token), 1_500);
+      expect(room.tick(HOST_GRACE_MS)).toEqual([]);
+      expect(room.snapshot().hostId).toBe(a.playerId);
+      expect(room.snapshot().hostGrace).toBeNull();
+    });
+
+    it("a newcomer joining during the grace does not take host", async () => {
+      const { room, a } = await hostAndTwo();
+      room.handleDisconnect("c1", 0);
+      room.handleDisconnect("c2", 0);
+      room.handleDisconnect("c3", 0);
+      await room.handleMessage("c4", join("Di"), 1_000);
+      expect(room.snapshot().hostId).toBe(a.playerId);
+    });
+
+    it("moves host to the next player once the grace runs out", async () => {
+      const { room, a, b } = await hostAndTwo();
+      room.handleDisconnect("c1", 0);
+      const state = findAll(room.tick(HOST_GRACE_MS), "roomState");
+      expect(state.hostId).toBe(b.playerId);
+      expect(state.players.find((p: any) => p.id === a.playerId).connected).toBe(false);
+    });
+
+    it("gives host back to the original host who returns within HOST_RECLAIM_MS of leaving", async () => {
+      const { room, a, b } = await hostAndTwo();
+      room.handleDisconnect("c1", 0);
+      room.tick(HOST_GRACE_MS);
+      expect(room.snapshot().hostId).toBe(b.playerId);
+      const out = await room.handleMessage("c1b", join("Ann", a.token), HOST_RECLAIM_MS - 1);
+      expect(findAll(out, "roomState").hostId).toBe(a.playerId);
+    });
+
+    it("a remote passed on in the meantime is not taken back", async () => {
+      const { room, a, c } = await hostAndTwo();
+      room.handleDisconnect("c1", 0);
+      room.tick(HOST_GRACE_MS);
+      await room.handleMessage("c2", { t: "transferHost", toPlayerId: c.playerId }, 6_000);
+      await room.handleMessage("c1b", join("Ann", a.token), 10_000);
+      expect(room.snapshot().hostId).toBe(c.playerId);
+    });
+  });
+
+  describe("kicking a player", () => {
+    async function hostAndBo() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
+      const b = findConn(await room.handleMessage("c2", { ...join("Bo"), colorId: 3, avatarId: "🐙" }, 0), "c2", "joined");
+      return { room, a, b };
+    }
+
+    it("tells the kicked phone why, closes it, and keeps the slot so a rejoin restores it", async () => {
+      const { room, b } = await hostAndBo();
+      const out = await room.handleMessage("c1", { t: "kickPlayer", playerId: b.playerId }, 10);
+      expect(findConn(out, "c2", "error").code).toBe("kicked");
+      expect(out).toContainEqual({ to: "close", connId: "c2", code: REMOVED_CLOSE_CODE, reason: "kicked" });
+      expect(room.connIds()).not.toContain("c2");
+      const state = findAll(out, "roomState");
+      expect(state.players.find((p: any) => p.id === b.playerId)).toMatchObject({ connected: false, name: "Bo", avatarId: "🐙", colorId: 3 });
+
+      const back = findConn(await room.handleMessage("c2b", { ...join("Bo"), colorId: 3, avatarId: "🐙", token: b.token }, 20), "c2b", "joined");
+      expect(back.playerId).toBe(b.playerId);
+      expect(room.snapshot().players[b.playerId].connected).toBe(true);
+    });
+
+    it("the room's screen may kick too; another player and the host themself may not", async () => {
+      const { room, a, b } = await hostAndBo();
+      expect(await room.handleMessage("c2", { t: "kickPlayer", playerId: a.playerId }, 1)).toEqual([]);
+      expect(await room.handleMessage("c1", { t: "kickPlayer", playerId: a.playerId }, 1)).toEqual([]);
+      expect(room.snapshot().players[a.playerId].connected).toBe(true);
+      const out = await room.handleMessage("s", { t: "kickPlayer", playerId: b.playerId }, 1);
+      expect(findConn(out, "c2", "error").code).toBe("kicked");
+    });
+
+    it("kicking the host hands host on at once", async () => {
+      const { room, a, b } = await hostAndBo();
+      const out = await room.handleMessage("s", { t: "kickPlayer", playerId: a.playerId }, 1);
+      expect(findAll(out, "roomState").hostId).toBe(b.playerId);
+    });
+
+    it("the screen can remove a host it still lists during their grace, and host moves at once", async () => {
+      const { room, a, b } = await hostAndBo();
+      room.handleDisconnect("c1", 0);
+      const out = await room.handleMessage("s", { t: "kickPlayer", playerId: a.playerId }, 1);
+      const state = findAll(out, "roomState");
+      expect(state.hostId).toBe(b.playerId);
+      expect(state.players.find((p: any) => p.id === a.playerId).connected).toBe(false);
+      expect(room.snapshot().hostGrace).toBeNull();
+      // No reclaim: being removed is not a refresh.
+      await room.handleMessage("c1b", { ...join("Ann"), token: a.token }, 2);
+      expect(room.snapshot().hostId).toBe(b.playerId);
+    });
+  });
+
+  describe("idle players", () => {
+    async function twoJoined() {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
+      const b = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
+      return { room, a, b };
+    }
+
+    it("lets a player go after IDLE_KICK_MS with nothing from their phone, keeping their slot", async () => {
+      const { room, a, b } = await twoJoined();
+      await room.handleMessage("c1", { t: "activity" }, 60_000);
+      expect(room.nextDeadline()).toBe(IDLE_KICK_MS);
+      expect(room.tick(IDLE_KICK_MS - 1)).toEqual([]);
+      const out = room.tick(IDLE_KICK_MS);
+      expect(findConn(out, "c2", "error").code).toBe("idle");
+      expect(out).toContainEqual({ to: "close", connId: "c2", code: REMOVED_CLOSE_CODE, reason: "idle" });
+      expect(findConn(out, "c1", "error")).toBeUndefined();
+      expect(room.snapshot().players[b.playerId]).toMatchObject({ connected: false, name: "Bo" });
+      expect(room.snapshot().players[a.playerId].connected).toBe(true);
+      expect(room.nextDeadline()).toBe(60_000 + IDLE_KICK_MS);
+    });
+
+    it("any counted message resets the clock, but WebRTC signalling does not", async () => {
+      const { room } = await twoJoined();
+      await room.handleMessage("c2", { t: "suggestGame", gameId: "counter" }, 100_000);
+      await room.handleMessage("c2", { t: "rtcSignal", data: { kind: "candidate" } }, 170_000);
+      await room.handleMessage("c1", { t: "activity" }, 170_000);
+      expect(findConn(room.tick(100_000 + IDLE_KICK_MS - 1), "c2", "error")).toBeUndefined();
+      expect(findConn(room.tick(100_000 + IDLE_KICK_MS), "c2", "error").code).toBe("idle");
+    });
+
+    it("an idle host hands host on at once", async () => {
+      const { room, b } = await twoJoined();
+      await room.handleMessage("c2", { t: "activity" }, 60_000);
+      expect(findAll(room.tick(IDLE_KICK_MS), "roomState").hostId).toBe(b.playerId);
+    });
+
+    it("a room stored before idle tracking starts its players' clocks on the first tick", async () => {
+      const { room } = await twoJoined();
+      const legacy = room.snapshot() as Partial<ReturnType<typeof room.snapshot>>;
+      delete legacy.lastActiveAt;
+      const revived = Room.fromSnapshot(legacy as any, fakeCatalog(), fakeTokens());
+      expect(revived.nextDeadline()).toBe(0);
+      expect(revived.tick(5_000)).toEqual([]);
+      expect(revived.nextDeadline()).toBe(5_000 + IDLE_KICK_MS);
+    });
   });
 
   it("transfers host only from the current host to a connected target", async () => {
@@ -221,7 +390,7 @@ describe("Room", () => {
       const { room, ann, bo } = await inGameWithTwo();
       await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 }, private: { [ann]: ["volcano"], [bo]: ["gnome"] } }, 0);
       const annToken = (room.snapshot().players[ann] as { token: string }).token;
-      room.handleDisconnect("c1");
+      room.handleDisconnect("c1", 0);
       const back = await room.handleMessage("c3", join("Ann", annToken), 0);
       expect(findConn(back, "c3", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["volcano"] });
     });
@@ -342,7 +511,7 @@ describe("Room", () => {
     it("a wrong/unknown token never reclaims an existing player's slot - it joins as a brand-new player", async () => {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
       const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
-      room.handleDisconnect("c1");
+      room.handleDisconnect("c1", 0);
 
       const out = await room.handleMessage("c2", join("Mallory", "not-a-real-token"), 0);
       const joined = findConn(out, "c2", "joined");
@@ -355,7 +524,7 @@ describe("Room", () => {
     it("a near-miss token (shares a prefix with a real one) does not reclaim that player's slot", async () => {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
       const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
-      room.handleDisconnect("c1");
+      room.handleDisconnect("c1", 0);
 
       const nearMiss = `${a.token}x`;
       const out = await room.handleMessage("c2", join("Ann", nearMiss), 0);
@@ -535,7 +704,7 @@ describe("Room", () => {
     it("a legitimate reconnect on a fresh connection is not rejected by the already-joined guard", async () => {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
       const joined1 = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
-      room.handleDisconnect("c1");
+      room.handleDisconnect("c1", 0);
 
       const joined2 = findConn(await room.handleMessage("c2", join("Ann", joined1.token), 0), "c2", "joined");
       expect(joined2.playerId).toBe(joined1.playerId);
@@ -557,7 +726,7 @@ describe("Room", () => {
 
     it("the old socket closing does not mark the reconnected player disconnected or move host", async () => {
       const { room, a } = await reconnectedBeforeOldClose();
-      room.handleDisconnect("old");
+      room.handleDisconnect("old", 0);
       expect(room.snapshot().players[a.playerId].connected).toBe(true);
       expect(room.snapshot().hostId).toBe(a.playerId);
     });
@@ -596,7 +765,8 @@ describe("Room", () => {
       const a = findConn(await room.handleMessage("c1", join("Ann"), 0), "c1", "joined");
       const b = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
 
-      const out = room.pruneConnections(["c2"]);
+      // Ann was host, so she keeps it through her grace; the tick after it is what moves it on.
+      const out = [...room.pruneConnections(["c2"], 0), ...room.tick(HOST_GRACE_MS)];
 
       const snap = room.snapshot();
       expect(snap.players[a.playerId].connected).toBe(false);
@@ -610,7 +780,7 @@ describe("Room", () => {
     it("returns nothing when every recorded connection is still live", async () => {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
       await room.handleMessage("c1", join("Ann"), 0);
-      expect(room.pruneConnections(["c1"])).toEqual([]);
+      expect(room.pruneConnections(["c1"], 0)).toEqual([]);
     });
   });
 
@@ -723,7 +893,8 @@ describe("Room", () => {
       await room.handleMessage("c2", { t: "returnToLobby" }, 1);
       await room.handleMessage("c2", { t: "gameStatePush", gameId: "counter", state: { n: 1 } }, 1); // not the screen
       await room.handleMessage("stranger", { t: "lobbyNav", dir: "right" }, 1);
-      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false });
+      // Bo did use his phone, though: his idle clock moved, which a store saves lazily.
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false, activity: true });
     });
 
     it("a rate-limited setIdentity leaves nothing to save", async () => {
@@ -737,7 +908,7 @@ describe("Room", () => {
     it("an accepted lobbyNav is a change to save", async () => {
       const room = await twoPlayers();
       await room.handleMessage("c1", { t: "lobbyNav", dir: "right" }, 1);
-      expect(room.unsavedChanges()).toEqual({ state: true, gameState: false });
+      expect(room.unsavedChanges()).toEqual({ state: true, gameState: false, activity: true });
     });
 
     it("an accepted gameStatePush changes only the game state", async () => {
@@ -745,13 +916,13 @@ describe("Room", () => {
       await room.handleMessage("c1", { t: "lobbyConfirm" }, 1);
       room.markSaved(room.saveMark());
       await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { n: 1 } }, 2);
-      expect(room.unsavedChanges()).toEqual({ state: false, gameState: true });
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: true, activity: false });
     });
 
     it("a room rebuilt from storage starts with nothing to save", () => {
       const original = Room.create("ABCD", fakeCatalog(), fakeTokens());
       const room = Room.fromSnapshot(original.snapshot(), fakeCatalog(), fakeTokens());
-      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false });
+      expect(room.unsavedChanges()).toEqual({ state: false, gameState: false, activity: false });
     });
   });
 
@@ -787,7 +958,7 @@ describe("Room", () => {
       await room.handleMessage("c1", join("Ann"), 0);
       const bo = findConn(await room.handleMessage("c2", join("Bo"), 0), "c2", "joined");
       const launching = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
-      room.handleDisconnect("c2");
+      room.handleDisconnect("c2", 0);
       d.release();
       const launch = findConn(await launching, "s", "gameLaunch");
       expect(launch.players.map((p: { id: string }) => p.id)).not.toContain(bo.playerId);
@@ -824,7 +995,7 @@ describe("Room", () => {
       const out = await room.handleMessage("extra", join("Late"), 0);
       expect(findConn(out, "extra", "error")?.code).toBe("room_full");
 
-      room.handleDisconnect("c0");
+      room.handleDisconnect("c0", 0);
       await room.handleMessage("filler", join("Filler"), 0); // takes c0's free connected slot
       const back = await room.handleMessage("c0b", join("P0", first.token), 0);
       expect(findConn(back, "c0b", "joined")?.playerId).toBe(first.playerId);
@@ -835,7 +1006,7 @@ describe("Room", () => {
       const host = findConn(await room.handleMessage("h", join("Host"), 0), "h", "joined");
       for (let i = 0; i < 500; i++) {
         await room.handleMessage(`c${i}`, join(`P${i}`), 0);
-        room.handleDisconnect(`c${i}`);
+        room.handleDisconnect(`c${i}`, 0);
       }
       const players = room.snapshot().players;
       expect(Object.keys(players).length).toBeLessThanOrEqual(ROOM_MAX_PLAYER_RECORDS);
@@ -915,15 +1086,15 @@ describe("Room", () => {
       await room.handleMessage("s", { t: "attachScreen" }, 0);
       const out1 = await room.handleMessage("c1", join("Ann"), 0);
       const a = findConn(out1, "c1", "joined");
-      room.handleDisconnect("c1");
+      room.handleDisconnect("c1", 0);
       await room.handleMessage("c2", join("Ann", a.token), 0);
-      room.handleDisconnect("s");
+      room.handleDisconnect("s", 0);
 
       expect(lines).toEqual([
         "[TDP4] room created",
         // attachScreen mints tok0 as the screenToken, so the player's own id starts at tok1.
         "[TDP4] joined playerId=tok1",
-        "[TDP4] left playerId=tok1",
+        "[TDP4] host left playerId=tok1, holding host for 5000ms",
         "[TDP4] reconnected playerId=tok1",
         "[TDP4] screen closed",
       ]);

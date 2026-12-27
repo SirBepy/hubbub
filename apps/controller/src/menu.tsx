@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import { HandArrowDown } from "@phosphor-icons/react/dist/csr/HandArrowDown";
+import { UserMinus } from "@phosphor-icons/react/dist/csr/UserMinus";
 import { UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { Question } from "@phosphor-icons/react/dist/csr/Question";
 import { Info } from "@phosphor-icons/react/dist/csr/Info";
@@ -23,6 +24,7 @@ export function MenuScreen({
   onClose,
   onShare,
   onPassRemote,
+  onRemovePlayer,
   onChangeAvatar,
   onHowToPlay,
   onAbout,
@@ -36,6 +38,7 @@ export function MenuScreen({
   onClose: () => void;
   onShare: () => void;
   onPassRemote: () => void;
+  onRemovePlayer: () => void;
   onChangeAvatar: () => void;
   onHowToPlay: () => void;
   onAbout: () => void;
@@ -57,6 +60,7 @@ export function MenuScreen({
 
       <MenuItem icon={<ShareNetwork size={22} weight="bold" />} label="Share the room" hint="QR, link, or send it" onClick={onShare} />
       {isHost ? <MenuItem icon={<HandArrowDown size={22} weight="bold" />} label="Pass the remote" hint="Host only" onClick={onPassRemote} /> : null}
+      {isHost ? <MenuItem icon={<UserMinus size={22} weight="bold" />} label="Remove a player" hint="Host only, they can rejoin" onClick={onRemovePlayer} /> : null}
       <MenuItem icon={<UserCircle size={22} weight="bold" />} label="Change my avatar" onClick={onChangeAvatar} />
       <MenuItem icon={<Question size={22} weight="bold" />} label="How to play" onClick={onHowToPlay} />
       <MenuItem icon={<Info size={22} weight="bold" />} label="About" onClick={onAbout} />

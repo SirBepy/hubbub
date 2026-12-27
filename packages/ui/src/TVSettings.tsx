@@ -8,6 +8,12 @@ import { sfx } from "@hubbub/sdk/sfx";
 /** Where the volume lands when the user un-mutes from a slider they had dragged to zero. */
 const RESTORED_VOLUME = 1;
 
+/** A player the panel can offer to remove; ui stays ignorant of what removing does. */
+export interface SettingsPlayer {
+  id: string;
+  name: string;
+}
+
 /** An on/off row the host app adds to the panel; ui stays ignorant of what it controls. */
 export interface SettingsToggle {
   label: string;
@@ -24,7 +30,11 @@ export interface SettingsToggle {
  * anywhere. The explicit `sfx.unlock()` calls below only make sure that using this panel counts as
  * a gesture too.
  */
-export function TVSettings({ toggles = [] }: { toggles?: SettingsToggle[] } = {}) {
+export function TVSettings({
+  toggles = [],
+  players = [],
+  onRemovePlayer,
+}: { toggles?: SettingsToggle[]; players?: SettingsPlayer[]; onRemovePlayer?: (playerId: string) => void } = {}) {
   const [open, setOpen] = useState(false);
   const [, forceRender] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -60,6 +70,7 @@ export function TVSettings({ toggles = [] }: { toggles?: SettingsToggle[] } = {}
           {toggles.map((t) => (
             <ToggleRow key={t.label} toggle={t} />
           ))}
+          {onRemovePlayer && players.length > 0 ? <PlayersSection players={players} onRemove={onRemovePlayer} /> : null}
         </div>
       ) : null}
       <button
@@ -179,6 +190,63 @@ function ToggleRow({ toggle }: { toggle: SettingsToggle }) {
   );
 }
 
+/** One row per player with a Remove button that asks again in place before it acts: the TV is
+ * driven by a mouse from across the room, and a kick is one stray click otherwise. */
+function PlayersSection({ players, onRemove }: { players: SettingsPlayer[]; onRemove: (playerId: string) => void }) {
+  const [confirming, setConfirming] = useState<string | null>(null);
+  // A confirm left open on someone who then left the list must not pop back open when they return.
+  useEffect(() => {
+    if (confirming && !players.some((p) => p.id === confirming)) setConfirming(null);
+  }, [confirming, players]);
+  return (
+    <div style={row}>
+      <span style={rowLabel}>Players</span>
+      <ul style={playerList}>
+        {players.map((p) => {
+          const open = confirming === p.id;
+          return (
+            <li key={p.id} style={playerItem}>
+              <div style={playerLine}>
+                <span style={playerName}>{p.name}</span>
+                <button
+                  type="button"
+                  className="hb-settings-btn"
+                  aria-expanded={open}
+                  aria-label={`Remove ${p.name}`}
+                  onClick={() => setConfirming(open ? null : p.id)}
+                  style={{ ...smallButton, color: open ? "var(--text-muted)" : DANGER }}
+                >
+                  Remove
+                </button>
+              </div>
+              <div style={{ ...reveal, gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }} aria-hidden={!open}>
+                <div style={{ minHeight: 0, overflow: "hidden" }}>
+                  <div style={confirmLine}>
+                    <span style={confirmText}>Remove {p.name}? They can rejoin with the code.</span>
+                    <button
+                      type="button"
+                      className="hb-settings-btn"
+                      tabIndex={open ? 0 : -1}
+                      aria-label={`Yes, remove ${p.name}`}
+                      onClick={() => {
+                        onRemove(p.id);
+                        setConfirming(null);
+                      }}
+                      style={dangerButton}
+                    >
+                      Yes, remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const SLIDER_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
 const root: CSSProperties = {
@@ -274,6 +342,45 @@ const slider: CSSProperties = {
   margin: 0,
   accentColor: "var(--accent)",
   cursor: "pointer",
+};
+
+// The menu's danger red on the phone ("Leave the room"), not yet a design-system token.
+const DANGER = "#E8657F";
+
+const playerList: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", maxHeight: "calc(var(--u)*12)", overflowY: "auto" };
+const playerItem: CSSProperties = { borderTop: "1px solid var(--divider)" };
+const playerLine: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "calc(var(--u)*.5)", minHeight: 44 };
+const playerName: CSSProperties = {
+  minWidth: 0,
+  fontSize: "calc(var(--u)*.82)",
+  fontWeight: 600,
+  color: "var(--text-primary)",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+const smallButton: CSSProperties = {
+  flex: "none",
+  minHeight: 44,
+  padding: "0 calc(var(--u)*.4)",
+  border: "none",
+  background: "transparent",
+  fontFamily: "var(--font-ui)",
+  fontSize: "calc(var(--u)*.72)",
+  fontWeight: 700,
+  cursor: "pointer",
+  transition: "color 150ms ease",
+};
+const reveal: CSSProperties = { display: "grid", transition: "grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease" };
+const confirmLine: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "calc(var(--u)*.5)", paddingBottom: "calc(var(--u)*.3)" };
+const confirmText: CSSProperties = { fontSize: "calc(var(--u)*.68)", color: "var(--text-secondary)" };
+const dangerButton: CSSProperties = {
+  ...smallButton,
+  minHeight: 36,
+  padding: "0 calc(var(--u)*.55)",
+  borderRadius: "var(--radius-pill)",
+  background: DANGER,
+  color: "#1a0d10",
 };
 
 const readout: CSSProperties = {

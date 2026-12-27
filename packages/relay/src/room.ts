@@ -1,4 +1,4 @@
-import { MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, jsonByteLength, type Identity } from "@hubbub/protocol";
+import { IDLE_KICK_MS, MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, countsAsActivity, jsonByteLength, type Identity } from "@hubbub/protocol";
 import { ACTION_LIMIT, hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { noopLogger, type RelayLogger } from "./log.js";
 import type {
@@ -28,8 +28,16 @@ export const SETUP_TIMEOUT_MS = 20_000;
 const HOST_ACTION_LIMIT: RateLimitConfig = UI_ACTION_LIMIT;
 const HOST_GATED_TYPES = new Set<ClientMessage["t"]>([
   "lobbyNav", "lobbyFocus", "lobbyConfirm", "returnToLobby", "transferHost", "rematch", "inputLegend",
-  "setShowDebugGames", "configStart", "configSet", "configConfirm", "configCancel",
+  "setShowDebugGames", "configStart", "configSet", "configConfirm", "configCancel", "kickPlayer",
 ]);
+// A host's phone that drops is usually a page refresh, back within a second or two: for this long
+// the room, and so the TV, carries on as if nothing happened.
+export const HOST_GRACE_MS = 5_000;
+// A host who dropped and comes back within this long of leaving gets the room back from whoever
+// held it in the meantime.
+export const HOST_RECLAIM_MS = 2 * 60_000;
+// App-defined (4000-4999), so a client can tell "the room let you go" from a network drop.
+export const REMOVED_CLOSE_CODE = 4000;
 // A dropped message is cheap, but each one still arrived and, on Cloudflare, was billed. A
 // connection that keeps hitting its budgets is a flood, not a fast player: past this many drops
 // it is closed. A real burst over a budget costs a handful of drops, nowhere near 100.
@@ -61,6 +69,11 @@ interface ConnInfo {
 export interface SaveMark {
   state: string;
   gameState: LastGameState | null;
+  activity: number;
+}
+interface HostClaim {
+  playerId: string;
+  until: number;
 }
 interface LastGameState {
   gameId: string;
@@ -98,6 +111,13 @@ export interface RoomSnapshot {
   // Off hides every debug-flagged game from the lobby. cursorIndex and every lobby message index
   // into that visible list, never into catalog.summaries.
   showDebugGames: boolean;
+  // playerId -> `now` of their last message that counts as activity. Written on nearly every
+  // message, so it is left out of the change check: a store saves it lazily (unsavedChanges).
+  lastActiveAt: Record<string, number>;
+  // The host dropped: hostId still names them until `until`, and roomState shows them connected.
+  hostGrace: HostClaim | null;
+  // The grace ran out and host moved on: this player takes it back on a rejoin before `until`.
+  hostReclaim: HostClaim | null;
 }
 
 // Guards against timing side channels on token comparison. Length is checked first (not
@@ -134,6 +154,8 @@ export class Room {
   // What the store last accepted (see saveMark). Null until the first save, so a fresh room
   // always reads as unsaved.
   private saved: SaveMark | null = null;
+  // Counts lastActiveAt writes, so a save can tell whether activity moved after the last one.
+  private activityVersion = 0;
 
   private constructor(
     private readonly catalog: GameCatalog,
@@ -162,6 +184,9 @@ export class Room {
       screenConnId: null,
       screenToken: null,
       showDebugGames: false,
+      lastActiveAt: {},
+      hostGrace: null,
+      hostReclaim: null,
     }, logger);
     logger.info(`[${code}] room created`);
     return room;
@@ -169,13 +194,16 @@ export class Room {
 
   /** Reconstructs a room from a previously-taken snapshot() - the DO rehydration path. */
   static fromSnapshot(snapshot: RoomSnapshot, catalog: GameCatalog, tokens: TokenSource, logger: RelayLogger = noopLogger): Room {
-    // A snapshot taken before inputLegend existed has no such key; default it rather than
+    // A snapshot taken before a field existed has no such key; default it rather than
     // letting a hibernated DO rehydrate with it undefined.
     const room = new Room(catalog, tokens, {
       ...snapshot,
       inputLegend: snapshot.inputLegend ?? null,
       failedGameId: snapshot.failedGameId ?? null,
       showDebugGames: snapshot.showDebugGames ?? false,
+      lastActiveAt: snapshot.lastActiveAt ?? {},
+      hostGrace: snapshot.hostGrace ?? null,
+      hostReclaim: snapshot.hostReclaim ?? null,
     }, logger);
     room.saved = room.saveMark();
     return room;
@@ -197,22 +225,98 @@ export class Room {
   /** Taken just before a write and handed to markSaved() once it lands, so a store can skip
    * writing for a message the room ignored (rejected, rate-limited or a no-op). */
   saveMark(): SaveMark {
-    return { state: this.stateText(), gameState: this.data.lastGameState };
+    return { state: this.stateText(), gameState: this.data.lastGameState, activity: this.activityVersion };
   }
   markSaved(mark: SaveMark): void {
     this.saved = mark;
   }
-  /** What changed since the last markSaved(). Game state is split out because it is a
-   * best-effort cache a store may write lazily; every other field is a real room change. */
-  unsavedChanges(): { state: boolean; gameState: boolean } {
+  /** What changed since the last markSaved(). Game state and activity are split out because a
+   * store may write them lazily (game state is a best-effort cache, activity moves on nearly every
+   * message); every other field is a real room change. */
+  unsavedChanges(): { state: boolean; gameState: boolean; activity: boolean } {
     const last = this.saved;
-    if (last === null) return { state: true, gameState: true };
+    if (last === null) return { state: true, gameState: true, activity: true };
     // An accepted push always stores a fresh object, so identity is enough for game state.
-    return { state: last.state !== this.stateText(), gameState: last.gameState !== this.data.lastGameState };
+    return {
+      state: last.state !== this.stateText(),
+      gameState: last.gameState !== this.data.lastGameState,
+      activity: last.activity !== this.activityVersion,
+    };
   }
   // Game state is left out: it can be large and changes on every push, which identity covers.
+  // Activity is left out because it changes on nearly every message; activityVersion covers it.
   private stateText(): string {
-    return JSON.stringify({ ...this.data, lastGameState: null });
+    return JSON.stringify({ ...this.data, lastGameState: null, lastActiveAt: null });
+  }
+
+  /** The earliest `now` at which tick() has something to do, or null when nothing is pending.
+   * The caller sets one timer (a Durable Object alarm) for it; firing early is harmless. */
+  nextDeadline(): number | null {
+    let next = this.data.hostGrace?.until ?? Number.POSITIVE_INFINITY;
+    for (const p of Object.values(this.data.players)) {
+      const last = this.data.lastActiveAt[p.id];
+      // No clock yet (a room stored before idle tracking existed) is due now, so tick() starts one.
+      if (p.connected) next = Math.min(next, last === undefined ? 0 : last + IDLE_KICK_MS);
+    }
+    return Number.isFinite(next) ? next : null;
+  }
+
+  /** Runs whatever came due by `now`: the end of a host's grace, and idle players being let go.
+   * The room never reads a clock itself, so the caller calls this from its own timer. */
+  tick(now: number): Outbound[] {
+    let changed = false;
+    const out: Outbound[] = [];
+    const grace = this.data.hostGrace;
+    if (grace && now >= grace.until) {
+      this.data.hostGrace = null;
+      // roomState showed them connected all grace, so it is owed a fresh one whoever holds host now.
+      if (!this.data.players[grace.playerId]?.connected) {
+        changed = true;
+        delete this.data.suggestions[grace.playerId];
+        if (this.data.hostId === grace.playerId) {
+          this.info(`host did not come back playerId=${grace.playerId}`);
+          this.data.hostReclaim = { playerId: grace.playerId, until: grace.until - HOST_GRACE_MS + HOST_RECLAIM_MS };
+          this.data.hostId = this.oldestConnected();
+          this.data.inputLegend = null;
+        }
+      }
+    }
+    if (this.data.hostReclaim && now >= this.data.hostReclaim.until) this.data.hostReclaim = null;
+    for (const p of Object.values(this.data.players)) {
+      if (!p.connected) continue;
+      const last = this.data.lastActiveAt[p.id];
+      // A room stored before idle tracking existed: its players start their clock now.
+      if (last === undefined) { this.touch(p.id, now); continue; }
+      if (now - last < IDLE_KICK_MS) continue;
+      out.push(...this.removePlayer(p.id, "idle", "You were away for a while, so the room let you go. Join again to carry on where you left off."));
+      changed = true;
+    }
+    return changed ? [...out, ...this.broadcastRoomState()] : out;
+  }
+
+  private touch(playerId: string, now: number): void {
+    if (this.data.lastActiveAt[playerId] === now) return;
+    this.data.lastActiveAt[playerId] = now;
+    this.activityVersion++;
+  }
+
+  /** Disconnects every socket of a player and tells each why. The player record, token included,
+   * stays, so the same phone rejoining gets its slot back. No roomState: the caller sends one. */
+  private removePlayer(playerId: string, code: "kicked" | "idle", message: string): Outbound[] {
+    const out: Outbound[] = [];
+    for (const [connId, info] of Object.entries(this.data.connections)) {
+      if (info.playerId !== playerId) continue;
+      out.push({ to: "conn", connId, msg: { t: "error", code, message } });
+      out.push({ to: "close", connId, code: REMOVED_CLOSE_CODE, reason: code });
+      this.forgetConn(connId);
+    }
+    this.info(`removed playerId=${playerId} reason=${code}`);
+    if (this.data.hostReclaim?.playerId === playerId) this.data.hostReclaim = null;
+    if (this.data.hostGrace?.playerId === playerId) this.data.hostGrace = null;
+    // Host moves at once: unlike a refresh, nobody let go this way is about to come straight back.
+    this.setConnected(playerId, false);
+    delete this.data.suggestions[playerId];
+    return out;
   }
 
   /** Connections currently attached (sent attachScreen or joinRoom) - the caller's socket set
@@ -247,24 +351,26 @@ export class Room {
   }
 
   /** Treats the connection as gone right now and tells the caller to close its socket. */
-  private closeConn(connId: string, reason: string): Outbound[] {
+  private closeConn(connId: string, reason: string, now: number): Outbound[] {
     this.info(`closing connId=${connId} reason=${reason}`);
-    return [...this.handleDisconnect(connId), { to: "close", connId, code: POLICY_CLOSE_CODE, reason }];
+    return [...this.handleDisconnect(connId, now), { to: "close", connId, code: POLICY_CLOSE_CODE, reason }];
   }
 
   /** For a message the caller could not parse; the room never sees its content. */
   handleBadMessage(connId: string, now: number): Outbound[] {
     const recent = this.record("badMessage", connId, now, BAD_MESSAGE_LIMIT);
-    if (recent.length > BAD_MESSAGE_LIMIT.max) return this.closeConn(connId, "Too many invalid messages");
+    if (recent.length > BAD_MESSAGE_LIMIT.max) return this.closeConn(connId, "Too many invalid messages", now);
     if (recent.length > 1) return [];
     return [{ to: "conn", connId, msg: { t: "error", code: "bad_message", message: "Invalid message" } }];
   }
 
   async handleMessage(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
+    const playerId = this.data.connections[connId]?.playerId;
+    if (playerId && countsAsActivity(msg)) this.touch(playerId, now);
     const out = HOST_GATED_TYPES.has(msg.t) && this.limited("host", connId, now, HOST_ACTION_LIMIT)
       ? []
       : await this.dispatch(connId, msg, now);
-    return this.closing.has(connId) ? [...out, ...this.closeConn(connId, "Too many messages")] : out;
+    return this.closing.has(connId) ? [...out, ...this.closeConn(connId, "Too many messages", now)] : out;
   }
 
   private async dispatch(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
@@ -297,9 +403,10 @@ export class Room {
       // A socket already holding a player slot cannot mint another one - the actual flood fix,
       // not a rate limit (a limiter only slows an unbounded resource, never bounds it).
       if (conn?.playerId) return [{ to: "conn", connId, msg: { t: "error", code: "already_joined", message: "Connection already joined" } }];
-      const result = this.join({ name: msg.name, colorId: msg.colorId, avatarId: msg.avatarId }, msg.token);
+      const result = this.join({ name: msg.name, colorId: msg.colorId, avatarId: msg.avatarId }, msg.token, now);
       if (!result.ok) return [{ to: "conn", connId, msg: { t: "error", code: result.code, message: result.message } }];
       this.info(`${result.via === "reconnect" ? "reconnected" : "joined"} playerId=${result.playerId}`);
+      this.touch(result.playerId, now);
       // A reconnect usually beats the server noticing the old socket died. Forgetting it now is
       // what stops its late close from marking the player gone, and stops it acting as them.
       // The old socket is told, since it can still be live: a second tab sharing the token.
@@ -374,6 +481,8 @@ export class Room {
         this.abandonLaunch();
         this.data.hostId = msg.toPlayerId;
         this.data.inputLegend = null;
+        // Handing the remote on is a choice: a dropped host coming back must not undo it.
+        this.data.hostReclaim = null;
         return this.broadcastRoomState();
       }
       // rematch
@@ -391,6 +500,27 @@ export class Room {
       if (msg.on === this.data.showDebugGames) return [];
       this.setShowDebugGames(msg.on);
       return this.broadcastRoomState();
+    }
+
+    if (msg.t === "kickPlayer") {
+      // The TV is the room's owner as much as the host's phone is; anyone else holding the code is not.
+      const isScreen = conn?.role === "screen" && this.data.screenConnId === connId;
+      const isHost = !!conn?.playerId && this.data.hostId === conn.playerId;
+      if (!isScreen && !isHost) return [];
+      if (msg.playerId === conn?.playerId) return [];
+      // A host inside their grace counts: the TV lists them as here, so it can remove them too.
+      if (!this.present(msg.playerId)) return [];
+      return [
+        ...this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code."),
+        ...this.broadcastRoomState(),
+      ];
+    }
+
+    // Its only job, resetting the idle clock, is done in handleMessage for every counted message.
+    // Limited anyway: a real phone sends one per ACTIVITY_HEARTBEAT_MS, and a flood should close.
+    if (msg.t === "activity") {
+      this.limited("activity", connId, now, UI_ACTION_LIMIT);
+      return [];
     }
 
     if (msg.t === "suggestGame") {
@@ -514,7 +644,7 @@ export class Room {
     return [];
   }
 
-  handleDisconnect(connId: string): Outbound[] {
+  handleDisconnect(connId: string, now: number): Outbound[] {
     this.closing.delete(connId);
     const conn = this.data.connections[connId];
     // Limiter windows exist for sockets that never joined too (a flood of bad or host messages).
@@ -523,6 +653,15 @@ export class Room {
     if (conn.role === "screen") {
       if (this.data.screenConnId === connId) this.data.screenConnId = null;
       this.info("screen closed");
+      return [];
+    }
+    if (conn.playerId && conn.playerId === this.data.hostId) {
+      // No broadcast: during the grace roomState still shows the host connected, so nothing a
+      // client can see changed. tick() moves host on if they are not back in time.
+      this.info(`host left playerId=${conn.playerId}, holding host for ${HOST_GRACE_MS}ms`);
+      const p = this.data.players[conn.playerId];
+      if (p) p.connected = false;
+      this.data.hostGrace = { playerId: conn.playerId, until: now + HOST_GRACE_MS };
       return [];
     }
     if (conn.playerId) {
@@ -538,11 +677,11 @@ export class Room {
    * a deploy or crash, rather than hibernating): the snapshot still lists those connections, so
    * their players would stay "connected" forever and could hold host. `liveConnIds` is every
    * socket the host can still reach. */
-  pruneConnections(liveConnIds: Iterable<string>): Outbound[] {
+  pruneConnections(liveConnIds: Iterable<string>, now: number): Outbound[] {
     const live = new Set(liveConnIds);
     const out: Outbound[] = [];
     for (const connId of Object.keys(this.data.connections)) {
-      if (!live.has(connId)) out.push(...this.handleDisconnect(connId));
+      if (!live.has(connId)) out.push(...this.handleDisconnect(connId, now));
     }
     // Each disconnect broadcast a full roomState; only the last one is current.
     const last = out.filter((o) => o.to !== "close" && o.msg.t === "roomState").pop();
@@ -600,7 +739,7 @@ export class Room {
     if (!summary) return [];
     const startMode = this.data.mode;
     const startHost = this.data.hostId;
-    let players = Object.values(this.data.players).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name }));
+    let players = Object.values(this.data.players).filter((p) => this.present(p.id)).map((p) => ({ id: p.id, name: p.name }));
     if (players.length < summary.minPlayers) return [];
     if (summary.maxPlayers !== undefined && players.length > summary.maxPlayers) {
       // setup_failed, not a new code: both clients already show it where the room is looking
@@ -629,7 +768,7 @@ export class Room {
     }
     // setupData was built for the roster setup saw; anyone who left meanwhile is not seated. A
     // player who joined meanwhile is not either, since setup never planned for them.
-    players = players.filter((p) => this.data.players[p.id]?.connected);
+    players = players.filter((p) => this.present(p.id));
     if (players.length < summary.minPlayers) {
       return this.launchFailed(notifyConnId, `${summary.name} needs at least ${summary.minPlayers} players; someone left while it was starting.`);
     }
@@ -662,12 +801,24 @@ export class Room {
     return out;
   }
 
-  private join(identity: Identity, token?: string): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "room_full"; message: string } {
+  private join(identity: Identity, token: string | undefined, now: number): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "room_full"; message: string } {
     if (token) {
       for (const p of Object.values(this.data.players)) {
         if (timingSafeEqual(p.token, token)) {
           p.name = identity.name; p.colorId = identity.colorId; p.avatarId = identity.avatarId;
           p.connected = true;
+          if (this.data.hostGrace?.playerId === p.id) this.data.hostGrace = null;
+          const reclaim = this.data.hostReclaim;
+          if (reclaim?.playerId === p.id) {
+            this.data.hostReclaim = null;
+            if (now < reclaim.until && this.data.hostId !== p.id) {
+              this.info(`host back playerId=${p.id}`);
+              this.abandonLaunch();
+              this.data.hostId = p.id;
+              // The stand-in's legend is not theirs; their phone publishes its own once it loads.
+              this.data.inputLegend = null;
+            }
+          }
           this.ensureHost();
           return { ok: true, playerId: p.id, token: p.token, via: "reconnect" };
         }
@@ -688,10 +839,11 @@ export class Room {
   /** Players are kept in join order, so the first disconnected one is the longest-known ghost.
    * Its token stops working, which is the price of a player who left long ago. */
   private evictOldestGhost(): void {
-    const ghost = Object.values(this.data.players).find((p) => !p.connected && p.id !== this.data.hostId);
+    const ghost = Object.values(this.data.players).find((p) => !p.connected && p.id !== this.data.hostId && p.id !== this.data.hostReclaim?.playerId);
     if (!ghost) return;
     delete this.data.players[ghost.id];
     delete this.data.suggestions[ghost.id];
+    delete this.data.lastActiveAt[ghost.id];
   }
 
   private setConnected(playerId: string, connected: boolean): void {
@@ -702,8 +854,15 @@ export class Room {
     else if (connected) this.ensureHost();
   }
 
+  /** Connected, or the host inside their grace: everything a client sees treats both the same. */
+  private present(playerId: string): boolean {
+    return !!this.data.players[playerId]?.connected || this.data.hostGrace?.playerId === playerId;
+  }
+
   private ensureHost(): void {
     if (this.data.hostId && this.data.players[this.data.hostId]?.connected) return;
+    // A host inside their grace still holds it: a newcomer joining in those seconds must not take it.
+    if (this.data.hostId && this.data.hostGrace?.playerId === this.data.hostId) return;
     this.data.hostId = this.oldestConnected();
   }
   private oldestConnected(): string | null {
@@ -763,13 +922,15 @@ export class Room {
   private liveInputLegend(): InputLegendEntry[] | undefined {
     const legend = this.data.inputLegend;
     if (!legend || legend.playerId !== this.data.hostId) return undefined;
-    return this.data.players[legend.playerId]?.connected ? legend.entries : undefined;
+    return this.present(legend.playerId) ? legend.entries : undefined;
   }
 
   private broadcastRoomState(): Outbound[] {
+    const graced = this.data.hostGrace?.playerId;
     const msg: ServerMessage = {
       t: "roomState",
-      players: Object.values(this.data.players).map(({ token, ...pub }) => pub),
+      // A host inside their grace reads as connected, so the TV and the game do not flicker for a refresh.
+      players: Object.values(this.data.players).map(({ token, ...pub }) => (pub.id === graced ? { ...pub, connected: true } : pub)),
       hostId: this.data.hostId,
       mode: this.data.mode,
       currentGameId: this.data.currentGameId,

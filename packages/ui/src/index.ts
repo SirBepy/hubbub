@@ -66,4 +66,4 @@ export { transitionView } from "./transition";
 export { safeGet, safeSet, safeRemove, localStore, sessionStore, type StorageGetter } from "./safe-storage";
 export { vibrate, prefersReducedMotion, useInjectedStyles, usePrefersReducedMotion, useDocumentVisible, useSettled, useCountUp, usePresence } from "./motion";
 
-export { TVSettings, type SettingsToggle } from "./TVSettings";
+export { TVSettings, type SettingsPlayer, type SettingsToggle } from "./TVSettings";
