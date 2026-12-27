@@ -13,6 +13,7 @@ import { Settings } from "./settings";
 import { MenuScreen } from "./menu";
 import { SearchScreen } from "./search";
 import { Scoreboard } from "./scoreboard";
+import { GamePage } from "./game-page";
 import { ShareScreen } from "./share";
 import { AboutScreen } from "./about";
 import { HowToPlayScreen } from "./how-to-play";
@@ -211,71 +212,68 @@ function ControllerApp({
       const pendingSummary = room.games.find((g) => g.id === pendingGameId) ?? null;
 
       return (
-        <main style={gamePage}>
-          <IdentityHeader
-            name={me.name}
-            avatarId={me.avatarId}
-            isHost={isHost}
-            onOpenMenu={() => openView("menu")}
-            connectionTier={tier.tier}
-            connectionRttMs={tier.rttMs}
-            onExit={isHost ? () => transportRef.current?.send({ t: "returnToLobby" }) : undefined}
-          />
-          {result && isHost ? (
-            <EndActions
-              onRematch={() => transportRef.current?.send({ t: "rematch" })}
-              onBack={() => transportRef.current?.send({ t: "returnToLobby" })}
-            />
-          ) : null}
-          <div style={gameBody}>
-            {/* Before the game's own end view, not after: a game's controller fills the body, so a
-                scoreboard appended below it lands off-screen on a phone nobody scrolls. */}
-            {result?.standings?.length ? <Scoreboard standings={result.standings} players={room.players} meId={playerId} /> : null}
-            {/* The game gets the height the scoreboard leaves, so a view sized to 100% (its own
-                end buttons pinned at the bottom) fits instead of overflowing the body. */}
-            <div style={gameStage}>
-              {failedGameId ? (
-                <GameFailed isHost={isHost} />
-              ) : live && transportRef.current ? (
-                LazyDirectControllerView ? (
-                  <Suspense fallback={null}>
-                    <LazyDirectControllerView
-                      gameId={live.gameId}
-                      state={live.state}
-                      privateState={live.private}
-                      playerId={playerId}
-                      players={room.players}
-                      transport={transportRef.current}
-                      isHost={isHost}
-                      onResult={setGameResult}
-                    />
-                  </Suspense>
-                ) : (
-                  <SandboxController
-                    gameId={live.gameId}
-                    state={live.state}
-                    privateState={live.private}
-                    playerId={playerId}
-                    players={room.players}
-                    transport={transportRef.current}
-                    isHost={isHost}
-                    onResult={setGameResult}
-                    onFailure={() => setFailedGameId(live.gameId)}
-                  />
-                )
-              ) : null}
-              {/* Over the game slot rather than in place of it, so the controller mounts under the
-                  loading screen and the loader dissolves into it instead of being swapped out. */}
-              <FadeOutLayer show={!failedGameId && !(live && transportRef.current)}>
-                <GameLoadingScreen
-                  gameName={pendingSummary?.name ?? "Game"}
-                  identityColors={pendingSummary?.identityColors}
-                  category={pendingSummary?.category}
+        <GamePage
+          header={
+            <>
+              <IdentityHeader
+                name={me.name}
+                avatarId={me.avatarId}
+                isHost={isHost}
+                onOpenMenu={() => openView("menu")}
+                connectionTier={tier.tier}
+                connectionRttMs={tier.rttMs}
+                onExit={isHost ? () => transportRef.current?.send({ t: "returnToLobby" }) : undefined}
+              />
+              {result && isHost ? (
+                <EndActions
+                  onRematch={() => transportRef.current?.send({ t: "rematch" })}
+                  onBack={() => transportRef.current?.send({ t: "returnToLobby" })}
                 />
-              </FadeOutLayer>
-            </div>
-          </div>
-        </main>
+              ) : null}
+            </>
+          }
+          scoreboard={result?.standings?.length ? <Scoreboard standings={result.standings} players={room.players} meId={playerId} /> : null}
+        >
+          {failedGameId ? (
+            <GameFailed isHost={isHost} />
+          ) : live && transportRef.current ? (
+            LazyDirectControllerView ? (
+              <Suspense fallback={null}>
+                <LazyDirectControllerView
+                  gameId={live.gameId}
+                  state={live.state}
+                  privateState={live.private}
+                  playerId={playerId}
+                  players={room.players}
+                  transport={transportRef.current}
+                  isHost={isHost}
+                  onResult={setGameResult}
+                />
+              </Suspense>
+            ) : (
+              <SandboxController
+                gameId={live.gameId}
+                state={live.state}
+                privateState={live.private}
+                playerId={playerId}
+                players={room.players}
+                transport={transportRef.current}
+                isHost={isHost}
+                onResult={setGameResult}
+                onFailure={() => setFailedGameId(live.gameId)}
+              />
+            )
+          ) : null}
+          {/* Over the game slot rather than in place of it, so the controller mounts under the
+              loading screen and the loader dissolves into it instead of being swapped out. */}
+          <FadeOutLayer show={!failedGameId && !(live && transportRef.current)}>
+            <GameLoadingScreen
+              gameName={pendingSummary?.name ?? "Game"}
+              identityColors={pendingSummary?.identityColors}
+              category={pendingSummary?.category}
+            />
+          </FadeOutLayer>
+        </GamePage>
       );
     }
 
@@ -336,12 +334,3 @@ const loadingPage: CSSProperties = {
   color: "var(--text-muted)",
   font: "500 14px var(--font-ui)",
 };
-const gamePage: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  height: "100dvh",
-  background: "var(--surface-0)",
-  color: "var(--text-primary)",
-};
-const gameBody: CSSProperties = { flex: 1, minHeight: 0, overflowY: "auto", padding: "0 16px", display: "flex", flexDirection: "column" };
-const gameStage: CSSProperties = { position: "relative", flex: 1, minHeight: 0 };
