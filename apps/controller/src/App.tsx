@@ -25,6 +25,7 @@ import { IdentityHeader } from "./header";
 import { loadIdentity, saveIdentity, type Identity } from "./identity";
 import { parseJoinCode } from "./qr-code";
 import { useNativeRoomMode } from "./native";
+import { backStep, useBackNavigation, type PhoneView } from "./back-navigation";
 
 const roomFromUrl = new URLSearchParams(location.search).get("room") ?? "";
 // The TV's QR opens `/?room=CODE`: a valid code there is a request to join, not just a prefill.
@@ -34,10 +35,6 @@ declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
 // Null in production, so rollup drops the import and the workspace-game loader with it (S1).
 const LazyDirectControllerView = DEV_LOADER ? lazy(() => import("./direct-controller-view")) : null;
-
-// Sub-screens reached from the lobby footer or the fullscreen menu. Share/PassRemote/
-// HowToPlay/About all drill down from the menu, so their back caret returns to it.
-type PhoneView = "search" | "menu" | "share" | "howToPlay" | "about" | "passRemote" | "removePlayer" | null;
 
 /** The phone owns the gamepad: it is already the thing allowed to send rematch/returnToLobby,
  * so binding a pad here needs no new server authority. The TV only displays the legend. */
@@ -103,6 +100,28 @@ function ControllerApp({
     leaveRoomConnection();
     openView(null);
   }
+
+  // Back steps out of the topmost screen and stops on the lobby or running game. A room (or a
+  // join in flight) traps it so it can never leave; outside one only an open settings page needs it.
+  const step = backStep({
+    settingsOpen,
+    phoneView: status === "in" ? phoneView : null,
+    configuringAsHost: status === "in" && isHost && room?.mode === "configuring" && !!room.config,
+  });
+  const inRoomFlow = status === "in" || status === "joining";
+  useBackNavigation(
+    inRoomFlow,
+    !step
+      ? null
+      : () => {
+          if (step.kind === "closeSettings") openSettings(false);
+          else if (step.kind === "view") openView(step.to);
+          else {
+            setConfigError("");
+            transportRef.current?.send({ t: "configCancel" });
+          }
+        },
+  );
 
   // Identity-first: no saved identity means show Settings before anything else.
   if (!identity) {
