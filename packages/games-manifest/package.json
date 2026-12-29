@@ -26,6 +26,7 @@
     "@hubbub/game-music-guesser": "link:../../../hubbub-game-music-guesser",
     "@hubbub/game-split-opinions": "link:../../../hubbub-game-split-opinions",
     "@hubbub/game-whose-word": "link:../../../hubbub-game-whose-word",
+    "@hubbub/game-besties": "link:../../../hubbub-game-besties",
     "@hubbub/game-sample": "link:../../../hubbub-game-template"
   },
   "peerDependencies": {

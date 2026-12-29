@@ -79,6 +79,15 @@ const EXTERNAL_GAMES = [
     logic: "whoseWordLogic",
     settings: "WHOSE_WORD_SETTINGS_SCHEMA",
   },
+  {
+    id: "besties",
+    pkg: "@hubbub/game-besties",
+    dir: "hubbub-game-besties",
+    screen: "BestiesScreen",
+    controller: "BestiesController",
+    logic: "bestiesLogic",
+    settings: "BESTIES_SETTINGS_SCHEMA",
+  },
 ];
 
 // Teaching artifacts, never in a shipped catalogue. Opt in locally with `pnpm dev:games:on`.

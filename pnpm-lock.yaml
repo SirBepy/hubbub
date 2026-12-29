@@ -354,6 +354,9 @@ importers:
         specifier: ^5.5.0
         version: 5.9.3
     optionalDependencies:
+      '@hubbub/game-besties':
+        specifier: link:../../../hubbub-game-besties
+        version: link:../../../hubbub-game-besties
       '@hubbub/game-music-guesser':
         specifier: link:../../../hubbub-game-music-guesser
         version: link:../../../hubbub-game-music-guesser
