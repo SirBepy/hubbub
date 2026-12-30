@@ -745,7 +745,7 @@ export class Room {
     if (players.length < summary.minPlayers) return this.launchFailed(notifyConnId, this.tooFewMessage(summary, players.length));
     if (summary.maxPlayers !== undefined && players.length > summary.maxPlayers) {
       // setup_failed, not a new code: both clients already show it where the room is looking
-      // (the host's config remote and the TV), and nothing else about the room changes.
+      // (the host's phone and the TV), and nothing else about the room changes.
       return this.launchFailed(notifyConnId, `${summary.name} takes at most ${summary.maxPlayers} players; ${players.length} are connected.`);
     }
     this.info(`setup started gameId=${gameId} players=${players.length}`);

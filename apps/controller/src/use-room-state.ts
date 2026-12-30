@@ -120,7 +120,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         setFailedGameId(msg.gameId);
       } else if (msg.t === "error") {
         // A failed per-game setup (e.g. Music Guesser's Deezer fetch) happens mid-room, after
-        // join - surface it back into the config remote instead of ejecting to the join screen.
+        // join - surface it in the config remote or the host lobby (a too-few-players refusal
+        // lands there) instead of ejecting to the join screen.
         if (msg.code === "setup_failed") {
           setConfigError(msg.message);
           setConfigErrorSeq((n) => n + 1);
