@@ -24,6 +24,7 @@ import { gameEligible, launchRoster } from "./game-roster";
 import { Lobby } from "./lobby";
 import { Hero } from "./hero";
 import { ConfigPanel } from "./config-panel";
+import { SetupToast } from "./setup-toast";
 import { SERVER_URL, CONTROLLER_URL, STUN_URL, SANDBOX_URL } from "./config";
 import { formatHostLabel } from "./format-host-label";
 import { loadScreenSession, saveScreenSession, clearScreenSession } from "./screen-session";
@@ -301,6 +302,10 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     onRemovePlayer: (playerId: string) => transportRef.current?.send({ t: "kickPlayer", playerId }),
   };
 
+  // The config panel shows a refusal itself; everywhere else (the lobby, a rematch from the
+  // end-of-round screen) this carries it.
+  const setupToast = <SetupToast message={room?.mode === "configuring" ? null : setupError} />;
+
   // Outranks every other in-game branch: once a game has died, nothing about it should keep
   // rendering, least of all its own last frame looking merely paused.
   if (failedGameId) {
@@ -359,6 +364,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
             standings={standings}
             showActions
           />
+          {setupToast}
         </TVStage>
       );
     }
@@ -461,6 +467,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         cursorIndex={room?.cursorIndex ?? 0}
         suggestions={room?.suggestions ?? []}
       />
+      {setupToast}
       {preplayCorner}
     </TVStage>
   );

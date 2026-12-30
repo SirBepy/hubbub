@@ -10,6 +10,7 @@ import { useStartPending } from "./start-pending";
 import { SandboxController } from "./sandbox-controller";
 import { HostLobby, PlayerLobby } from "./lobby";
 import { ConfigRemote } from "./config-remote";
+import { SetupErrorBanner } from "./setup-error";
 import { Settings } from "./settings";
 import { MenuScreen } from "./menu";
 import { SearchScreen } from "./search";
@@ -273,6 +274,9 @@ function ControllerApp({
                   onBack={() => transportRef.current?.send({ t: "returnToLobby" })}
                 />
               ) : null}
+              {/* A rematch the relay refused (someone left, a game's setup failed) names itself here;
+                  the host's phone is where they pressed it. */}
+              {isHost ? <div style={{ padding: "0 16px" }}><SetupErrorBanner message={configError} /></div> : null}
             </>
           }
           scoreboard={result?.standings?.length ? <Scoreboard standings={result.standings} players={room.players} meId={playerId} /> : null}

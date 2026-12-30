@@ -215,6 +215,47 @@ describe("useRoomState reconnect", () => {
     expect(result.current.pending).toBe(false);
   });
 
+  describe("a refusal goes stale", () => {
+    const person = (id: string, connected = true) => ({ id, name: id, colorId: 0, avatarId: "bear", connected });
+    const state = (mode: string, players: ReturnType<typeof person>[]) => ({
+      t: "roomState", players, hostId: "a", mode, currentGameId: mode === "in-game" ? "g" : null, cursorIndex: 0, games: [], suggestions: [], config: null,
+    });
+    async function refused(mode: "lobby" | "in-game") {
+      const { useRoomState } = await import("./use-room-state");
+      const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+      await act(async () => {
+        await result.current.join();
+      });
+      const t = harness.last!;
+      act(() => t.emit(state(mode, [person("a")])));
+      act(() => t.emit({ t: "error", code: "setup_failed", message: "Alpha needs at least 3 players; 1 is here." }));
+      expect(result.current.configError).not.toBe("");
+      return { result, t };
+    }
+
+    it("clears when the head count changes inside the same phase, and not on a same-count tick", async () => {
+      const { result, t } = await refused("lobby");
+      act(() => t.emit(state("lobby", [person("a")])));
+      expect(result.current.configError).not.toBe("");
+      act(() => t.emit(state("lobby", [person("a"), person("b")])));
+      expect(result.current.configError).toBe("");
+    });
+
+    it("counts a dropped connection as a head-count change", async () => {
+      const { result, t } = await refused("lobby");
+      act(() => t.emit(state("lobby", [person("a"), person("b", false)])));
+      expect(result.current.configError).not.toBe("");
+      act(() => t.emit(state("lobby", [person("a"), person("b", true)])));
+      expect(result.current.configError).toBe("");
+    });
+
+    it("a rematch refusal clears once the game pushes a state again", async () => {
+      const { result, t } = await refused("in-game");
+      act(() => t.emit({ t: "gameState", gameId: "g", state: { n: 1 } }));
+      expect(result.current.configError).toBe("");
+    });
+  });
+
   it("leaving resets every per-room leftover, so the next room starts clean", async () => {
     const ui = await import("@hubbub/ui");
     const { useRoomState } = await import("./use-room-state");

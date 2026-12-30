@@ -7,6 +7,7 @@ import { vibrate } from "@hubbub/ui";
 import { IdentityHeader } from "./header";
 import { usePressStyles } from "./press";
 import { GameRow, VoteBadge } from "./game-row";
+import { SetupErrorBanner } from "./setup-error";
 
 /** Rows past this index still render, just without a stagger delay of their own - an unbounded
  * stagger on a long vote list would make the bottom rows land visibly late. */
@@ -75,7 +76,7 @@ export function HostLobby({
         )}
       </div>
       <div style={footer}>
-        {error ? <div role="alert" style={errorBanner}>{error}</div> : null}
+        <SetupErrorBanner message={error} />
         <button type="button" className="hb-press" onClick={onOpenSearch} style={searchField}>
           <MagnifyingGlass size={18} weight="bold" />
           Search games
@@ -241,14 +242,6 @@ const spinner: CSSProperties = {
   border: "2px solid currentColor",
   borderTopColor: "transparent",
   animation: "hb-spin 760ms linear infinite",
-};
-const errorBanner: CSSProperties = {
-  padding: "10px 12px",
-  borderRadius: "var(--radius-md)",
-  background: "rgba(255,61,154,.12)",
-  border: "1px solid var(--player-magenta)",
-  color: "var(--player-magenta)",
-  font: "500 13px var(--font-ui)",
 };
 const playName: CSSProperties = {
   display: "block",

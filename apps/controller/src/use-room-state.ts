@@ -41,6 +41,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   // Read instead of `room.mode` because the onMessage handler below is registered once inside
   // join() and closes over state frozen at that first render - same reason gameIdRef exists.
   const roomModeRef = useRef<RoomState["mode"] | null>(null);
+  const connectedCountRef = useRef<number | null>(null);
   const identityRef = useRef(identity);
   identityRef.current = identity;
 
@@ -56,6 +57,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     setGameResult(null);
     gameIdRef.current = null;
     roomModeRef.current = null;
+    connectedCountRef.current = null;
   }
 
   async function join() {
@@ -98,6 +100,12 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         // the roster ticking inside the same phase - otherwise every join/leave would replay it.
         const modeChanged = roomModeRef.current !== null && roomModeRef.current !== nextRoom.mode;
         roomModeRef.current = nextRoom.mode;
+        // A refusal ("needs 3 players, 1 is here") describes the roster it was sent against, so a
+        // different head count makes it stale even inside the same phase.
+        const heads = nextRoom.players.filter((p) => p.connected).length;
+        const rosterChanged = connectedCountRef.current !== null && connectedCountRef.current !== heads;
+        connectedCountRef.current = heads;
+        if (rosterChanged) setConfigError("");
         if (modeChanged) {
           // An error about the last phase's start (too few players, a failed setup) is stale now.
           setConfigError("");
@@ -116,6 +124,9 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           setGameResult(null);
         }
         setGame({ gameId: msg.gameId, state: msg.state, private: msg.private });
+        // A rematch the relay refused leaves the room in-game; the next state is the proof a later
+        // rematch went through, so the old refusal must not outlive it.
+        setConfigError("");
       } else if (msg.t === "gameFailure") {
         setFailedGameId(msg.gameId);
       } else if (msg.t === "error") {
