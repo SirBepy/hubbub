@@ -91,7 +91,8 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("lobbyConfirm"), options: ClientBlob.optional() }),
   z.object({ t: z.literal("returnToLobby") }),
   z.object({ t: z.literal("transferHost"), toPlayerId: ClientId }),
-  // The host's phone or the room's screen. The player's slot survives, so they can rejoin.
+  // The host's phone or the room's screen. The player's record and token are deleted: they can join
+  // again, but as a new player.
   z.object({ t: z.literal("kickPlayer"), playerId: ClientId }),
   // "Someone is using this phone": sent only after real input, at most every ACTIVITY_HEARTBEAT_MS,
   // so the relay's idle clock also sees input that went over the DataChannel instead of to it.

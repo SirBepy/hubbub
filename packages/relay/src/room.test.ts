@@ -165,6 +165,15 @@ describe("Room", () => {
       expect(room.snapshot().players[back.playerId].connected).toBe(true);
     });
 
+    it("a phone kicked while online rejoins with its stored token as a new player on the first try", async () => {
+      const { room, b } = await hostAndBo();
+      await room.handleMessage("c1", { t: "kickPlayer", playerId: b.playerId }, 10);
+      const out = await room.handleMessage("c2b", { ...join("Bo"), token: b.token }, 20);
+      expect(findConn(out, "c2b", "error")).toBeUndefined();
+      const back = findConn(out, "c2b", "joined");
+      expect(back.playerId).not.toBe(b.playerId);
+    });
+
     it("removes a player who is already disconnected from the roster at once, and their old token no longer reclaims the seat", async () => {
       const { room, b } = await hostAndBo();
       room.handleDisconnect("c2", 5);

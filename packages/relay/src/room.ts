@@ -518,11 +518,16 @@ export class Room {
       // Any record counts, a phone that already dropped included: the host asked for them gone, and
       // a record left behind keeps them in the roster, the scores and the turn order.
       if (!this.data.players[msg.playerId]) return [];
+      const wasOnline = Object.values(this.data.connections).some((info) => info.playerId === msg.playerId);
       const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.");
       // The record goes, token with it: a phone still holding that token joins as a new player
       // instead of silently taking the seat back. Idle removal keeps the record on purpose.
-      this.data.kickedTokens.push(this.data.players[msg.playerId].token);
-      if (this.data.kickedTokens.length > MAX_KICKED_TOKENS) this.data.kickedTokens.shift();
+      // Only an offline phone's token is remembered: an online one was just told, and refusing its
+      // rejoin with the same message a second time would cost it a wasted attempt.
+      if (!wasOnline) {
+        this.data.kickedTokens.push(this.data.players[msg.playerId].token);
+        if (this.data.kickedTokens.length > MAX_KICKED_TOKENS) this.data.kickedTokens.shift();
+      }
       delete this.data.players[msg.playerId];
       delete this.data.lastActiveAt[msg.playerId];
       return [...out, ...this.broadcastRoomState()];
