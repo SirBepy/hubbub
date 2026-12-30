@@ -6,6 +6,7 @@ import { EndActions } from "./end-actions";
 import { GameFailed } from "./game-failed";
 import { usePublishInputLegend } from "./input-legend";
 import { useRoomState } from "./use-room-state";
+import { useStartPending } from "./start-pending";
 import { SandboxController } from "./sandbox-controller";
 import { HostLobby, PlayerLobby } from "./lobby";
 import { ConfigRemote } from "./config-remote";
@@ -74,6 +75,7 @@ function ControllerApp({
     failedGameId,
     setFailedGameId,
     configError,
+    configErrorSeq,
     setConfigError,
     tier,
     transportRef,
@@ -82,6 +84,13 @@ function ControllerApp({
   } = useRoomState(code, identity, initialCode ?? urlJoinCode);
 
   const isHost = room?.hostId === playerId;
+  // Pressed in the tap's own render; the relay's answer (a new phase, or an error) settles it.
+  const [starting, beginStart] = useStartPending(`${room?.mode ?? ""}|${configErrorSeq}`);
+  const startGame = (msg: "configStart" | "configConfirm") => {
+    setConfigError("");
+    beginStart();
+    transportRef.current?.send({ t: msg });
+  };
 
   usePublishInputLegend(transportRef, status);
   useActivityHeartbeat(transportRef, status === "in");
@@ -233,7 +242,8 @@ function ControllerApp({
           isHost={isHost}
           error={configError}
           onSet={(field, value) => transportRef.current?.send({ t: "configSet", field, value })}
-          onConfirm={() => { setConfigError(""); transportRef.current?.send({ t: "configConfirm" }); }}
+          starting={starting}
+          onConfirm={() => startGame("configConfirm")}
           onCancel={() => { setConfigError(""); transportRef.current?.send({ t: "configCancel" }); }}
         />
       );
@@ -318,7 +328,9 @@ function ControllerApp({
         cursorIndex={room.cursorIndex}
         suggestions={room.suggestions}
         onFocus={(index) => transportRef.current?.send({ t: "lobbyFocus", index })}
-        onStart={() => transportRef.current?.send({ t: "configStart" })}
+        starting={starting}
+        error={configError}
+        onStart={() => startGame("configStart")}
         onOpenMenu={() => openView("menu")}
         onOpenSearch={() => openView("search")}
       />

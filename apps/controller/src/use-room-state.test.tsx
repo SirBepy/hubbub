@@ -174,6 +174,47 @@ describe("useRoomState reconnect", () => {
     expect(failing.closed).toBe(true);
   });
 
+  it("counts every setup_failed arrival, even a repeat of the same text, and a clear is not an arrival", async () => {
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    const t = harness.last!;
+    const why = "Besties needs at least 3 players; 2 are here.";
+    act(() => t.emit({ t: "error", code: "setup_failed", message: why }));
+    expect(result.current.configErrorSeq).toBe(1);
+    act(() => result.current.setConfigError(""));
+    expect(result.current.configErrorSeq).toBe(1);
+    act(() => t.emit({ t: "error", code: "setup_failed", message: why }));
+    expect(result.current.configErrorSeq).toBe(2);
+    expect(result.current.configError).toBe(why);
+  });
+
+  it("a retry after an error stays pending until a new answer arrives; clearing the old error is not one", async () => {
+    const { useRoomState } = await import("./use-room-state");
+    const { useStartPending } = await import("./start-pending");
+    // The App's wiring: the press clears the shown error and begins pending.
+    const { result } = renderHook(() => {
+      const room = useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" });
+      const [pending, begin] = useStartPending(`lobby|${room.configErrorSeq}`);
+      return { room, pending, begin };
+    });
+    await act(async () => {
+      await result.current.room.join();
+    });
+    const t = harness.last!;
+    const err = { t: "error", code: "setup_failed", message: "Alpha needs at least 3 players; 1 is here." };
+    act(() => t.emit(err));
+    act(() => {
+      result.current.room.setConfigError("");
+      result.current.begin();
+    });
+    expect(result.current.pending).toBe(true);
+    act(() => t.emit(err));
+    expect(result.current.pending).toBe(false);
+  });
+
   it("leaving resets every per-room leftover, so the next room starts clean", async () => {
     const ui = await import("@hubbub/ui");
     const { useRoomState } = await import("./use-room-state");

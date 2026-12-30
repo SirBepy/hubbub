@@ -29,6 +29,9 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   const [room, setRoom] = useState<RoomState | null>(null);
   const [game, setGame] = useState<GameSlot | null>(null);
   const [configError, setConfigError] = useState("");
+  // Counts arrivals, unlike configError, which a retry clears and the same text can refill: a start
+  // that is waiting on the relay settles on an arrival, never on its own clear.
+  const [configErrorSeq, setConfigErrorSeq] = useState(0);
   const [tier, setTier] = useState<TierState>({ tier: null, rttMs: null });
   const transportRef = useRef<WebRtcClientTransport>();
 
@@ -96,6 +99,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         const modeChanged = roomModeRef.current !== null && roomModeRef.current !== nextRoom.mode;
         roomModeRef.current = nextRoom.mode;
         if (modeChanged) {
+          // An error about the last phase's start (too few players, a failed setup) is stale now.
+          setConfigError("");
           transitionView(() => setRoom(nextRoom));
         } else {
           setRoom(nextRoom);
@@ -118,6 +123,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         // join - surface it back into the config remote instead of ejecting to the join screen.
         if (msg.code === "setup_failed") {
           setConfigError(msg.message);
+          setConfigErrorSeq((n) => n + 1);
         } else if (msg.code === "replaced") {
           // Another tab or device took this slot with the same token. Left open, this transport
           // would rejoin on its next drop and take the slot back; its peer link could still act.
@@ -174,6 +180,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     failedGameId,
     setFailedGameId,
     configError,
+    configErrorSeq,
     setConfigError,
     tier,
     transportRef,

@@ -538,6 +538,8 @@ export class Room {
       if (this.data.mode !== "lobby") return [];
       const summary = this.visibleGames()[this.data.cursorIndex];
       if (!summary) return [];
+      // Refused here, before the settings screen: otherwise the host fills it in and Start then fails.
+      if (this.presentCount() < summary.minPlayers) return this.launchFailed(connId, this.tooFewMessage(summary, this.presentCount()));
       const schema = this.catalog.settingsSchema(summary.id);
       if (!schema) return this.launch(summary.id, undefined, connId, now);
       this.data.mode = "configuring";
@@ -740,7 +742,7 @@ export class Room {
     const startMode = this.data.mode;
     const startHost = this.data.hostId;
     let players = Object.values(this.data.players).filter((p) => this.present(p.id)).map((p) => ({ id: p.id, name: p.name }));
-    if (players.length < summary.minPlayers) return [];
+    if (players.length < summary.minPlayers) return this.launchFailed(notifyConnId, this.tooFewMessage(summary, players.length));
     if (summary.maxPlayers !== undefined && players.length > summary.maxPlayers) {
       // setup_failed, not a new code: both clients already show it where the room is looking
       // (the host's config remote and the TV), and nothing else about the room changes.
@@ -787,6 +789,15 @@ export class Room {
       out.push({ to: "conn", connId: this.data.screenConnId, msg: { t: "gameLaunch", gameId, players, setupData, now: launchedAt } });
     }
     return out;
+  }
+
+  private presentCount(): number {
+    return Object.values(this.data.players).filter((p) => this.present(p.id)).length;
+  }
+
+  /** A press that cannot start the game must say why: a silent no-op reads as a dead button. */
+  private tooFewMessage(summary: { name: string; minPlayers: number }, here: number): string {
+    return `${summary.name} needs at least ${summary.minPlayers} players; ${here} ${here === 1 ? "is" : "are"} here.`;
   }
 
   /** The TV is the surface a room full of people is looking at, so it gets the message too - the

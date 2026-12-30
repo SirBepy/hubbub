@@ -305,6 +305,43 @@ describe("Room", () => {
     expect(room.snapshot().mode).toBe("lobby");
   });
 
+  describe("a start that cannot happen says why", () => {
+    const SCHEMA = [{ key: "rounds", type: "choice" as const, default: "5", options: ["5", "10"].map((v) => ({ value: v, label: v })) }];
+
+    it("lobbyConfirm with too few players tells the host and the TV, instead of nothing", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 1 }, 0);
+      const out = await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+      expect(findConn(out, "c1", "error")).toMatchObject({ code: "setup_failed", message: "NeedsTwo needs at least 2 players; 1 is here." });
+      expect(findConn(out, "s", "error")).toMatchObject({ code: "setup_failed" });
+    });
+
+    it("configStart with too few players refuses before the settings screen", async () => {
+      const room = Room.create("ABCD", fakeCatalog({ settingsSchema: () => SCHEMA }), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 1 }, 0);
+      const out = await room.handleMessage("c1", { t: "configStart" }, 0);
+      expect(findConn(out, "c1", "error")).toMatchObject({ code: "setup_failed", message: "NeedsTwo needs at least 2 players; 1 is here." });
+      expect(room.snapshot().mode).toBe("lobby");
+    });
+
+    it("confirming settings after someone left says why instead of staying silent", async () => {
+      const room = Room.create("ABCD", fakeCatalog({ settingsSchema: () => SCHEMA }), fakeTokens());
+      await room.handleMessage("s", { t: "attachScreen" }, 0);
+      await room.handleMessage("c1", join("Ann"), 0);
+      await room.handleMessage("c2", join("Bo"), 0);
+      await room.handleMessage("c1", { t: "lobbyFocus", index: 1 }, 0);
+      await room.handleMessage("c1", { t: "configStart" }, 0);
+      expect(room.snapshot().mode).toBe("configuring");
+      room.handleDisconnect("c2", 0);
+      const out = await room.handleMessage("c1", { t: "configConfirm" }, 0);
+      expect(findConn(out, "c1", "error")).toMatchObject({ code: "setup_failed", message: "NeedsTwo needs at least 2 players; 1 is here." });
+    });
+  });
+
   it("launches to the screen connection and reports a setup failure to both the launching conn and the screen", async () => {
     const failing = fakeCatalog({ setup: async (_id, options: any) => { if (options?.fail) throw new Error("boom"); return options; } });
     const room = Room.create("ABCD", failing, fakeTokens());

@@ -19,6 +19,7 @@ export function ConfigRemote({
   values,
   isHost,
   error,
+  starting = false,
   onSet,
   onConfirm,
   onCancel,
@@ -28,6 +29,8 @@ export function ConfigRemote({
   values: Record<string, string>;
   isHost: boolean;
   error?: string;
+  /** Start was pressed and the relay has not answered yet. */
+  starting?: boolean;
   onSet: (field: string, value: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -94,7 +97,7 @@ export function ConfigRemote({
       <div style={footer}>
         <NeutralButton height={56} label="Back" onClick={onCancel} fullWidth={false} />
         <div style={{ flex: 1 }}>
-          <GlowButton colorHex={colorHex(1)} height={56} label="Start" onClick={onConfirm} />
+          <GlowButton colorHex={colorHex(1)} height={56} label={starting ? "Starting…" : "Start"} pending={starting} onClick={onConfirm} />
         </div>
       </div>
     </main>

@@ -22,6 +22,8 @@ export function HostLobby({
   games,
   cursorIndex,
   suggestions,
+  starting = false,
+  error,
   onFocus,
   onStart,
   onOpenMenu,
@@ -32,6 +34,10 @@ export function HostLobby({
   games: GameSummary[];
   cursorIndex: number;
   suggestions: Suggestion[];
+  /** PLAY was pressed and the relay has not answered yet. */
+  starting?: boolean;
+  /** Why the last start did not happen (too few players, a failed setup). */
+  error?: string;
   onFocus: (index: number) => void;
   onStart: () => void;
   onOpenMenu: () => void;
@@ -42,6 +48,7 @@ export function HostLobby({
   const focused = games[cursorIndex];
 
   function play(gameId: string) {
+    if (starting) return;
     const index = games.findIndex((g) => g.id === gameId);
     if (index >= 0) onFocus(index);
     onStart();
@@ -68,6 +75,7 @@ export function HostLobby({
         )}
       </div>
       <div style={footer}>
+        {error ? <div role="alert" style={errorBanner}>{error}</div> : null}
         <button type="button" className="hb-press" onClick={onOpenSearch} style={searchField}>
           <MagnifyingGlass size={18} weight="bold" />
           Search games
@@ -76,8 +84,20 @@ export function HostLobby({
           <button type="button" className="hb-press" aria-label="Previous" disabled={cursorIndex === 0} onClick={() => onFocus(clamp(cursorIndex - 1, games.length - 1))} style={arrowStyle(cursorIndex === 0)}>
             <CaretLeft size={22} weight="bold" />
           </button>
-          <button type="button" className="hb-key" onClick={onStart} disabled={!focused} style={play_}>
-            <b style={playLabel}>PLAY</b>
+          <button
+            type="button"
+            className="hb-key"
+            onClick={() => { if (!starting) onStart(); }}
+            disabled={!focused || starting}
+            aria-busy={starting || undefined}
+            style={{ ...play_, opacity: starting ? 0.75 : 1, cursor: starting ? "default" : "pointer", transition: "opacity 150ms ease-out, transform 100ms ease-out" }}
+          >
+            <b style={playLabel}>
+              {starting ? (
+                <span aria-hidden className="hb-anim-spin" style={spinner} />
+              ) : null}
+              {starting ? "STARTING…" : "PLAY"}
+            </b>
             <span style={playName}>{focused?.name ?? "-"}</span>
           </button>
           <button type="button" className="hb-press" aria-label="Next" disabled={cursorIndex >= games.length - 1} onClick={() => onFocus(clamp(cursorIndex + 1, games.length - 1))} style={arrowStyle(cursorIndex >= games.length - 1)}>
@@ -212,7 +232,24 @@ const play_: CSSProperties = {
   color: "#2A1A08",
   cursor: "pointer",
 };
-const playLabel: CSSProperties = { display: "block", font: "400 17px var(--font-display)", lineHeight: 1, letterSpacing: "0.05em" };
+const playLabel: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, font: "400 17px var(--font-display)", lineHeight: 1, letterSpacing: "0.05em" };
+const spinner: CSSProperties = {
+  width: "0.8em",
+  height: "0.8em",
+  flex: "none",
+  borderRadius: "50%",
+  border: "2px solid currentColor",
+  borderTopColor: "transparent",
+  animation: "hb-spin 760ms linear infinite",
+};
+const errorBanner: CSSProperties = {
+  padding: "10px 12px",
+  borderRadius: "var(--radius-md)",
+  background: "rgba(255,61,154,.12)",
+  border: "1px solid var(--player-magenta)",
+  color: "var(--player-magenta)",
+  font: "500 13px var(--font-ui)",
+};
 const playName: CSSProperties = {
   display: "block",
   marginTop: 3,
