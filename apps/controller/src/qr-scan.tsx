@@ -334,7 +334,8 @@ const statePanel: CSSProperties = {
   padding: "0 32px",
   boxSizing: "border-box",
   textAlign: "center",
-  animation: "hb-fade-in 200ms ease-out 1 both",
+  // "backwards", not "both": a forwards fill would pin opacity at 1 and override the fade-out below.
+  animation: "hb-fade-in 200ms ease-out 1 backwards",
 };
 const spinner: CSSProperties = {
   width: 28,

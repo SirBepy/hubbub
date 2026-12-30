@@ -119,6 +119,8 @@ describe("QrScanButton scanning", () => {
     const video = document.querySelector("video")!;
     expect(video.style.opacity).toBe("0");
     expect(screen.getByRole("status").textContent).toContain("Starting camera");
+    // A forwards fill would pin the panel's opacity at 1 and defeat its fade-out.
+    expect(screen.getByRole("status").style.animation).not.toMatch(/both|forwards/);
     expect(screen.queryByText("Point at the QR code on the big screen")).toBeNull();
 
     await waitFor(() => expect(video.srcObject).toBe(stream));
