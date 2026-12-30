@@ -150,8 +150,11 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: str
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = media;
-        await video.play().catch(() => undefined);
+        const played = await video.play().then(() => true, () => false);
         if (stopped) return;
+        // A refused autoplay never fires `playing`: reveal the preview anyway so the user is not
+        // left on a spinner for a camera that is running.
+        if (!played) setLive(true);
         const track = media.getVideoTracks?.()[0];
         trackRef.current = track;
         const range = zoomRangeFor(track);

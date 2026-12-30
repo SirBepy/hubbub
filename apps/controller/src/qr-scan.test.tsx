@@ -120,7 +120,7 @@ describe("QrScanButton scanning", () => {
     expect(video.style.opacity).toBe("0");
     expect(screen.getByRole("status").textContent).toContain("Starting camera");
     // A forwards fill would pin the panel's opacity at 1 and defeat its fade-out.
-    expect(screen.getByRole("status").style.animation).not.toMatch(/both|forwards/);
+    expect(screen.getByRole("status").style.animation).toContain("backwards");
     expect(screen.queryByText("Point at the QR code on the big screen")).toBeNull();
 
     await waitFor(() => expect(video.srcObject).toBe(stream));
@@ -131,6 +131,15 @@ describe("QrScanButton scanning", () => {
     expect(video.style.opacity).toBe("1");
     expect(screen.getByRole("status", { hidden: true }).getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByText("Point at the QR code on the big screen")).toBeTruthy();
+  });
+
+  it("reveals the preview when the browser refuses autoplay, instead of spinning forever", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new DOMException("blocked", "NotAllowedError"));
+    stubCamera({ getUserMedia: vi.fn().mockResolvedValue(fakeStream().stream) });
+    stubDetector([]);
+    render(<QrScanButton onCode={() => undefined} />);
+    fireEvent.click(screen.getByLabelText("Scan QR code"));
+    await waitFor(() => expect(document.querySelector("video")!.style.opacity).toBe("1"));
   });
 
   it("replaces the loading state with a titled failure panel when permission is denied", async () => {
