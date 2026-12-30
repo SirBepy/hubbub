@@ -366,9 +366,6 @@ importers:
       '@hubbub/game-split-opinions':
         specifier: link:../../../hubbub-game-split-opinions
         version: link:../../../hubbub-game-split-opinions
-      '@hubbub/game-tap-race':
-        specifier: link:../../../hubbub-game-tap-race
-        version: link:../../../hubbub-game-tap-race
       '@hubbub/game-whose-word':
         specifier: link:../../../hubbub-game-whose-word
         version: link:../../../hubbub-game-whose-word

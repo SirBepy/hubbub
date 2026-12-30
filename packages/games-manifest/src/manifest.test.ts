@@ -15,11 +15,9 @@ describe("games manifest", () => {
     for (const id of SANDBOX_GAME_IDS) expect(GAME_LOGICS, id).toHaveProperty(id);
   });
 
-  // tap-race is a sibling repo, so this only checks it on a checkout that has it; the core games'
-  // half (never debug) holds everywhere.
-  it("flags only tap-race as a debug game", () => {
+  it("ships no debug game: every registered game is a real one", () => {
     for (const [id, logic] of Object.entries(GAME_LOGICS)) {
-      expect(logic.meta.debug === true, id).toBe(id === "tap-race");
+      expect(logic.meta.debug === true, id).toBe(false);
     }
   });
 

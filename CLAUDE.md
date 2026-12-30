@@ -28,9 +28,9 @@ Scaffolded, deployed and playable: 6 apps, 6 packages, live at hubbub.sirbepy.de
   ui             shared component/token library
   relay          transport-agnostic room logic shared by server + worker
   games          ONLY tictactoe + ultimate-tictactoe live here
-  games-manifest @hubbub/games-manifest, the REAL roster: tap-race, music-guesser and
-                 split-opinions are SEPARATE sibling repos - grepping packages/games/*
-                 alone misses 3 of 5 games. src/{logics,lazy,settings}.ts are GENERATED
+  games-manifest @hubbub/games-manifest, the REAL roster: music-guesser, split-opinions,
+                 whose-word and besties are SEPARATE sibling repos - grepping packages/games/*
+                 alone misses 4 of 6 games. src/{logics,lazy,settings}.ts are GENERATED
                  by scripts/generate.mjs (and gitignored - they only exist after an
                  install), which omits any sibling repo absent on disk; register a game
                  in the generator, never by editing its output

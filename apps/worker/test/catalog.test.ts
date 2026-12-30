@@ -14,13 +14,7 @@ describe("production catalogue", () => {
     expect(ids.sort()).toEqual(Object.keys(GAME_LOGICS).filter((id) => SANDBOX_GAME_IDS.includes(id)).sort());
   });
 
-  // A checkout without the sibling repos legitimately has no bundled game to assert on.
-  it.skipIf(!("tap-race" in GAME_LOGICS))("keeps a bundled sibling game", () => {
-    expect(ids).toContain("tap-race");
-  });
-
-  // Kept in the catalogue (so the room can launch it once debug games are on), only flagged.
-  it.skipIf(!("tap-race" in GAME_LOGICS))("flags tap-race as a debug game", () => {
-    expect(catalog.summaries.find((s) => s.id === "tap-race")?.debug).toBe(true);
+  it("lists no debug game", () => {
+    expect(catalog.summaries.filter((s) => s.debug)).toEqual([]);
   });
 });

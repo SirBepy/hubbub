@@ -8,7 +8,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Registry keys only need quoting when the id isn't a bare identifier ("tap-race" is, "ttt" isn't).
+// Registry keys only need quoting when the id isn't a bare identifier ("music-guesser" isn't, "ttt" is).
 const key = (id) => (/^[A-Za-z_$][\w$]*$/.test(id) ? id : JSON.stringify(id));
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,16 +42,6 @@ const CORE_GAMES = [
 ];
 
 const EXTERNAL_GAMES = [
-  {
-    id: "tap-race",
-    pkg: "@hubbub/game-tap-race",
-    dir: "hubbub-game-tap-race",
-    screen: "TapRaceScreen",
-    controller: "TapRaceController",
-    logic: "tapRaceLogic",
-    settings: null,
-    debug: true,
-  },
   {
     id: "music-guesser",
     pkg: "@hubbub/game-music-guesser",
