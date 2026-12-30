@@ -294,11 +294,12 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     },
   ];
 
-  // Every TV surface's settings panel can remove a connected player; the relay keeps their slot.
+  // Every TV surface's settings panel can remove any player the room still lists, a dropped phone
+  // included: removal deletes the relay's record, which is also what takes them out of a running game.
   const stage = {
     inputLegend: room?.inputLegend,
     settingsToggles,
-    settingsPlayers: (room?.players ?? []).filter((p) => p.connected).map((p) => ({ id: p.id, name: p.name })),
+    settingsPlayers: (room?.players ?? []).map((p) => ({ id: p.id, name: p.name, away: !p.connected })),
     onRemovePlayer: (playerId: string) => transportRef.current?.send({ t: "kickPlayer", playerId }),
   };
 

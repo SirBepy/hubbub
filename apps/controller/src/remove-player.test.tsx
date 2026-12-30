@@ -24,9 +24,14 @@ describe("RemovePlayerScreen", () => {
     expect(onRemove).toHaveBeenCalledWith("p2");
   });
 
-  it("does not offer to remove someone who is already gone", () => {
-    render(<RemovePlayerScreen players={players} playerId="p1" onRemove={noop} onBack={noop} />);
-    expect((screen.getByRole("button", { name: /Ann/ }) as HTMLButtonElement).disabled).toBe(true);
+  it("offers to remove someone whose phone already dropped", () => {
+    const onRemove = vi.fn();
+    render(<RemovePlayerScreen players={players} playerId="p1" onRemove={onRemove} onBack={noop} />);
+    const row = screen.getByRole("button", { name: /Ann/ }) as HTMLButtonElement;
+    expect(row.disabled).toBe(false);
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ann" }));
+    expect(onRemove).toHaveBeenCalledWith("p3");
   });
 });
 

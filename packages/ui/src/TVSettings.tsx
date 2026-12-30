@@ -12,6 +12,8 @@ const RESTORED_VOLUME = 1;
 export interface SettingsPlayer {
   id: string;
   name: string;
+  /** Phone is not connected right now; still removable, shown faded. */
+  away?: boolean;
 }
 
 /** An on/off row the host app adds to the panel; ui stays ignorant of what it controls. */
@@ -207,7 +209,7 @@ function PlayersSection({ players, onRemove }: { players: SettingsPlayer[]; onRe
           return (
             <li key={p.id} style={playerItem}>
               <div style={playerLine}>
-                <span style={playerName}>{p.name}</span>
+                <span style={{ ...playerName, opacity: p.away ? 0.5 : 1 }}>{p.away ? `${p.name} (not here)` : p.name}</span>
                 <button
                   type="button"
                   className="hb-settings-btn"
@@ -222,7 +224,7 @@ function PlayersSection({ players, onRemove }: { players: SettingsPlayer[]; onRe
               <div style={{ ...reveal, gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }} aria-hidden={!open}>
                 <div style={{ minHeight: 0, overflow: "hidden" }}>
                   <div style={confirmLine}>
-                    <span style={confirmText}>Remove {p.name}? They can rejoin with the code.</span>
+                    <span style={confirmText}>Remove {p.name}? They can join again with the code.</span>
                     <button
                       type="button"
                       className="hb-settings-btn"

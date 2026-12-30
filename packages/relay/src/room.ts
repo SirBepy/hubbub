@@ -36,6 +36,7 @@ export const HOST_GRACE_MS = 5_000;
 // A host who dropped and comes back within this long of leaving gets the room back from whoever
 // held it in the meantime.
 export const HOST_RECLAIM_MS = 2 * 60_000;
+const MAX_KICKED_TOKENS = 50;
 // App-defined (4000-4999), so a client can tell "the room let you go" from a network drop.
 export const REMOVED_CLOSE_CODE = 4000;
 // A dropped message is cheap, but each one still arrived and, on Cloudflare, was billed. A
@@ -118,6 +119,9 @@ export interface RoomSnapshot {
   hostGrace: HostClaim | null;
   // The grace ran out and host moved on: this player takes it back on a rejoin before `until`.
   hostReclaim: HostClaim | null;
+  // Tokens of players the host removed, so a phone that was offline at the time is told on its next
+  // join instead of silently becoming a new player. Capped; the oldest fall off.
+  kickedTokens: string[];
 }
 
 // Guards against timing side channels on token comparison. Length is checked first (not
@@ -187,6 +191,7 @@ export class Room {
       lastActiveAt: {},
       hostGrace: null,
       hostReclaim: null,
+      kickedTokens: [],
     }, logger);
     logger.info(`[${code}] room created`);
     return room;
@@ -204,6 +209,7 @@ export class Room {
       lastActiveAt: snapshot.lastActiveAt ?? {},
       hostGrace: snapshot.hostGrace ?? null,
       hostReclaim: snapshot.hostReclaim ?? null,
+      kickedTokens: snapshot.kickedTokens ?? [],
     }, logger);
     room.saved = room.saveMark();
     return room;
@@ -301,7 +307,8 @@ export class Room {
   }
 
   /** Disconnects every socket of a player and tells each why. The player record, token included,
-   * stays, so the same phone rejoining gets its slot back. No roomState: the caller sends one. */
+   * stays, so the same phone rejoining gets its slot back; a caller that wants the seat gone deletes
+   * the record itself. No roomState: the caller sends one. */
   private removePlayer(playerId: string, code: "kicked" | "idle", message: string): Outbound[] {
     const out: Outbound[] = [];
     for (const [connId, info] of Object.entries(this.data.connections)) {
@@ -508,12 +515,17 @@ export class Room {
       const isHost = !!conn?.playerId && this.data.hostId === conn.playerId;
       if (!isScreen && !isHost) return [];
       if (msg.playerId === conn?.playerId) return [];
-      // A host inside their grace counts: the TV lists them as here, so it can remove them too.
-      if (!this.present(msg.playerId)) return [];
-      return [
-        ...this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code."),
-        ...this.broadcastRoomState(),
-      ];
+      // Any record counts, a phone that already dropped included: the host asked for them gone, and
+      // a record left behind keeps them in the roster, the scores and the turn order.
+      if (!this.data.players[msg.playerId]) return [];
+      const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.");
+      // The record goes, token with it: a phone still holding that token joins as a new player
+      // instead of silently taking the seat back. Idle removal keeps the record on purpose.
+      this.data.kickedTokens.push(this.data.players[msg.playerId].token);
+      if (this.data.kickedTokens.length > MAX_KICKED_TOKENS) this.data.kickedTokens.shift();
+      delete this.data.players[msg.playerId];
+      delete this.data.lastActiveAt[msg.playerId];
+      return [...out, ...this.broadcastRoomState()];
     }
 
     // Its only job, resetting the idle clock, is done in handleMessage for every counted message.
@@ -812,8 +824,16 @@ export class Room {
     return out;
   }
 
-  private join(identity: Identity, token: string | undefined, now: number): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "room_full"; message: string } {
+  private join(identity: Identity, token: string | undefined, now: number): { ok: true; playerId: string; token: string; via: "reconnect" | "new" } | { ok: false; code: "room_full" | "kicked"; message: string } {
     if (token) {
+      // A phone removed while offline never heard about it and reconnects with its old token. Refusing
+      // that once tells it so, instead of it quietly coming back as a new player. One-shot: the token
+      // is forgotten here, so the person's next attempt is a plain new join.
+      const kickedAt = this.data.kickedTokens.findIndex((k) => timingSafeEqual(k, token));
+      if (kickedAt >= 0) {
+        this.data.kickedTokens.splice(kickedAt, 1);
+        return { ok: false, code: "kicked", message: "The host removed you from the room. You can join again with the same code." };
+      }
       for (const p of Object.values(this.data.players)) {
         if (timingSafeEqual(p.token, token)) {
           p.name = identity.name; p.colorId = identity.colorId; p.avatarId = identity.avatarId;

@@ -10,8 +10,8 @@ const DANGER = "#E8657F";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /** Host only. Tapping a player asks first, in place: a kick is one tap from the wrong row
- * otherwise. Removed players stay listed, faded, so the row eases out of reach instead of
- * vanishing under the host's thumb; they keep their slot and can rejoin with the code. */
+ * otherwise. A player whose phone dropped is listed faded but is just as removable: the relay
+ * deletes the record, so they leave the roster and any game at once and join again as someone new. */
 export function RemovePlayerScreen({
   players,
   playerId,
@@ -26,9 +26,9 @@ export function RemovePlayerScreen({
   usePressStyles();
   const [confirming, setConfirming] = useState<string | null>(null);
   const others = players.filter((p) => p.id !== playerId);
-  // A confirm left open on someone who then dropped must not pop back open when they return.
+  // A confirm left open on someone who then left the list must not pop back open when they return.
   useEffect(() => {
-    if (confirming && !others.some((p) => p.id === confirming && p.connected)) setConfirming(null);
+    if (confirming && !others.some((p) => p.id === confirming)) setConfirming(null);
   }, [confirming, others]);
 
   return (
@@ -39,24 +39,20 @@ export function RemovePlayerScreen({
           <p style={hint}>No one else is in the room yet.</p>
         ) : (
           others.map((p) => {
-            const open = confirming === p.id && p.connected;
+            const open = confirming === p.id;
             return (
-              <div key={p.id} style={{ ...card, opacity: p.connected ? 1 : 0.45 }}>
+              <div key={p.id} style={{ ...card, opacity: p.connected ? 1 : 0.6 }}>
                 <button
                   type="button"
                   className="hb-tap"
-                  disabled={!p.connected}
                   aria-expanded={open}
                   onClick={() => setConfirming(open ? null : p.id)}
                   style={row}
                 >
                   <Avatar size={40} colorHex={NEUTRAL_RING} avatarId={p.avatarId} surface={1} />
                   <span style={rowName}>{p.name}</span>
-                  {p.connected ? (
-                    <UserMinus size={20} weight="bold" style={{ color: DANGER }} />
-                  ) : (
-                    <span style={gone}>Not here</span>
-                  )}
+                  {p.connected ? null : <span style={gone}>Not here</span>}
+                  <UserMinus size={20} weight="bold" style={{ color: DANGER }} />
                 </button>
                 <div style={{ ...reveal, gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }} aria-hidden={!open}>
                   <div style={{ minHeight: 0, overflow: "hidden" }}>

@@ -150,18 +150,58 @@ describe("Room", () => {
       return { room, a, b };
     }
 
-    it("tells the kicked phone why, closes it, and keeps the slot so a rejoin restores it", async () => {
+    it("tells the kicked phone why, closes it, and drops the seat so a rejoin is a new player", async () => {
       const { room, b } = await hostAndBo();
       const out = await room.handleMessage("c1", { t: "kickPlayer", playerId: b.playerId }, 10);
       expect(findConn(out, "c2", "error").code).toBe("kicked");
       expect(out).toContainEqual({ to: "close", connId: "c2", code: REMOVED_CLOSE_CODE, reason: "kicked" });
       expect(room.connIds()).not.toContain("c2");
       const state = findAll(out, "roomState");
-      expect(state.players.find((p: any) => p.id === b.playerId)).toMatchObject({ connected: false, name: "Bo", avatarId: "🐙", colorId: 3 });
+      expect(state.players.find((p: any) => p.id === b.playerId)).toBeUndefined();
 
-      const back = findConn(await room.handleMessage("c2b", { ...join("Bo"), colorId: 3, avatarId: "🐙", token: b.token }, 20), "c2b", "joined");
-      expect(back.playerId).toBe(b.playerId);
-      expect(room.snapshot().players[b.playerId].connected).toBe(true);
+      // The old token is dead: it is not a seat any more, and a join with no token is a new player.
+      const back = findConn(await room.handleMessage("c2b", { ...join("Bo"), colorId: 3, avatarId: "🐙" }, 20), "c2b", "joined");
+      expect(back.playerId).not.toBe(b.playerId);
+      expect(room.snapshot().players[back.playerId].connected).toBe(true);
+    });
+
+    it("removes a player who is already disconnected from the roster at once, and their old token no longer reclaims the seat", async () => {
+      const { room, b } = await hostAndBo();
+      room.handleDisconnect("c2", 5);
+      expect(room.snapshot().players[b.playerId].connected).toBe(false);
+      const out = await room.handleMessage("s", { t: "kickPlayer", playerId: b.playerId }, 10);
+      const state = findAll(out, "roomState");
+      expect(state.players.find((p: any) => p.id === b.playerId)).toBeUndefined();
+      expect(room.snapshot().players[b.playerId]).toBeUndefined();
+      expect(room.snapshot().lastActiveAt[b.playerId]).toBeUndefined();
+
+      const back = findConn(await room.handleMessage("c2b", { ...join("Bo") }, 20), "c2b", "joined");
+      expect(back.playerId).not.toBe(b.playerId);
+      expect(room.snapshot().players[b.playerId]).toBeUndefined();
+    });
+
+    it("a phone removed while offline is told so once on its next join, then may join as a new player", async () => {
+      const { room, b } = await hostAndBo();
+      room.handleDisconnect("c2", 5);
+      await room.handleMessage("c1", { t: "kickPlayer", playerId: b.playerId }, 10);
+      const refused = await room.handleMessage("c2b", { ...join("Bo"), token: b.token }, 20);
+      expect(findConn(refused, "c2b", "error").code).toBe("kicked");
+      expect(findConn(refused, "c2b", "joined")).toBeUndefined();
+      expect(Object.keys(room.snapshot().players)).toHaveLength(1);
+      const again = findConn(await room.handleMessage("c2c", { ...join("Bo"), token: b.token }, 30), "c2c", "joined");
+      expect(again.playerId).not.toBe(b.playerId);
+    });
+
+    it("the host's phone may remove a disconnected player too", async () => {
+      const { room, b } = await hostAndBo();
+      room.handleDisconnect("c2", 5);
+      const out = await room.handleMessage("c1", { t: "kickPlayer", playerId: b.playerId }, 10);
+      expect(findAll(out, "roomState").players.map((p: any) => p.id)).not.toContain(b.playerId);
+    });
+
+    it("a kick of an id the room has never held changes nothing", async () => {
+      const { room } = await hostAndBo();
+      expect(await room.handleMessage("c1", { t: "kickPlayer", playerId: "nobody" }, 10)).toEqual([]);
     });
 
     it("the room's screen may kick too; another player and the host themself may not", async () => {
@@ -185,9 +225,9 @@ describe("Room", () => {
       const out = await room.handleMessage("s", { t: "kickPlayer", playerId: a.playerId }, 1);
       const state = findAll(out, "roomState");
       expect(state.hostId).toBe(b.playerId);
-      expect(state.players.find((p: any) => p.id === a.playerId).connected).toBe(false);
+      expect(state.players.find((p: any) => p.id === a.playerId)).toBeUndefined();
       expect(room.snapshot().hostGrace).toBeNull();
-      // No reclaim: being removed is not a refresh.
+      // No reclaim: being removed is not a refresh, and the old token is dead.
       await room.handleMessage("c1b", { ...join("Ann"), token: a.token }, 2);
       expect(room.snapshot().hostId).toBe(b.playerId);
     });

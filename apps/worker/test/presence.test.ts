@@ -84,6 +84,7 @@ describe("relay timers on the Durable Object", () => {
     const { stub, p1, p2, id2 } = await roomWithTwo();
     p1.ws.send(JSON.stringify({ t: "kickPlayer", playerId: id2 }));
     expect((await nextMatching(p2, (m) => m.t === "error")).code).toBe("kicked");
-    expect((await stored(stub)).players[id2].connected).toBe(false);
+    // Deleted, not just disconnected: the stored seat and its token are gone.
+    expect((await stored(stub)).players[id2]).toBeUndefined();
   });
 });
