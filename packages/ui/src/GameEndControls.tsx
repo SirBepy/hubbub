@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { GlowButton, NeutralButton } from "./GlowButton";
 
 export type GameEndControlsProps = {
@@ -16,6 +16,14 @@ export type GameEndControlsProps = {
  * draws these: each game places them where its layout wants them. A non-host sees a waiting
  * caption instead, since the relay would ignore their presses anyway. */
 export function GameEndControls({ isHost, rematchPending = false, onRematch, onReturnToLobby, colorHex }: GameEndControlsProps) {
+  // The room leaves this screen once the relay answers; this only covers the round trip, and frees
+  // the buttons if the press was dropped.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => setLeaving(false), LEAVE_PENDING_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
   if (!isHost) return <div style={caption}>Waiting for the host…</div>;
   return (
     <div style={row}>
@@ -24,6 +32,7 @@ export function GameEndControls({ isHost, rematchPending = false, onRematch, onR
         label={rematchPending ? "Starting…" : "Rematch"}
         fullWidth={false}
         pending={rematchPending}
+        disabled={leaving}
         colorHex={colorHex}
         onClick={onRematch}
       />
@@ -32,11 +41,16 @@ export function GameEndControls({ isHost, rematchPending = false, onRematch, onR
         label="Back to lobby"
         fullWidth={false}
         disabled={rematchPending}
-        onClick={onReturnToLobby}
+        pending={leaving}
+        onClick={() => {
+          setLeaving(true);
+          onReturnToLobby();
+        }}
       />
     </div>
   );
 }
 
+const LEAVE_PENDING_MS = 2500;
 const row: CSSProperties = { display: "flex", gap: 8, justifyContent: "center" };
 const caption: CSSProperties = { font: "500 13px var(--font-ui)", color: "var(--text-faint)", textAlign: "center" };

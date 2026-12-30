@@ -93,23 +93,27 @@ export function GlowButton({
         transition: "opacity 150ms ease-out, transform 100ms ease-out",
       }}
     >
-      {pending ? (
-        <span
-          aria-hidden
-          className="hb-anim-spin"
-          style={{
-            width: "0.9em",
-            height: "0.9em",
-            flex: "none",
-            borderRadius: "50%",
-            border: "2px solid currentColor",
-            borderTopColor: "transparent",
-            animation: "hb-spin 760ms linear infinite",
-          }}
-        />
-      ) : null}
+      {pending ? <Spinner /> : null}
       {label}
     </button>
+  );
+}
+
+function Spinner() {
+  return (
+    <span
+      aria-hidden
+      className="hb-anim-spin"
+      style={{
+        width: "0.9em",
+        height: "0.9em",
+        flex: "none",
+        borderRadius: "50%",
+        border: "2px solid currentColor",
+        borderTopColor: "transparent",
+        animation: "hb-spin 760ms linear infinite",
+      }}
+    />
   );
 }
 
@@ -118,20 +122,24 @@ export type NeutralButtonProps = {
   label: string;
   onClick?: () => void;
   disabled?: boolean;
+  /** Same busy state as GlowButton's: a spinner, dimmed and inert until the relay answers. */
+  pending?: boolean;
   fullWidth?: boolean;
 };
 
 /** Secondary action - 1px neutral border, no glow, no fill. */
-export function NeutralButton({ height = 60, label, onClick, disabled, fullWidth = true }: NeutralButtonProps) {
+export function NeutralButton({ height = 60, label, onClick, disabled, pending = false, fullWidth = true }: NeutralButtonProps) {
   const large = height >= 70;
   useInjectedStyles(BUTTON_STYLE_ID, BUTTON_CSS);
-  const { pressed, pressHandlers } = usePressed(disabled);
+  const inert = disabled || pending;
+  const { pressed, pressHandlers } = usePressed(inert);
   return (
     <button
       type="button"
       className="hb-btn"
       onClick={onClick}
-      disabled={disabled}
+      disabled={inert}
+      aria-busy={pending || undefined}
       {...pressHandlers}
       style={{
         width: fullWidth ? "100%" : "auto",
@@ -145,12 +153,14 @@ export function NeutralButton({ height = 60, label, onClick, disabled, fullWidth
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        cursor: disabled ? "default" : "pointer",
-        opacity: disabled ? 0.45 : 1,
+        gap: "0.5em",
+        cursor: inert ? "default" : "pointer",
+        opacity: pending ? 0.7 : disabled ? 0.45 : 1,
         transform: pressed ? "scale(.96)" : "none",
         transition: "opacity 150ms ease-out, transform 100ms ease-out",
       }}
     >
+      {pending ? <Spinner /> : null}
       {label}
     </button>
   );
