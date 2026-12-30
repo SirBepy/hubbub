@@ -93,6 +93,7 @@ describe("QrScanButton scanning", () => {
     render(<QrScanButton onCode={onCode} />);
 
     fireEvent.click(screen.getByLabelText("Scan QR code"));
+    fireEvent.playing(document.querySelector("video")!);
     await screen.findByText("That is not a Hubbub code");
     expect(onCode).not.toHaveBeenCalled();
     await waitFor(() => expect(onCode).toHaveBeenCalledWith("K7QX"));
@@ -106,6 +107,48 @@ describe("QrScanButton scanning", () => {
     await screen.findByText(/Camera access is blocked/);
     fireEvent.click(screen.getByLabelText("Close scanner"));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("hides the raw video behind a loading state until frames are playing", async () => {
+    const { stream } = fakeStream();
+    stubCamera({ getUserMedia: vi.fn().mockResolvedValue(stream) });
+    stubDetector([]);
+    render(<QrScanButton onCode={() => undefined} />);
+    fireEvent.click(screen.getByLabelText("Scan QR code"));
+
+    const video = document.querySelector("video")!;
+    expect(video.style.opacity).toBe("0");
+    expect(screen.getByRole("status").textContent).toContain("Starting camera");
+    expect(screen.queryByText("Point at the QR code on the big screen")).toBeNull();
+
+    await waitFor(() => expect(video.srcObject).toBe(stream));
+    // Camera granted but no frame yet: still loading.
+    expect(video.style.opacity).toBe("0");
+
+    fireEvent.playing(video);
+    expect(video.style.opacity).toBe("1");
+    expect(screen.getByRole("status", { hidden: true }).getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText("Point at the QR code on the big screen")).toBeTruthy();
+  });
+
+  it("replaces the loading state with a titled failure panel when permission is denied", async () => {
+    stubCamera({ getUserMedia: vi.fn().mockRejectedValue(new DOMException("denied", "NotAllowedError")) });
+    render(<QrScanButton onCode={() => undefined} />);
+    fireEvent.click(screen.getByLabelText("Scan QR code"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Camera blocked");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector("video")!.style.opacity).toBe("0");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says so when the device has no camera", async () => {
+    stubCamera({ getUserMedia: vi.fn().mockRejectedValue(new DOMException("none", "NotFoundError")) });
+    render(<QrScanButton onCode={() => undefined} />);
+    fireEvent.click(screen.getByLabelText("Scan QR code"));
+    expect((await screen.findByRole("alert")).textContent).toContain("No camera found");
   });
 
   it("stops the camera when closed before any code is read", async () => {
@@ -131,6 +174,9 @@ describe("QrScanner zoom", () => {
     stubDetector([]);
     render(<QrScanButton onCode={() => undefined} />);
     fireEvent.click(screen.getByLabelText("Scan QR code"));
+    await waitFor(() => expect(document.querySelector("video")!.srcObject).toBe(stream));
+    // The zoom controls only appear once frames are playing.
+    fireEvent.playing(document.querySelector("video")!);
     return (await screen.findByRole("slider", { name: "Zoom" })) as HTMLInputElement;
   }
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { QrCode } from "@phosphor-icons/react/dist/csr/QrCode";
 import { X } from "@phosphor-icons/react/dist/csr/X";
+import { Camera } from "@phosphor-icons/react/dist/csr/Camera";
+import { CameraSlash } from "@phosphor-icons/react/dist/csr/CameraSlash";
 import { MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import { MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
 import { parseJoinCode } from "./qr-code";
@@ -56,19 +58,33 @@ function createFrameDecoder(): (video: HTMLVideoElement, digitalZoom: number) =>
   };
 }
 
-function cameraErrorMessage(err: unknown): string {
+interface CameraFailure {
+  title: string;
+  detail: string;
+  /** Permission problems get the slashed camera; everything else the plain one. */
+  blocked: boolean;
+}
+
+function cameraFailure(err: unknown): CameraFailure {
   const name = err instanceof DOMException ? err.name : "";
-  return name === "NotAllowedError" || name === "SecurityError"
-    ? "Camera access is blocked. Allow it in your browser settings to scan."
-    : "Could not start the camera.";
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return { title: "Camera blocked", detail: "Camera access is blocked. Allow it in your browser settings to scan.", blocked: true };
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError") {
+    return { title: "No camera found", detail: "This device has no camera to scan with. You can type the room code instead.", blocked: false };
+  }
+  return { title: "Camera unavailable", detail: "Could not start the camera. Close other apps that may be using it and try again.", blocked: false };
 }
 
 /** Full-screen camera overlay. Calls `onCode` once with a valid room code and the raw text it came
  * from (which may name a server); the caller closes it. */
 export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: string) => void; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [fatal, setFatal] = useState<string | null>(null);
+  const [fatal, setFatal] = useState<CameraFailure | null>(null);
   const [invalid, setInvalid] = useState(false);
+  // False until the video element is actually painting frames: before that it is a black or
+  // empty box, which reads as a broken player, so it stays invisible behind the loading state.
+  const [live, setLive] = useState(false);
   // Null until the camera is running: there is nothing to zoom before that.
   const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -166,7 +182,7 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: str
         };
         tick();
       } catch (err) {
-        if (!stopped) setFatal(cameraErrorMessage(err));
+        if (!stopped) setFatal(cameraFailure(err));
       }
     })();
 
@@ -183,13 +199,37 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: str
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        style={{ ...videoStyle, transform: zoomRange && !zoomRange.native && zoom > 1 ? `scale(${zoom})` : undefined }}
+        onPlaying={() => setLive(true)}
+        style={{
+          ...videoStyle,
+          opacity: live ? 1 : 0,
+          transform: zoomRange && !zoomRange.native && zoom > 1 ? `scale(${zoom})` : undefined,
+        }}
       />
+      {fatal ? (
+        <div role="alert" style={statePanel}>
+          <div style={stateIcon}>
+            {fatal.blocked ? <CameraSlash size={32} weight="bold" /> : <Camera size={32} weight="bold" />}
+          </div>
+          <div style={stateTitle}>{fatal.title}</div>
+          <p style={stateDetail}>{fatal.detail}</p>
+          <button type="button" onClick={() => cbRef.current.onClose()} style={stateButton}>
+            Close
+          </button>
+        </div>
+      ) : (
+        // Stays mounted and fades out once frames arrive, so the hand-off to the preview
+        // cross-fades instead of popping.
+        <div role="status" aria-hidden={live} style={{ ...statePanel, opacity: live ? 0 : 1, visibility: live ? "hidden" : "visible", transition: live ? "opacity 200ms ease, visibility 0s 200ms" : undefined, pointerEvents: "none" }}>
+          <span className="hb-anim-spin" style={spinner} />
+          <div style={stateTitle}>Starting camera</div>
+        </div>
+      )}
       <button type="button" onClick={() => cbRef.current.onClose()} aria-label="Close scanner" style={closeButton}>
         <X size={20} weight="bold" />
       </button>
-      {fatal ? null : <div aria-hidden style={reticle} />}
-      {!fatal && zoomRange ? (
+      {fatal || !live ? null : <div aria-hidden style={reticle} />}
+      {!fatal && live && zoomRange ? (
         <div style={zoomBar}>
           <button type="button" aria-label="Zoom out" onClick={() => applyZoom(zoom - zoomStep(zoomRange))} style={zoomButton}>
             <MagnifyingGlassMinus size={20} weight="bold" />
@@ -210,9 +250,9 @@ export function QrScanner({ onCode, onClose }: { onCode: (code: string, raw: str
           </button>
         </div>
       ) : null}
-      <div style={caption}>
-        {fatal ?? (invalid ? "That is not a Hubbub code" : "Point at the QR code on the big screen")}
-      </div>
+      {fatal || !live ? null : (
+        <div style={caption}>{invalid ? "That is not a Hubbub code" : "Point at the QR code on the big screen"}</div>
+      )}
     </div>
   );
 }
@@ -280,7 +320,54 @@ const videoStyle: CSSProperties = {
   height: "100%",
   objectFit: "cover",
   touchAction: "none",
-  transition: "transform 120ms cubic-bezier(0.22, 1, 0.36, 1)",
+  transition: "transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease",
+};
+// Loading and failure share one centred layout so the two states feel like the same screen.
+const statePanel: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 12,
+  padding: "0 32px",
+  boxSizing: "border-box",
+  textAlign: "center",
+  animation: "hb-fade-in 200ms ease-out 1 both",
+};
+const spinner: CSSProperties = {
+  width: 28,
+  height: 28,
+  borderRadius: "50%",
+  border: "3px solid var(--divider-heavy)",
+  borderTopColor: "var(--accent)",
+  animation: "hb-spin 760ms linear infinite",
+};
+const stateIcon: CSSProperties = {
+  width: 64,
+  height: 64,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "var(--surface-1)",
+  border: "1px solid var(--divider)",
+  borderRadius: "var(--radius-md)",
+  color: "var(--text-secondary)",
+};
+const stateTitle: CSSProperties = { font: "600 16px var(--font-ui)", color: "var(--text-primary)" };
+const stateDetail: CSSProperties = { margin: 0, maxWidth: 280, font: "400 14px/1.4 var(--font-ui)", color: "var(--text-secondary)" };
+const stateButton: CSSProperties = {
+  marginTop: 4,
+  minWidth: 120,
+  height: 48,
+  padding: "0 20px",
+  background: "var(--surface-1)",
+  border: "1px solid var(--divider)",
+  borderRadius: "var(--radius-md)",
+  color: "var(--text-primary)",
+  font: "600 14px var(--font-ui)",
+  cursor: "pointer",
 };
 // Buttons move a tenth of the range per tap: the slider's own step is far too fine to tap through.
 const zoomStep = (range: ZoomRange) => (range.max - range.min) / 10;
