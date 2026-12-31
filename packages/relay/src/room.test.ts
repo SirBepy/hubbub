@@ -355,7 +355,7 @@ describe("Room", () => {
   });
 
   describe("a start that cannot happen says why", () => {
-    const SCHEMA = [{ key: "rounds", type: "choice" as const, default: "5", options: ["5", "10"].map((v) => ({ value: v, label: v })) }];
+    const SCHEMA = [{ key: "rounds", label: "Rounds", type: "choice" as const, default: "5", options: ["5", "10"].map((v) => ({ value: v, label: v })) }];
 
     it("lobbyConfirm with too few players tells the host and the TV, instead of nothing", async () => {
       const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
@@ -728,9 +728,9 @@ describe("Room", () => {
 
   describe("configSet", () => {
     const SCHEMA = [
-      { key: "rounds", type: "choice" as const, default: "5", options: ["5", "10", "15"].map((v) => ({ value: v, label: v })) },
-      { key: "mode", type: "choice" as const, default: "a", options: ["a", "b"].map((v) => ({ value: v, label: v })) },
-      { key: "url", type: "text" as const, default: "" },
+      { key: "rounds", label: "Rounds", type: "choice" as const, default: "5", options: ["5", "10", "15"].map((v) => ({ value: v, label: v })) },
+      { key: "mode", label: "Mode", type: "choice" as const, default: "a", options: ["a", "b"].map((v) => ({ value: v, label: v })) },
+      { key: "url", label: "URL", type: "text" as const, default: "" },
     ];
     async function configuring() {
       const room = Room.create("ABCD", fakeCatalog({ settingsSchema: () => SCHEMA }), fakeTokens());
@@ -1022,7 +1022,7 @@ describe("Room", () => {
       };
       return { setup, release: () => release(undefined), calls };
     }
-    const SCHEMA = [{ key: "rounds", type: "choice" as const, default: "5", options: [{ value: "5", label: "5" }] }];
+    const SCHEMA = [{ key: "rounds", label: "Rounds", type: "choice" as const, default: "5", options: [{ value: "5", label: "5" }] }];
 
     it("a configCancel during setup leaves the room in the lobby and sends no gameLaunch", async () => {
       const d = deferredSetup();

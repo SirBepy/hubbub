@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { GameSummary } from "@hubbub/protocol";
+import type { GameSummary, ServerMessage } from "@hubbub/protocol";
 import { Room } from "./room.js";
 import type { GameCatalog, Outbound, RelaySettingsField } from "./types.js";
 
@@ -21,8 +21,12 @@ const tokens = () => {
   return { next: () => `tok${n++}` };
 };
 const join = (name: string) => ({ t: "joinRoom" as const, name, colorId: 0, avatarId: "🦊" });
-const roomState = (out: Outbound[]) =>
-  out.find((o): o is Outbound & { to: "all" } => o.to === "all" && o.msg.t === "roomState")?.msg as Extract<Outbound & { to: "all" }, { msg: { t: "roomState" } }>["msg"] & { t: "roomState" };
+const roomState = (out: Outbound[]) => {
+  for (const o of out) {
+    if (o.to === "all" && o.msg.t === "roomState") return o.msg as Extract<ServerMessage, { t: "roomState" }>;
+  }
+  throw new Error("no roomState broadcast");
+};
 
 async function configuringRoom() {
   const room = Room.create("ABCD", catalog(), tokens());
