@@ -104,9 +104,19 @@ jobs:
         run: pnpm typecheck
         working-directory: hubbub
 
+      # apps/web/e2e/settings-sync.test.ts drives real browsers: it finds Playwright in the npx
+      # cache (this seeds it) and uses the runner's installed Chrome. Not a repo dependency, the
+      # same way the capture skill resolves it.
+      - name: Seed Playwright
+        run: npx --yes playwright@1.66.1 --version
+
+      # Every game is checked out here, so the settings test must run for all of them rather than
+      # quietly skipping one whose repo is missing.
       - name: Test
         run: pnpm test
         working-directory: hubbub
+        env:
+          HUBBUB_REQUIRE_GAME_SETTINGS: "1"
 
       # The sandbox origin copies each game's dist/bundle.js, so the games build first. Their
       # own node_modules came from the per-game install above.

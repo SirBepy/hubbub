@@ -42,6 +42,7 @@ Scaffolded, deployed and playable: 6 apps, 6 packages, live at hubbub.sirbepy.de
 - Verify floor: `pnpm -w typecheck`, `pnpm -w test`, `pnpm -w build` - there is no lint script
 - Scoped typecheck: `pnpm --filter <pkg> typecheck` - never add `--concurrency`, it reaches `tsc` and errors TS5023
 - Scoped test: no package has its own `test` script except `@hubbub/worker`; everything else runs off the root `vitest.config.ts`, so scope by path instead: `pnpm exec vitest run apps/server`
+- `pnpm -w test` also runs `apps/web/e2e/settings-sync.test.ts`: real Chrome pages (a TV and three phones) against an in-process relay and the Vite web app, once per game with a settings schema, checking the host phone, the TV and the relay list the same settings and a change reaches all. It needs Playwright (`npx playwright --version` seeds the npx cache, as the capture skill does) and Chrome, and FAILS rather than skips without them. A new game with a settings schema must be added to `ROSTER` in that file (a guard test fails until it is). Phones render `roomState.config.fields` (the relay's schema), never only their bundled copy: the Android app's bundle is frozen at install time.
 - Install: bare `pnpm install` is blocked by a global hook - use `corepack pnpm install`
 - Electron packaging: `pnpm host:build`, `pnpm host:dev`, `pnpm host:package`
 
