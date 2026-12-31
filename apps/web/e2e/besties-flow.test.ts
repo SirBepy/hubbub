@@ -245,6 +245,13 @@ describe.skipIf(!hasBesties)("Besties reveal goes one word at a time and waits f
         // A phone can lag the TV by a beat: act on it only once it shows this word, or a stale
         // Next from the word before would be pressed.
         for (const phone of phones) await waitForText(phone, new RegExp(`Word\\s+${word.at}\\s+of`, "i"), `a phone never showed word ${word.at}`);
+        // A word after the first sits unanswered past the old claim window too: the open stage of
+        // every word waits, not just the first.
+        if (word.at === 2) {
+          await ana.waitForTimeout(PAST_OLD_CLAIM_WINDOW);
+          expect(await wordOnTv(tv)).toEqual(word);
+          expect(await bodyText(tv)).toMatch(/Close word\?/i);
+        }
         await expect
           .poll(
             async () => {
