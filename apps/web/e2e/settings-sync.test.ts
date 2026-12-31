@@ -124,9 +124,42 @@ let browser: Browser;
 let baseUrl = "";
 const contexts: Context[] = [];
 
+/** resolvePlaywright() calls process.exit(1) when Playwright is missing, which would kill the vitest
+ * worker with no readable failure; turn that into a thrown error. */
+function loadPlaywright() {
+  const realExit = process.exit;
+  process.exit = ((code?: number) => {
+    throw new Error(`Playwright not found (exit ${code}): seed the npx cache with \`npx playwright@latest --version\``);
+  }) as never;
+  try {
+    return capture.resolvePlaywright();
+  } finally {
+    process.exit = realExit;
+  }
+}
+
+async function closeAll() {
+  await browser?.close().catch(() => {});
+  await vite?.close().catch(() => {});
+  await relay?.close().catch(() => {});
+}
+
 beforeAll(async () => {
   if (present.length === 0) return;
+  // First, so a missing Playwright fails before any server is started.
+  const { chromium } = loadPlaywright();
+  try {
+    await startServers();
+    // Installed Chrome first (what Joe's machine and GitHub's runners have), Playwright's own build second.
+    browser = await chromium.launch({ channel: "chrome", headless: true }).catch(() => chromium.launch({ headless: true }));
+  } catch (e) {
+    // vitest skips afterAll when beforeAll throws, so the servers would outlive the run.
+    await closeAll();
+    throw e;
+  }
+}, 120_000);
 
+async function startServers() {
   // Every page connects from 127.0.0.1, so the per-IP join and create limits the cloud relies on
   // would count the whole suite as one flood.
   relay = createRelay(0, GAME_LOGICS, { perIp: 10_000, perCode: 10_000 }, noopLogger, relaySchema);
@@ -148,22 +181,14 @@ beforeAll(async () => {
   });
   await vite.listen();
   baseUrl = `http://127.0.0.1:${webPort}`;
-
-  const { chromium } = capture.resolvePlaywright();
-  // Installed Chrome first (what Joe's machine and GitHub's runners have), Playwright's own build second.
-  browser = await chromium.launch({ channel: "chrome", headless: true }).catch(() => chromium.launch({ headless: true }));
-}, 120_000);
+}
 
 // A scenario's pages go with it, so the next room opens beside none of them.
 afterEach(async () => {
   for (const c of contexts.splice(0)) await c.close().catch(() => {});
 });
 
-afterAll(async () => {
-  await browser?.close().catch(() => {});
-  await vite?.close().catch(() => {});
-  await relay?.close().catch(() => {});
-});
+afterAll(closeAll);
 
 interface Room {
   tv: Page;
