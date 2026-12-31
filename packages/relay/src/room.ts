@@ -973,7 +973,11 @@ export class Room {
       cursorIndex: this.data.cursorIndex,
       games: this.listedGames(),
       suggestions: Object.entries(this.data.suggestions).map(([playerId, gameId]) => ({ gameId, playerId })),
-      config: this.data.config,
+      // The schema rides every broadcast but is never stored: the catalog is the one source, so a
+      // rehydrated room cannot replay a stale copy.
+      config: this.data.config
+        ? { ...this.data.config, fields: this.catalog.settingsSchema(this.data.config.gameId) ?? undefined }
+        : null,
       inputLegend: this.liveInputLegend(),
       showDebugGames: this.data.showDebugGames,
     };

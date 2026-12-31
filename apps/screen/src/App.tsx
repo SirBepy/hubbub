@@ -426,7 +426,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   }
 
   if (room?.mode === "configuring" && room.config) {
-    const schema = getSettingsSchema(room.config.gameId) ?? [];
+    const schema = room.config.fields ?? getSettingsSchema(room.config.gameId) ?? [];
     const gameName = room.games.find((g) => g.id === room.config!.gameId)?.name ?? "";
     return (
       <TVStage {...stage}>

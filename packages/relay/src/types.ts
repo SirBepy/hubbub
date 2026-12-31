@@ -16,9 +16,11 @@ export interface RelaySettingsFieldOption {
  * cursor/cycle logic, so it stays independent of @hubbub/sdk (workerd import-graph hygiene). */
 export interface RelaySettingsField {
   key: string;
+  label: string;
   type: "choice" | "text";
   options?: RelaySettingsFieldOption[];
   default: string;
+  placeholder?: string;
   showIf?: { field: string; value: string };
 }
 

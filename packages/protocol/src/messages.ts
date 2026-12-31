@@ -54,9 +54,26 @@ export type Suggestion = z.infer<typeof SuggestionSchema>;
 // Draft state for the "configuring" room mode - server-owned, initialized from the game's
 // SettingsSchema defaults (packages/sdk). Values are always strings; the game's own setup()
 // coerces them (see hubbub-game-music-guesser's setup.ts).
+// Wire copy of the sdk's SettingsField. The relay is the only party that validates a configSet,
+// so it also announces what it validates against: a client's bundled schema (the Android app's is
+// frozen at build time) can be older than the game the room is running.
+export const ConfigFieldSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  type: z.enum(["choice", "text"]),
+  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  default: z.string(),
+  placeholder: z.string().optional(),
+  showIf: z.object({ field: z.string(), value: z.string() }).optional(),
+});
+export type ConfigField = z.infer<typeof ConfigFieldSchema>;
+
 export const RoomConfigSchema = z.object({
   gameId: z.string(),
   values: z.record(z.string()),
+  // Absent from a relay that predates it (and from stored snapshots, which stay values-only):
+  // clients then fall back to their bundled schema.
+  fields: z.array(ConfigFieldSchema).optional(),
 });
 export type RoomConfig = z.infer<typeof RoomConfigSchema>;
 

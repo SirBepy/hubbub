@@ -233,7 +233,9 @@ function ControllerApp({
     }
 
     if (room.mode === "configuring" && room.config) {
-      const schema = getSettingsSchema(room.config.gameId) ?? [];
+      // The relay's own list first: this bundle's copy is frozen at build time (the Android app
+      // can be months old) while the relay validates against the game that is actually deployed.
+      const schema = room.config.fields ?? getSettingsSchema(room.config.gameId) ?? [];
       const gameName = room.games.find((g) => g.id === room.config!.gameId)?.name ?? "";
       return (
         <ConfigRemote
