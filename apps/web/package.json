@@ -17,6 +17,9 @@
     "@hubbub/sandbox": "workspace:*"
   },
   "devDependencies": {
+    "@hubbub/games-manifest": "workspace:*",
+    "@hubbub/relay": "workspace:*",
+    "@hubbub/sdk": "workspace:*",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
