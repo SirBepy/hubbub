@@ -1,5 +1,6 @@
 import { KeyArt, gameKeyArtHexes } from "./KeyArt";
 import { useInjectedStyles } from "./motion";
+import { Spinner } from "./Spinner";
 
 /** Transform-only, so it costs nothing on a weak TV; the long hold is the only time it runs.
  * Reduced motion keeps the art still. */
@@ -68,17 +69,7 @@ export function GameLoadingScreen({ gameName, identityColors, category }: GameLo
         ) : null}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "calc(var(--u)*.8)" }}>
-        <span
-          className="hb-anim-spin"
-          style={{
-            width: "calc(var(--u)*1.5)",
-            height: "calc(var(--u)*1.5)",
-            borderRadius: "50%",
-            border: "calc(var(--u)*.18) solid var(--divider-heavy)",
-            borderTopColor: "var(--accent)",
-            animation: "hb-spin 760ms linear infinite",
-          }}
-        />
+        <Spinner size="calc(var(--u)*1.5)" thickness="calc(var(--u)*.18)" track="var(--divider-heavy)" head="var(--accent)" />
         <span style={{ fontSize: "calc(var(--u)*1.3)", fontWeight: 500, color: "var(--text-secondary)" }}>
           Loading
         </span>

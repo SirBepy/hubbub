@@ -3,7 +3,7 @@ import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { votedGames, type GameSummary, type Player, type Suggestion } from "@hubbub/protocol";
-import { vibrate } from "@hubbub/ui";
+import { Spinner, vibrate } from "@hubbub/ui";
 import { IdentityHeader } from "./header";
 import { usePressStyles } from "./press";
 import { GameRow, VoteBadge } from "./game-row";
@@ -94,9 +94,7 @@ export function HostLobby({
             style={{ ...play_, opacity: starting ? 0.75 : 1, cursor: starting ? "default" : "pointer", transition: "opacity 150ms ease-out, transform 100ms ease-out" }}
           >
             <b style={playLabel}>
-              {starting ? (
-                <span aria-hidden className="hb-anim-spin" style={spinner} />
-              ) : null}
+              {starting ? <Spinner size="0.8em" thickness={2} /> : null}
               {starting ? "STARTING…" : "PLAY"}
             </b>
             <span style={playName}>{focused?.name ?? "-"}</span>
@@ -234,15 +232,6 @@ const play_: CSSProperties = {
   cursor: "pointer",
 };
 const playLabel: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, font: "400 17px var(--font-display)", lineHeight: 1, letterSpacing: "0.05em" };
-const spinner: CSSProperties = {
-  width: "0.8em",
-  height: "0.8em",
-  flex: "none",
-  borderRadius: "50%",
-  border: "2px solid currentColor",
-  borderTopColor: "transparent",
-  animation: "hb-spin 760ms linear infinite",
-};
 const playName: CSSProperties = {
   display: "block",
   marginTop: 3,

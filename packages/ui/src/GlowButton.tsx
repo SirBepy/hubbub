@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { colorHex, hexToRgba } from "./palette";
 import { useInjectedStyles, vibrate } from "./motion";
+import { Spinner } from "./Spinner";
 
 export type GlowButtonProps = {
   /** The one glow this screen is allowed to spend. Defaults to cyan. */
@@ -93,27 +94,9 @@ export function GlowButton({
         transition: "opacity 150ms ease-out, transform 100ms ease-out",
       }}
     >
-      {pending ? <Spinner /> : null}
+      {pending ? <Spinner size="0.9em" thickness={2} /> : null}
       {label}
     </button>
-  );
-}
-
-function Spinner() {
-  return (
-    <span
-      aria-hidden
-      className="hb-anim-spin"
-      style={{
-        width: "0.9em",
-        height: "0.9em",
-        flex: "none",
-        borderRadius: "50%",
-        border: "2px solid currentColor",
-        borderTopColor: "transparent",
-        animation: "hb-spin 760ms linear infinite",
-      }}
-    />
   );
 }
 
@@ -160,7 +143,7 @@ export function NeutralButton({ height = 60, label, onClick, disabled, pending =
         transition: "opacity 150ms ease-out, transform 100ms ease-out",
       }}
     >
-      {pending ? <Spinner /> : null}
+      {pending ? <Spinner size="0.9em" thickness={2} /> : null}
       {label}
     </button>
   );

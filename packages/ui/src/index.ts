@@ -30,6 +30,8 @@ export type { MiniIdentityProps } from "./MiniIdentity";
 
 export { GlowButton, NeutralButton } from "./GlowButton";
 export type { GlowButtonProps, NeutralButtonProps } from "./GlowButton";
+export { Spinner } from "./Spinner";
+export type { SpinnerProps } from "./Spinner";
 export { GameEndControls } from "./GameEndControls";
 export type { GameEndControlsProps } from "./GameEndControls";
 
