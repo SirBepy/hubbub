@@ -154,8 +154,7 @@ node "C:/Users/tecno/Desktop/Projects/hubbub/.claude/skills/capture/scripts/capt
 `plans/music-guesser-podium.json` next to this file is a worked example of the harder shape: a
 settings-carrying game, its config remote driven explicitly, then five rounds answered to a podium.
 `plans/music-guesser-rematch.json` extends it with the host's own Rematch button and a first
-answer in the relaunched game, and `plans/tap-race-rematch.json` plays two full Tap Race games
-through a rematch. The Music Guesser plan matches its key with `exact: false` because the game
+answer in the relaunched game. It matches the host's key with `exact: false` because the game
 labels it `REMATCH`.
 Run it as committed: the driver replaces a `SESSION` path segment in any step's `out` or `shot`
 with the `--session-id` it was given, and refuses to run a plan using it without one.
