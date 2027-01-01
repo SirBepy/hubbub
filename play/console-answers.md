@@ -37,7 +37,8 @@ the images from the running app.
 ## Privacy policy
 
 Required: the app requests the camera and sends a display name to the server. Draft text:
-`play/privacy-policy.md`. Planned URL: `https://hubbub.sirbepy.dev/privacy` (not served yet).
+`apps/web/public/privacy/index.html` (`play/privacy-policy.md` points to it). Enter
+`https://hubbub.sirbepy.dev/privacy`; it answers 200 once the web app is deployed.
 
 ## App access
 
@@ -98,7 +99,7 @@ sharing.
 
 | Data type (Play's name) | Collected | Shared | Optional | Purpose | Code |
 | --- | --- | --- | --- | --- | --- |
-| Personal info > **Name** (the display name, any nickname) | Yes | No | No: every player needs a name to join | App functionality | the join message carries it; the room keeps it (`apps/worker/src/room-do.ts:204`) |
+| Personal info > **Name** (the display name, any nickname) | Yes | No | No: every player needs a name to join | App functionality | the join message carries it; the room keeps it (`apps/worker/src/room-do.ts`) |
 | App activity > **Other user-generated content** (typed answers, words, votes) | Yes | No | No: it is the gameplay | App functionality | sent as game input through the relay |
 | Photos and videos | **No** | No | | | The camera frame is decoded on the phone for the QR code and never sent. |
 | Device or other IDs | No | No | | | The rejoin token is a random per-room seat id the server issues (`packages/protocol/src/tokens.ts`, `newToken`), not a device id. UNVERIFIED whether Play wants it declared; its help text decides. |
@@ -111,16 +112,17 @@ Other answers:
   `apps/controller-android/android/app/src/main/res/xml/network_security_config.xml`). Local mode
   sends `ws://` on the user's own network to the user's own computer, which is not collection by
   the developer.
-- **Can users request deletion?** There are no accounts. Offer deletion by email (the privacy
-  policy's contact address); Play only requires an in-app or web deletion path for apps with
+- **Can users request deletion?** There are no accounts. Offer deletion through the privacy
+  policy's contact (the public repo's GitHub issues; a room's data also deletes itself, see the
+  retention note below); Play only requires an in-app or web deletion path for apps with
   accounts (UNVERIFIED for the current policy wording).
 - **IP address**: the cloud rate limiter keys on the client IP (`apps/worker/src/rate-limiter-do.ts`).
   Play's form has no IP data type of its own; it matters only if IP is used to derive location,
   which Hubbub does not do (UNVERIFIED: check the form's help text).
 - **Ephemeral processing**: do not tick it for Name or user content. Room state is persisted in the
-  room's Durable Object storage (`apps/worker/src/room-do.ts:204`) and nothing deletes it yet (the
-  only cleanup note, `room-do.ts:161`, is about a future alarm). See docs/android-play.md, "Room data
-  retention".
+  room's Durable Object storage and is deleted once nobody has been connected to the room for 10
+  minutes (`RoomDO.expire` in `apps/worker/src/room-do.ts`, `ROOM_IDLE_MS` in
+  `packages/relay/src/room.ts`); the privacy page says the same.
 
 ## Other declarations
 

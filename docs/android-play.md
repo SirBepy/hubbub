@@ -24,7 +24,7 @@ Nothing here needs a code change.
   `play/whatsnew/`. Without that secret, or without the release key, the job ends green with a
   "Google Play upload skipped" notice saying which is missing.
 
-Listing text, images, form answers and a draft privacy policy are in [`play/`](../play/README.md).
+Listing text, images and form answers are in [`play/`](../play/README.md); the privacy policy is a page of the web app.
 
 ## Joe's checklist
 
@@ -68,9 +68,10 @@ The dashboard lists them. Every answer is prepared in
 `play/listing/en-US/`), app access (reviewer instructions included), ads (no), content rating
 questionnaire, target audience (13 and over), data safety, and the other declarations.
 
-The **privacy policy URL** has to be a public page. The text is drafted in
-`play/privacy-policy.md` (fill in a contact email and the date); it is not hosted yet. Either host
-it anywhere public, or have Claude serve it at `https://hubbub.sirbepy.dev/privacy` (todo pc-0170).
+The **privacy policy URL** is `https://hubbub.sirbepy.dev/privacy`: a static page of the web app
+(`apps/web/public/privacy/index.html`), live after the next deploy. Its contact line is the public
+repo's GitHub issues, so no personal email is published; change the page's Contact section to use
+an email instead.
 
 ### 5. Run CI once to get a signed bundle
 
@@ -157,13 +158,5 @@ Then run the deploy workflow.
 
 Not needed for internal testing, but fix these before closed or open testing or production:
 
-- **The welcome screen's "Continue with Google" button is a placeholder** that does the same as
-  "Continue as guest" (`apps/web/src/welcome.tsx`). A reviewer who taps it sees no Google sign-in,
-  and it contradicts the "no account" listing and data safety answers. Hide it in the app until
-  Google sign-in exists (todo pc-0168).
-- **Room data retention**: a room's stored state (player names, avatars, game input) stays in its
-  Durable Object storage with no cleanup yet (`apps/worker/src/room-do.ts`). The privacy policy
-  and the data safety form are easier to answer truthfully once empty rooms are deleted after a
-  while (todo pc-0111).
 - **Promotion beyond internal testing** has its own rules for new personal accounts (a closed test
   with a minimum number of testers over a minimum period before production access): todo pc-0169.

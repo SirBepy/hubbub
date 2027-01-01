@@ -8,7 +8,7 @@ code. The account steps that only Joe can do are in [docs/android-play.md](../do
 | `listing/en-US/` | Store listing text and images, in the folder layout `fastlane supply --metadata_path play/listing` reads |
 | `whatsnew/whatsnew-en-US` | Release notes the CI upload attaches to every internal testing release |
 | `console-answers.md` | Answers for app access, content rating, target audience, data safety and the other forms |
-| `privacy-policy.md` | Draft privacy policy, to publish at a public URL before the first release |
+| `privacy-policy.md` | Pointer to the privacy policy page, `apps/web/public/privacy/index.html`, served at `/privacy` |
 | `scripts/capture-store-assets.cjs` | Regenerates the icon, feature graphic and phone screenshots from the running app |
 | `listing.test.ts` | Checks the listing against Play's size and length limits (part of `pnpm -w test`) |
 

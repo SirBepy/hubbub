@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a0d09" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Privacy policy - Hubbub</title>
+    <!-- Inline on purpose: the shell's CSP allows no external asset and no script, and the page has
+         no build step, so the Table Night tokens of packages/ui/src/styles.css are copied here. -->
+    <style>
+      :root {
+        color-scheme: dark;
+        --surface-0: #0a0d09;
+        --surface-1: #141b13;
+        --text-primary: #f2ead9;
+        --text-secondary: rgba(242, 234, 217, 0.72);
+        --divider: rgba(242, 234, 217, 0.12);
+        --accent: #e4b33c;
+        --radius-md: 8px;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--surface-0);
+        color: var(--text-primary);
+        font: 400 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 42rem; margin: 0 auto; padding: 40px 22px 64px; }
+      .brand {
+        font: 900 1.6rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        letter-spacing: 0.02em;
+        color: var(--text-primary);
+        text-decoration: none;
+      }
+      .brand span { color: var(--accent); }
+      h1 { margin: 28px 0 4px; font-size: 2rem; line-height: 1.2; }
+      h2 {
+        margin: 36px 0 8px;
+        padding-top: 20px;
+        border-top: 1px solid var(--divider);
+        font-size: 1.2rem;
+        line-height: 1.3;
+        color: var(--accent);
+      }
+      p, li { color: var(--text-secondary); }
+      li { margin: 6px 0; }
+      strong { color: var(--text-primary); }
+      a { color: var(--accent); text-underline-offset: 3px; }
+      a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+      .meta { margin: 0 0 20px; font-size: 0.9rem; }
+      .summary {
+        margin: 20px 0 0;
+        padding: 14px 16px;
+        background: var(--surface-1);
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-md);
+        color: var(--text-primary);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="/">HUB<span>BUB</span></a>
+      <h1>Privacy policy</h1>
+      <p class="meta">Effective 1 January 2027</p>
+
+      <p>
+        Hubbub is an open-source party game platform. A big screen (a TV or a computer) runs the game,
+        and phones join as controllers through the Hubbub website or the Hubbub Android app. This
+        policy covers both.
+      </p>
+      <p class="summary">
+        Hubbub has no accounts, no ads, no analytics and no tracking, and it sells or shares no data
+        with anyone.
+      </p>
+
+      <h2>What Hubbub handles</h2>
+      <ul>
+        <li>
+          <strong>Your display name and avatar.</strong> You choose them when you join. They are sent
+          to the room you join so the screen and the other players can see who is playing, and your
+          phone keeps them on the device so you do not have to enter them again. Use any nickname; it
+          does not have to be your real name.
+        </li>
+        <li>
+          <strong>What you type or choose in a game</strong> (an answer, a word, a vote). It is sent to
+          the room so the game can be played and shown on the screen.
+        </li>
+        <li>
+          <strong>A rejoin token</strong> that the server gives your phone for each room, so a phone
+          that drops off the Wi-Fi gets its seat back. It identifies your seat in that room, not you
+          or your device.
+        </li>
+        <li>
+          <strong>Your IP address</strong>, which every internet connection reveals. The cloud server
+          counts, in memory, how often one address creates or joins rooms, to keep the service from
+          being abused. It is not stored with your name or with a room's data.
+        </li>
+      </ul>
+
+      <h2>The camera</h2>
+      <p>
+        The phone app asks for the camera only when you choose to scan a room's QR code. The camera
+        image is read on your phone and never leaves it.
+      </p>
+
+      <h2>Where the data goes</h2>
+      <ul>
+        <li>
+          <strong>Cloud mode</strong> (hubbub.sirbepy.dev): rooms run on Cloudflare, which hosts the
+          service. Data travels encrypted (HTTPS and secure WebSockets).
+        </li>
+        <li>
+          <strong>Local mode</strong> (a Hubbub desktop host on your own network): everything stays
+          between your phone and that computer, and nothing reaches the Hubbub cloud.
+        </li>
+      </ul>
+
+      <h2>How long it is kept</h2>
+      <p>
+        A room's data (names, avatars, what was played) belongs to that room and is kept only while the
+        room is in use. When nobody has been connected to a room for 10 minutes, the server deletes all
+        of the room's stored data, including the rejoin tokens, and the room code stops working. Your
+        phone keeps your own name and avatar until you clear the app's data.
+      </p>
+
+      <h2>Your choices and deletion requests</h2>
+      <p>
+        There are no accounts, so there is nothing to sign in to or close. A room's data disappears by
+        itself as described above.
+      </p>
+
+      <h2>Children</h2>
+      <p>Hubbub is not directed at children under 13.</p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions or requests: open an issue at
+        <a href="https://github.com/SirBepy/hubbub/issues">github.com/SirBepy/hubbub/issues</a>.
+        Issues there are public, so leave out anything personal.
+      </p>
+    </main>
+  </body>
+</html>
