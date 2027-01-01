@@ -198,3 +198,56 @@ describe("TVSettings toggle rows", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("TVSettings players", () => {
+  const players = [
+    { id: "p1", name: "Mira" },
+    { id: "p2", name: "Juno", away: true },
+  ];
+
+  it("has no Players section without a remove handler, or without players", () => {
+    const { unmount } = render(<TVSettings players={players} />);
+    fireEvent.click(gear());
+    expect(screen.queryByText("Players")).toBeNull();
+    unmount();
+
+    render(<TVSettings players={[]} onRemovePlayer={vi.fn()} />);
+    fireEvent.click(gear());
+    expect(screen.queryByText("Players")).toBeNull();
+  });
+
+  it("marks an away player '(not here)' and leaves a present one plain", () => {
+    render(<TVSettings players={players} onRemovePlayer={vi.fn()} />);
+    fireEvent.click(gear());
+    expect(screen.getByText("Mira")).toBeTruthy();
+    expect(screen.getByText("Juno (not here)")).toBeTruthy();
+  });
+
+  it("asks again in place: Remove toggles the confirm, and nothing is sent until 'Yes, remove'", () => {
+    const onRemovePlayer = vi.fn();
+    render(<TVSettings players={players} onRemovePlayer={onRemovePlayer} />);
+    fireEvent.click(gear());
+    const remove = screen.getByRole("button", { name: "Remove Mira" });
+    expect(remove.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(remove);
+    expect(remove.getAttribute("aria-expanded")).toBe("true");
+    expect(onRemovePlayer).not.toHaveBeenCalled();
+
+    fireEvent.click(remove);
+    expect(remove.getAttribute("aria-expanded")).toBe("false");
+    expect(onRemovePlayer).not.toHaveBeenCalled();
+  });
+
+  it("'Yes, remove' calls onRemovePlayer once with that player's id and closes the confirm", () => {
+    const onRemovePlayer = vi.fn();
+    render(<TVSettings players={players} onRemovePlayer={onRemovePlayer} />);
+    fireEvent.click(gear());
+    fireEvent.click(screen.getByRole("button", { name: "Remove Juno" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, remove Juno" }));
+
+    expect(onRemovePlayer).toHaveBeenCalledTimes(1);
+    expect(onRemovePlayer).toHaveBeenCalledWith("p2");
+    expect(screen.getByRole("button", { name: "Remove Juno" }).getAttribute("aria-expanded")).toBe("false");
+  });
+});
