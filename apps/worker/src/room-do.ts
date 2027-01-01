@@ -11,8 +11,9 @@ const tokens: TokenSource = { next: newToken };
 // for a tickRateHz game) - flip only for local debugging, never the hosted default.
 const logger = createLogger("info", (line) => console.log(line));
 
-// gameStatePush is a best-effort cache (design spec), so it buffers behind an alarm rather than
-// costing a write per message. Membership, host, mode, config and cursor still flush immediately.
+// gameStatePush is a best-effort cache (design spec), and each player's idle clock (activity) is
+// only a timer's start, so both buffer behind an alarm rather than costing a write per message.
+// Membership, host, mode, config and cursor still flush immediately.
 // 5s, not 1s: the free plan's daily write quota is the binding limit, and a longer window only
 // widens what an eviction can lose, which is the best-effort replay cache a rejoiner gets.
 export const GAME_STATE_COALESCE_MS = 5_000;

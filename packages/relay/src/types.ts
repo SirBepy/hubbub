@@ -1,4 +1,4 @@
-import type { ClientMessage, GameSummary, InputLegendEntry, ServerMessage } from "@hubbub/protocol";
+import type { ClientMessage, ConfigField, GameSummary, InputLegendEntry, ServerMessage } from "@hubbub/protocol";
 
 export type { ClientMessage, InputLegendEntry, ServerMessage };
 
@@ -7,22 +7,12 @@ export interface RelayPlayerInfo {
   name: string;
 }
 
-export interface RelaySettingsFieldOption {
-  value: string;
-  label: string;
-}
-
-/** Structural subset of sdk's SettingsField - relay only needs these to drive config-phase
- * cursor/cycle logic, so it stays independent of @hubbub/sdk (workerd import-graph hygiene). */
-export interface RelaySettingsField {
-  key: string;
-  label: string;
-  type: "choice" | "text";
-  options?: RelaySettingsFieldOption[];
-  default: string;
-  placeholder?: string;
-  showIf?: { field: string; value: string };
-}
+/** The settings field the relay validates a configSet against IS the wire field, so a property
+ * added to the protocol schema cannot be stripped by a second copy here. Aliased from protocol
+ * rather than the sdk's SettingsField, so the relay stays independent of @hubbub/sdk (workerd
+ * import-graph hygiene); sdk/src/settings-field-wire.test.ts checks the two stay assignable. */
+export type RelaySettingsField = ConfigField;
+export type RelaySettingsFieldOption = NonNullable<ConfigField["options"]>[number];
 
 /** Game metadata/setup, injected: a Worker's registry and a Node registry differ, and setup()
  * may do network I/O whose implementation the relay core must never know about. */
