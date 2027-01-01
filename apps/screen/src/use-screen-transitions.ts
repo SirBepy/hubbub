@@ -27,6 +27,9 @@ export function useScreenTransitions() {
   // different launch - the return-to-lobby beat must NOT clear it, since that is the moment the
   // overlay still needs to be up.
   const [failedGameId, setFailedGameId] = useState<string | null>(null);
+  // The failed game's own summary, copied the moment the failure lands. The relay stops listing a
+  // hidden debug game once the failure flips the room to the lobby, and the overlay must still name it.
+  const [failedGame, setFailedGame] = useState<GameSummary | null>(null);
 
   // Refs, not the state above: the room-message handler is a closure captured once inside App's
   // connect effect, so reading state there would see the value frozen at that first render.
@@ -52,18 +55,37 @@ export function useScreenTransitions() {
     else setResult(next);
   }
 
+  /** Back to "no room yet": the hero screen, for a TV that is about to open a fresh room. */
+  function resetRoom() {
+    prevRoomRef.current = null;
+    hasResultRef.current = false;
+    failedGameIdRef.current = null;
+    transitionView(() => {
+      setRoom(null);
+      setResult(null);
+      setFailedGameId(null);
+      setFailedGame(null);
+    });
+  }
+
   function applyFailedGameId(next: string | null) {
     if (failedGameIdRef.current === next) return;
     failedGameIdRef.current = next;
-    transitionView(() => setFailedGameId(next));
+    const snapshot = next ? (prevRoomRef.current?.games.find((g) => g.id === next) ?? null) : null;
+    transitionView(() => {
+      setFailedGameId(next);
+      setFailedGame(snapshot);
+    });
   }
 
   return {
     room,
     applyRoom,
+    resetRoom,
     result,
     applyResult,
     failedGameId,
+    failedGame,
     applyFailedGameId,
     getFailedGameId: () => failedGameIdRef.current,
   };

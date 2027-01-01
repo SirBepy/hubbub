@@ -24,6 +24,9 @@ export interface UseScreenAuthorityResult {
   authority: ScreenAuthority;
   sandboxRef: RefObject<SandboxScreenAuthority | null>;
   reportFailure: () => void;
+  /** Pushes the newest state to the relay again; for a socket that just reopened, which missed
+   * every push made while it was down. Repeats what the game already produced, never advances it. */
+  resendState: () => void;
 }
 
 /** Wraps whichever driver ends up running the game - direct or sandboxed - behind a queue so
@@ -118,5 +121,10 @@ export function useScreenAuthority(
     };
   }, []);
 
-  return { authority, sandboxRef, reportFailure: () => reportFailureRef.current() };
+  return {
+    authority,
+    sandboxRef,
+    reportFailure: () => reportFailureRef.current(),
+    resendState: () => pushesRef.current?.resend(),
+  };
 }

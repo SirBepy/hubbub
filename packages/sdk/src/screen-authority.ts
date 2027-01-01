@@ -41,6 +41,9 @@ export interface StateCoalescer {
   flush(): void;
   /** Drops the held state: its game is over or superseded, so nobody should receive it. */
   cancel(): void;
+  /** Sends the newest state again, for a socket that reopened: pushes made while it was down
+   * went nowhere, and the relay only replays the last one it saw. Never advances the game. */
+  resend(): void;
 }
 
 /** Leading-and-trailing throttle for the screen's state pushes. A burst (a tap-race mash, a 60fps
@@ -55,6 +58,8 @@ export function createStateCoalescer(
   let held: { gameId: string; state: unknown; priv?: Record<string, unknown> } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let sentGameId: string | null = null;
+  // The newest state handed to push(), sent or held, so resend() has something to send.
+  let latest: { gameId: string; state: unknown; priv?: Record<string, unknown> } | null = null;
 
   function sendNow(gameId: string, state: unknown, priv?: Record<string, unknown>) {
     sentGameId = gameId;
@@ -72,26 +77,38 @@ export function createStateCoalescer(
     if (timer !== null) { clearTimeout(timer); timer = null; }
     held = null;
     sentGameId = null;
+    latest = null;
+  }
+
+  function flush() {
+    if (!held) return;
+    const next = held;
+    held = null;
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    sendNow(next.gameId, next.state, next.priv);
   }
 
   return {
     push(gameId, state, priv) {
       if (gameId !== sentGameId) {
         cancel();
+        latest = { gameId, state, priv };
         sendNow(gameId, state, priv);
       } else if (timer === null) {
+        latest = { gameId, state, priv };
         sendNow(gameId, state, priv);
       } else {
+        latest = { gameId, state, priv };
         held = { gameId, state, priv };
       }
     },
-    flush() {
-      if (!held) return;
-      const next = held;
-      held = null;
+    resend() {
+      if (held) return flush();
+      if (!latest) return;
       if (timer !== null) { clearTimeout(timer); timer = null; }
-      sendNow(next.gameId, next.state, next.priv);
+      sendNow(latest.gameId, latest.state, latest.priv);
     },
+    flush,
     cancel,
   };
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { harness } from "./app-test-harness";
+import { harness, launchPendingGame } from "./app-test-harness";
 
 vi.mock("@hubbub/protocol/webrtc", async () => {
   const { FakeTransport, harness } = await import("./app-test-harness");
@@ -89,5 +89,73 @@ describe("screen socket reconnect", () => {
     const { App } = await import("./App");
     render(<App />);
     await waitFor(() => expect(close).toHaveBeenCalled(), { timeout: 10000 });
+  }, 20000);
+
+  async function reconnectOptionsOfLastTransport() {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const opts = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    return opts.reconnect!;
+  }
+
+  it("opens a fresh room once its socket gives up reconnecting", async () => {
+    const session = await import("./screen-session");
+    const protocol = await import("@hubbub/protocol");
+    const { App } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+    const lost = harness.last!;
+    lost.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" });
+    const { onGiveUp } = await reconnectOptionsOfLastTransport();
+    expect(onGiveUp).toBeTypeOf("function");
+    expect(protocol.createRoomHttp).toHaveBeenCalledTimes(1);
+
+    onGiveUp!();
+
+    expect(session.clearScreenSession).toHaveBeenCalled();
+    await waitFor(() => expect(protocol.createRoomHttp).toHaveBeenCalledTimes(2), { timeout: 10000 });
+    await waitFor(() => expect(harness.last).not.toBe(lost), { timeout: 10000 });
+    await waitFor(() => expect(harness.last!.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+  }, 20000);
+
+  it("a TV whose screen token the relay no longer accepts after a reconnect gets a fresh room", async () => {
+    const session = await import("./screen-session");
+    const protocol = await import("@hubbub/protocol");
+    const { App } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+    const stale = harness.last!;
+    stale.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" });
+
+    // Before any reconnect the same error is not this path's business.
+    stale.emit({ t: "error", code: "invalid_screen_token", message: "Wrong or missing screen token" });
+    expect(protocol.createRoomHttp).toHaveBeenCalledTimes(1);
+
+    stale.reconnect();
+    stale.emit({ t: "error", code: "invalid_screen_token", message: "Wrong or missing screen token" });
+
+    expect(session.clearScreenSession).toHaveBeenCalled();
+    await waitFor(() => expect(protocol.createRoomHttp).toHaveBeenCalledTimes(2), { timeout: 10000 });
+    await waitFor(() => expect(harness.last).not.toBe(stale), { timeout: 10000 });
+    await waitFor(() => expect(harness.last!.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+  }, 20000);
+
+  it("re-pushes its latest game state right after re-attaching, so the phones are not left on a stale one", async () => {
+    const { App } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+    const t = harness.last!;
+    launchPendingGame(t);
+    t.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" });
+    const pushes = () => t.sent.filter((m) => m.t === "gameStatePush");
+    await waitFor(() => expect(pushes().length).toBeGreaterThan(0), { timeout: 10000 });
+    const before = pushes().length;
+    const latest = pushes().at(-1);
+
+    t.reconnect();
+
+    const tail = t.sent.slice(-2);
+    expect(tail[0]).toEqual({ t: "attachScreen", token: "dummy-screen" });
+    expect(tail[1]).toEqual(latest);
+    expect(pushes().length).toBe(before + 1);
   }, 20000);
 });

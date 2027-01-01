@@ -75,6 +75,32 @@ describe("useRoomState reconnect", () => {
     expect(t.sent.at(-1)).toEqual({ t: "joinRoom", name: "Annie", colorId: 1, avatarId: "bear", token: "tok-1" });
   });
 
+  it("marks the connection lost when the transport gives up, and Rejoin dials a fresh room connection", async () => {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    const lost = harness.last!;
+    act(() => lost.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+    await waitFor(() => expect(result.current.status).toBe("in"));
+    expect(result.current.connectionLost).toBe(false);
+
+    const opts = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    act(() => opts.reconnect!.onGiveUp!());
+    expect(result.current.connectionLost).toBe(true);
+    expect(lost.closed).toBe(true);
+
+    await act(async () => {
+      await result.current.join();
+    });
+    expect(result.current.connectionLost).toBe(false);
+    expect(harness.last).not.toBe(lost);
+    // The slot's token is presented again, so a room that is still there hands the seat back.
+    expect(harness.last!.sent).toEqual([{ t: "joinRoom", name: "Ann", colorId: 1, avatarId: "bear", token: "tok-1" }]);
+  });
+
   it("stops for good when another tab takes the slot, so it cannot rejoin and take it back", async () => {
     const { useRoomState } = await import("./use-room-state");
     const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));

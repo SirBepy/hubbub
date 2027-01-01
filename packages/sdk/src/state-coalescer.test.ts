@@ -72,4 +72,30 @@ describe("createStateCoalescer", () => {
     vi.advanceTimersByTime(100);
     expect(sent).toEqual([["g", 1], ["g", 3]]);
   });
+
+  it("resend repeats the newest state without advancing anything", () => {
+    const { sent, c } = setup();
+    c.push("g", 1);
+    vi.advanceTimersByTime(100);
+    c.resend();
+    expect(sent).toEqual([["g", 1], ["g", 1]]);
+  });
+
+  it("resend sends a held state once, as the newest, rather than twice", () => {
+    const { sent, c } = setup();
+    c.push("g", 1);
+    c.push("g", 2);
+    c.resend();
+    vi.advanceTimersByTime(100);
+    expect(sent).toEqual([["g", 1], ["g", 2]]);
+  });
+
+  it("resend sends nothing after cancel or before any push", () => {
+    const { sent, c } = setup();
+    c.resend();
+    c.push("g", 1);
+    c.cancel();
+    c.resend();
+    expect(sent).toEqual([["g", 1]]);
+  });
 });

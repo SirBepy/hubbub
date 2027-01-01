@@ -20,6 +20,20 @@ vi.mock("@hubbub/protocol", async (importOriginal) => {
   return { ...actual, createRoomHttp: vi.fn().mockResolvedValue("ABCD") };
 });
 
+// The failure screen prints no name (its title only seeds the key art's initial), so the props it
+// is handed are the observable "this TV still knows which game failed".
+const failedScreenProps = vi.hoisted(() => ({ calls: [] as { gameName: string; identityColors?: number[] }[] }));
+vi.mock("@hubbub/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@hubbub/ui")>();
+  return {
+    ...actual,
+    GameFailedScreen: (props: { gameName: string; identityColors?: number[] }) => {
+      failedScreenProps.calls.push(props);
+      return actual.GameFailedScreen(props);
+    },
+  };
+});
+
 vi.mock("./screen-session", () => ({
   loadScreenSession: vi.fn().mockReturnValue(null),
   saveScreenSession: vi.fn(),
@@ -101,5 +115,27 @@ describe("screen: show debug games", () => {
     fireEvent.click(toggle);
     expect(t.sent.at(-1)).toEqual({ t: "setShowDebugGames", on: true });
     expect(localStorage.getItem(KEY)).toBe("on");
+  }, 20000);
+
+  it("keeps a failed debug game's name on the failure screen after the room stops listing it", async () => {
+    const t = await attached();
+    act(() => t.emit({ t: "roomCreated", code: "ABCD", screenToken: "dummy-screen" }));
+    const player = { id: "p1", name: "Bepy", colorId: 0, avatarId: "bear", connected: true };
+    // Debug games show while one runs even with the setting off; the relay drops it on return to the lobby.
+    act(() =>
+      t.emit({
+        ...lobbyState(false),
+        players: [player],
+        hostId: "p1",
+        mode: "in-game",
+        currentGameId: "tap-race",
+        games: [{ id: "tap-race", name: "Tap Race", minPlayers: 1, identityColors: [210, 330] }],
+      }),
+    );
+    act(() => t.emit({ t: "gameFailure", gameId: "tap-race" }));
+    act(() => t.emit({ ...lobbyState(false), players: [player], hostId: "p1" }));
+
+    expect(screen.getByText("This game hit a problem")).toBeTruthy();
+    expect(failedScreenProps.calls.at(-1)).toMatchObject({ gameName: "Tap Race", identityColors: [210, 330] });
   }, 20000);
 });

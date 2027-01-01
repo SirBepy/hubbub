@@ -8,6 +8,7 @@ import { usePublishInputLegend } from "./input-legend";
 import { useRoomState } from "./use-room-state";
 import { useStartPending } from "./start-pending";
 import { SandboxController } from "./sandbox-controller";
+import { ConnectionLost } from "./connection-lost";
 import { HostLobby, PlayerLobby } from "./lobby";
 import { ConfigRemote } from "./config-remote";
 import { SetupErrorBanner } from "./setup-error";
@@ -79,6 +80,7 @@ function ControllerApp({
     configErrorSeq,
     setConfigError,
     tier,
+    connectionLost,
     transportRef,
     join,
     leaveRoom: leaveRoomConnection,
@@ -145,6 +147,12 @@ function ControllerApp({
         }}
       />
     );
+  }
+
+  // After the identity gate, before the room: a room this phone can no longer reach must not keep
+  // showing a lobby or game that looks alive.
+  if (connectionLost) {
+    return <ConnectionLost onRejoin={() => void join()} />;
   }
 
   if (status === "in" && room) {

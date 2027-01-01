@@ -101,10 +101,10 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   const transportRef = useRef<WebRtcClientTransport>();
   const launchedGameIdRef = useRef<string | null>(null);
 
-  const { room, applyRoom, result, applyResult, failedGameId, applyFailedGameId, getFailedGameId } = useScreenTransitions();
+  const { room, applyRoom, resetRoom, result, applyResult, failedGameId, failedGame, applyFailedGameId, getFailedGameId } = useScreenTransitions();
   useScreenWakeLock();
 
-  const { authority, sandboxRef, reportFailure } = useScreenAuthority(transportRef, {
+  const { authority, sandboxRef, reportFailure, resendState } = useScreenAuthority(transportRef, {
     onResult: applyResult,
     getFallbackGameId: () => launchedGameIdRef.current,
     setFailedGameId: applyFailedGameId,
@@ -120,6 +120,30 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     let gameIds: Set<string> | null = null;
     let latestPlayers: Player[] = [];
 
+    // The room this TV held is unreachable for good: the outage outlasted the transport's patience,
+    // or the relay no longer knows this screen's token. Nothing can resume it, so the TV drops the
+    // saved session and opens a fresh room rather than sitting on a lobby nobody can reach.
+    function recover(from: WebRtcClientTransport) {
+      if (cancelled || transport !== from) return;
+      clearScreenSession(tabStorage);
+      off();
+      off = () => {};
+      from.close();
+      transport = undefined;
+      transportRef.current = undefined;
+      gameIds = null;
+      latestPlayers = [];
+      launchedGameIdRef.current = null;
+      authority.reset();
+      resetRoom();
+      setGame(null);
+      setCode("");
+      setQr("");
+      setSetupError(null);
+      setConnectError(null);
+      void createFresh();
+    }
+
     // Registers the steady-state handlers a screen needs for the room's entire lifetime,
     // whether this connection was a fresh createRoomHttp or a resumed reattach.
     function wire(t: WebRtcClientTransport, knownToken?: string) {
@@ -127,14 +151,21 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       // room's screen instead of the TV sitting on a lobby nobody can reach. A reattach already
       // holds it, so a drop before roomCreated arrives still has one to present.
       let screenToken = knownToken;
+      let reconnected = false;
       // No showDebugGames on a reattach: the room already has one, and the host's phone may have
       // changed it while this TV was offline, which this TV's saved copy would silently undo. A
       // drop before the first roomCreated holds no token yet, so that attach is still the first.
-      const offReconnect = t.onReconnect(() =>
-        t.send(screenToken ? { t: "attachScreen", token: screenToken } : { t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) }),
-      );
+      const offReconnect = t.onReconnect(() => {
+        reconnected = true;
+        t.send(screenToken ? { t: "attachScreen", token: screenToken } : { t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) });
+        // Pushes made while the socket was down were dropped, and the relay replays only the last
+        // one it saw: the phones would stay on a stale view until the game next moved.
+        resendState();
+      });
       const offMessage = t.onMessage((msg) => {
-        if (msg.t === "roomCreated") {
+        if (msg.t === "error" && msg.code === "invalid_screen_token" && reconnected) {
+          recover(t);
+        } else if (msg.t === "roomCreated") {
           screenToken = msg.screenToken;
           setCode(msg.code);
           if (msg.screenToken) saveScreenSession(tabStorage, { code: msg.code, token: msg.screenToken });
@@ -207,7 +238,10 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     // (dead room, rejected token) reports false so start() falls back to a fresh room -
     // never a hang or an error screen.
     async function tryReattach(stored: { code: string; token: string }): Promise<boolean> {
-      const t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, stored.code), "screen", { stunUrl: STUN_URL });
+      const t: WebRtcClientTransport = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, stored.code), "screen", {
+        stunUrl: STUN_URL,
+        reconnect: { onGiveUp: () => recover(t) },
+      });
       try {
         await t.connect();
       } catch {
@@ -242,7 +276,11 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       try {
         const roomCode = await createRoomHttp(SERVER_URL);
         if (cancelled) return;
-        t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, roomCode), "screen", { stunUrl: STUN_URL });
+        const made: WebRtcClientTransport = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, roomCode), "screen", {
+          stunUrl: STUN_URL,
+          reconnect: { onGiveUp: () => recover(made) },
+        });
+        t = made;
         transport = t;
         transportRef.current = t;
         await t.connect();
@@ -312,7 +350,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   // Outranks every other in-game branch: once a game has died, nothing about it should keep
   // rendering, least of all its own last frame looking merely paused.
   if (failedGameId) {
-    const failedSummary = room?.games.find((g) => g.id === failedGameId) ?? null;
+    const failedSummary = failedGame ?? room?.games.find((g) => g.id === failedGameId) ?? null;
     return (
       <TVStage {...stage}>
         <GameFailedScreen gameName={failedSummary?.name ?? "Game"} identityColors={failedSummary?.identityColors} />

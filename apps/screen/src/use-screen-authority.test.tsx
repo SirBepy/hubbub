@@ -24,7 +24,14 @@ async function mount() {
   result.current.sandboxRef.current!.attach(bridge);
   result.current.authority.launch("ttt", players, null, 0);
   const pushes = () => transport.sent.filter((m) => m.t === "gameStatePush");
-  return { sandbox: result.current.sandboxRef.current!, authority: result.current.authority, pushes, unmount };
+  return {
+    sandbox: result.current.sandboxRef.current!,
+    authority: result.current.authority,
+    resendState: result.current.resendState,
+    transport,
+    pushes,
+    unmount,
+  };
 }
 
 describe("useScreenAuthority state pushes", () => {
@@ -74,5 +81,17 @@ describe("useScreenAuthority state pushes", () => {
     unmount();
     vi.advanceTimersByTime(100);
     expect(pushes().map((p) => p.state)).toEqual([{ n: 1 }]);
+  });
+
+  it("resendState repeats the newest state after a socket dropped the push, and never before one exists", async () => {
+    const { sandbox, resendState, transport, pushes } = await mount();
+    resendState();
+    expect(pushes()).toEqual([]);
+
+    sandbox.handle({ t: "state", state: { n: 1 } });
+    transport.sent.length = 0; // the socket was down: that push went nowhere
+    vi.advanceTimersByTime(100);
+    resendState();
+    expect(pushes()).toEqual([{ t: "gameStatePush", gameId: "ttt", state: { n: 1 } }]);
   });
 });

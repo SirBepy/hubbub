@@ -33,6 +33,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
   // that is waiting on the relay settles on an arrival, never on its own clear.
   const [configErrorSeq, setConfigErrorSeq] = useState(0);
   const [tier, setTier] = useState<TierState>({ tier: null, rttMs: null });
+  // Set when the transport stopped retrying: the room is unreachable until the player presses Rejoin.
+  const [connectionLost, setConnectionLost] = useState(false);
   const transportRef = useRef<WebRtcClientTransport>();
 
   const [failedGameId, setFailedGameId] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     setFailedGameId(null);
     setConfigError("");
     setGameResult(null);
+    setConnectionLost(false);
     gameIdRef.current = null;
     roomModeRef.current = null;
     connectedCountRef.current = null;
@@ -68,9 +71,17 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     transportRef.current = undefined;
     resetRoomState();
     setStatus("joining");
-    const t = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, code), "controller", {
+    const t: WebRtcClientTransport = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, code), "controller", {
       stunUrl: STUN_URL,
       onTierChange: setTier,
+      reconnect: {
+        onGiveUp: () => {
+          // A later join() replaced this transport: its give-up is no longer the player's problem.
+          if (transportRef.current !== t) return;
+          t.close();
+          setConnectionLost(true);
+        },
+      },
     });
     transportRef.current = t;
     // A rematch press is how a refusal goes stale when the head count and game did not change.
@@ -205,6 +216,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     configErrorSeq,
     setConfigError,
     tier,
+    connectionLost,
     transportRef,
     join,
     leaveRoom,

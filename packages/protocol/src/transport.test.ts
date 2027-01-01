@@ -95,6 +95,50 @@ describe("WebSocketClientTransport", () => {
     expect(connections).toBeLessThan(8);
   });
 
+  it("stops retrying and fires onGiveUp once after the outage outlasts giveUpAfterMs", async () => {
+    const port = await listening();
+    const first = nextConnection();
+    let gaveUp = 0;
+    const t = new WebSocketClientTransport(`ws://127.0.0.1:${port}`, {
+      reconnect: { ...fast, attemptTimeoutMs: 30, giveUpAfterMs: 120, onGiveUp: () => gaveUp++ },
+    });
+    await t.connect();
+    const stopped = new Promise<void>((r) => wss!.close(() => r()));
+    (await first).terminate();
+    await stopped;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(gaveUp).toBe(0); // still inside the window: keeps dialling
+
+    await new Promise((r) => setTimeout(r, 120));
+    expect(gaveUp).toBe(1);
+
+    // The server coming back must not revive a transport that has given up.
+    wss = new WebSocketServer({ port });
+    let connections = 0;
+    wss.on("connection", () => connections++);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(connections).toBe(0);
+    expect(gaveUp).toBe(1);
+    t.close();
+  }, 10_000);
+
+  it("does not give up once the relay answers: the outage clock restarts from the next drop", async () => {
+    const port = await listening();
+    let gaveUp = 0;
+    const t = new WebSocketClientTransport(`ws://127.0.0.1:${port}`, {
+      reconnect: { ...fast, giveUpAfterMs: 150, onGiveUp: () => gaveUp++ },
+    });
+    const first = nextConnection();
+    await t.connect();
+    const second = nextConnection();
+    (await first).terminate();
+    const server2 = await second;
+    server2.send(JSON.stringify({ t: "roomCreated", code: "ABCD" }));
+    await new Promise((r) => setTimeout(r, 250));
+    expect(gaveUp).toBe(0);
+    t.close();
+  }, 10_000);
+
   it("does not reconnect after a deliberate close()", async () => {
     const port = await listening();
     const t = new WebSocketClientTransport(`ws://localhost:${port}`, { reconnect: fast });

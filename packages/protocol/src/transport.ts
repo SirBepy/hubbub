@@ -25,11 +25,21 @@ export interface ReconnectOptions {
   /** A retry still CONNECTING after this long is abandoned for the next one. A phone that just
    * switched networks can sit on a SYN for a minute, and Windows takes ~2s per refused port. */
   attemptTimeoutMs?: number;
+  /** A drop that keeps failing for this long is no longer a blip: the room or the network is
+   * gone, so the transport stops dialling and calls `onGiveUp` once. Measured from the drop and
+   * reset by the relay's first reply, so a flapping socket counts as one continuous outage. */
+  giveUpAfterMs?: number;
+  /** Fires at most once, after the transport has stopped retrying. Its owner decides what a dead
+   * connection means (a phone offers Rejoin, the TV opens a fresh room). */
+  onGiveUp?: () => void;
 }
 
+type ReconnectConfig = Required<Omit<ReconnectOptions, "onGiveUp">> & Pick<ReconnectOptions, "onGiveUp">;
+
 // First retry is quick (a WiFi blip is usually over in well under a second); the cap keeps a
-// phone whose room is gone from spending the relay's per-IP join budget (20/min) on retries.
-const DEFAULT_RECONNECT = { baseDelayMs: 500, maxDelayMs: 8_000, attemptTimeoutMs: 5_000 };
+// phone whose room is gone from spending the relay's per-IP join budget (JOIN_LIMIT_PER_IP in
+// packages/relay/src/http-gate.ts) on retries.
+const DEFAULT_RECONNECT = { baseDelayMs: 500, maxDelayMs: 8_000, attemptTimeoutMs: 5_000, giveUpAfterMs: 150_000 };
 
 // Uses the global WHATWG WebSocket, so this module bundles cleanly for the browser with no
 // Node-only deps. Node only exposes it globally from 22, which is why the test polyfills it
@@ -39,8 +49,10 @@ export class WebSocketClientTransport implements ClientTransport {
   private messageHandlers = new Set<(msg: ServerMessage) => void>();
   private closeHandlers = new Set<() => void>();
   private reconnectHandlers = new Set<() => void>();
-  private readonly reconnect: Required<ReconnectOptions> | null;
+  private readonly reconnect: ReconnectConfig | null;
   private closedByCaller = false;
+  private gaveUp = false;
+  private outageTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -73,7 +85,9 @@ export class WebSocketClientTransport implements ClientTransport {
       down = true;
       if (opened) this.closeHandlers.forEach((h) => h());
       // A retry that never opened keeps backing off; the very first attempt is connect()'s to report.
-      if (!this.closedByCaller && this.reconnect && (opened || this.attempt > 0)) this.scheduleRetry(this.reconnect);
+      if (this.closedByCaller || this.gaveUp || !this.reconnect || !(opened || this.attempt > 0)) return;
+      this.startOutageClock(this.reconnect);
+      this.scheduleRetry(this.reconnect);
     };
     ws.addEventListener("close", onDown);
     // Node's built-in (undici) WebSocket fires only `error` for a refused connection and stays
@@ -85,13 +99,33 @@ export class WebSocketClientTransport implements ClientTransport {
       // Backoff resets on the relay's first reply, not on open: a server that accepts and then
       // drops every socket would otherwise be redialled, and rejoined, several times a second.
       this.attempt = 0;
+      this.clearOutageClock();
       const msg = parseServerMessage(String(ev.data));
       this.messageHandlers.forEach((h) => h(msg));
     });
     return ws;
   }
 
-  private scheduleRetry(cfg: Required<ReconnectOptions>): void {
+  private startOutageClock(cfg: ReconnectConfig): void {
+    if (this.outageTimer) return;
+    this.outageTimer = setTimeout(() => {
+      this.outageTimer = null;
+      if (this.closedByCaller || this.gaveUp) return;
+      this.gaveUp = true;
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      // A retry still CONNECTING would otherwise finish dialling; its close event is ignored above.
+      this.ws?.close();
+      cfg.onGiveUp?.();
+    }, cfg.giveUpAfterMs);
+  }
+
+  private clearOutageClock(): void {
+    if (this.outageTimer) clearTimeout(this.outageTimer);
+    this.outageTimer = null;
+  }
+
+  private scheduleRetry(cfg: ReconnectConfig): void {
     const exp = Math.min(cfg.maxDelayMs, cfg.baseDelayMs * 2 ** this.attempt);
     this.attempt++;
     // Jitter spreads a whole room's phones out after a shared outage (one relay restart drops
@@ -99,7 +133,7 @@ export class WebSocketClientTransport implements ClientTransport {
     const delay = exp / 2 + Math.random() * (exp / 2);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      if (this.closedByCaller) return;
+      if (this.closedByCaller || this.gaveUp) return;
       const ws = this.open();
       // close() on a CONNECTING socket fires its close event, which schedules the next retry.
       const giveUp = setTimeout(() => {
@@ -134,6 +168,7 @@ export class WebSocketClientTransport implements ClientTransport {
 
   close(): void {
     this.closedByCaller = true;
+    this.clearOutageClock();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.ws?.close();
