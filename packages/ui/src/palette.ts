@@ -13,6 +13,9 @@ export const PLAYER_COLORS = [
 
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 
+/** The destructive-action red ("Leave the room", "Remove player"); not a player identity hue. */
+export const DANGER = "#E8657F";
+
 /** Cycles with modulo so color ids beyond the fixed six (or negative) stay safe. */
 function resolve(colorId: number): PlayerColor {
   const index = ((colorId % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;

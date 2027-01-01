@@ -1,12 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { UserMinus } from "@phosphor-icons/react/dist/csr/UserMinus";
-import { Avatar, NEUTRAL_RING } from "@hubbub/ui";
+import { Avatar, DANGER, NEUTRAL_RING } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
 import { BackHeader } from "./header";
 import { usePressStyles } from "./press";
 
-// Same danger red as the menu's "Leave the room": not yet a design-system token.
-const DANGER = "#E8657F";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /** Host only. Tapping a player asks first, in place: a kick is one tap from the wrong row

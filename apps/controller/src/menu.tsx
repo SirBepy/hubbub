@@ -8,13 +8,10 @@ import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { Bug } from "@phosphor-icons/react/dist/csr/Bug";
 import { SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
 import { X } from "@phosphor-icons/react/dist/csr/X";
-import { Avatar, NEUTRAL_RING } from "@hubbub/ui";
+import { Avatar, DANGER, NEUTRAL_RING } from "@hubbub/ui";
 import type { Player } from "@hubbub/protocol";
 import { iconButton } from "./icon-button";
 import { usePressStyles } from "./press";
-
-// Mockup's danger red - not yet a design-system token, so it lives here literally.
-const DANGER = "#E8657F";
 
 export function MenuScreen({
   me,

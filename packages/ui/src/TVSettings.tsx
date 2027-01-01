@@ -4,6 +4,7 @@ import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { SpeakerLow } from "@phosphor-icons/react/dist/csr/SpeakerLow";
 import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
 import { sfx } from "@hubbub/sdk/sfx";
+import { DANGER } from "./palette";
 
 /** Where the volume lands when the user un-mutes from a slider they had dragged to zero. */
 const RESTORED_VOLUME = 1;
@@ -345,9 +346,6 @@ const slider: CSSProperties = {
   accentColor: "var(--accent)",
   cursor: "pointer",
 };
-
-// The menu's danger red on the phone ("Leave the room"), not yet a design-system token.
-const DANGER = "#E8657F";
 
 const playerList: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", maxHeight: "calc(var(--u)*12)", overflowY: "auto" };
 const playerItem: CSSProperties = { borderTop: "1px solid var(--divider)" };
