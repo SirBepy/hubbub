@@ -27,6 +27,9 @@ Scaffolded, deployed and playable: 6 apps, 6 packages, live at hubbub.sirbepy.de
   sdk            GameDefinition runtime (server logic / screen / controller contract)
   ui             shared component/token library
   relay          transport-agnostic room logic shared by server + worker
+  release        pure release-pipeline pieces (Phase G local slice): 768 KiB bundle budget,
+                 catalogue schema (seeds in /catalogue), content-addressed ingest, KV retention.
+                 No I/O, no Cloudflare: the workflows that call it are not built yet
   games          ONLY tictactoe + ultimate-tictactoe live here
   games-manifest @hubbub/games-manifest, the REAL roster: music-guesser, split-opinions,
                  whose-word and besties are SEPARATE sibling repos - grepping packages/games/*
