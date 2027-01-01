@@ -42,3 +42,11 @@ export async function attach(code: string): Promise<Conn> {
     },
   };
 }
+
+/** Skips whatever else is queued (a roomState from an earlier join) up to the next message of type `t`. */
+export async function nextOfType(conn: Conn, t: string): Promise<any> {
+  for (;;) {
+    const msg = await conn.next();
+    if (msg.t === t) return msg;
+  }
+}

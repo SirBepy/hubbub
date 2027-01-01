@@ -278,6 +278,8 @@ export class RoomDO extends DurableObject<WorkerEnv> {
       const payload = JSON.stringify(o.msg);
       if (o.to === "all") {
         for (const connId of room.connIds()) byConnId.get(connId)?.send(payload);
+      } else if (o.to === "controllers") {
+        for (const connId of room.controllerConnIds()) byConnId.get(connId)?.send(payload);
       } else {
         byConnId.get(o.connId)?.send(payload);
       }

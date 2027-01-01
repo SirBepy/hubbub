@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { env, reset, runInDurableObject } from "cloudflare:test";
 import { MAX_MESSAGE_BYTES } from "@hubbub/protocol";
-import { createRoom, attach, type Conn } from "./helpers.js";
+import { createRoom, attach, nextOfType, type Conn } from "./helpers.js";
 
 afterEach(async () => { await reset(); });
 
@@ -54,12 +54,9 @@ describe("RoomDO message bounds", () => {
     await p1.next(); // roomState; its write failed, so the room stays unsaved
     expect(attempts).toBe(1);
 
-    const nextGameState = async () => {
-      for (;;) if ((await screen.next()).t === "gameState") return;
-    };
     for (let i = 0; i < 20; i++) {
       screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: "bounds-fixture", state: { i } }));
-      await nextGameState(); // the echo proves this push was handled
+      await nextOfType(p1, "gameState"); // the phone getting it proves this push was handled
     }
     expect(attempts).toBe(1); // the retry waits for the alarm
   });

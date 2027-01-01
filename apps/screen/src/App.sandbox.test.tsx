@@ -72,7 +72,7 @@ describe("sandbox branch", () => {
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
   }, 20000);
 
-  // The relay echoes every gameStatePush back to the screen too. Under the sandbox the frame
+  // An older relay still echoes every gameStatePush back to the screen. Under the sandbox the frame
   // renders from its own state, so an echo of an already-ready game must not re-render the TV.
   it("does not re-render the TV for its own state echoes once the game is ready", async () => {
     const { App } = await import("./App");

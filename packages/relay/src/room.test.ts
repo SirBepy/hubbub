@@ -30,6 +30,10 @@ function findAll(out: Outbound[], t: string) {
   return out.find((o): o is Outbound & { to: "all" } => o.to === "all" && o.msg.t === t)?.msg as any;
 }
 
+function findControllers(out: Outbound[], t: string) {
+  return out.find((o): o is Outbound & { to: "controllers" } => o.to === "controllers" && o.msg.t === t)?.msg as any;
+}
+
 describe("Room", () => {
   it("starts in lobby with no host", () => {
     const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
@@ -444,7 +448,7 @@ describe("Room", () => {
     expect(forged).toEqual([]);
 
     const ok = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 2 } }, 0);
-    expect(findAll(ok, "gameState").state).toEqual({ x: 2 });
+    expect(findControllers(ok, "gameState").state).toEqual({ x: 2 });
     expect(room.snapshot().lastGameState).toEqual({ gameId: "counter", state: { x: 2 } });
   });
 
@@ -458,6 +462,18 @@ describe("Room", () => {
     const big = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { blob: "x".repeat(MAX_STATE_BYTES) } }, 0);
     expect(big).toEqual([]);
     expect(room.snapshot().lastGameState).toEqual({ gameId: "counter", state: { x: 1 } });
+  });
+
+  it("a state the screen pushed is never aimed back at the screen", async () => {
+    const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+    await room.handleMessage("s", { t: "attachScreen" }, 0);
+    await room.handleMessage("c1", join("Ann"), 0);
+    await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+    const out = await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: 1 } }, 0);
+    expect(out.some((o) => o.to === "all")).toBe(false);
+    expect(out.some((o) => o.to === "conn" && o.connId === "s")).toBe(false);
+    expect(room.controllerConnIds()).toEqual(["c1"]);
+    expect(findControllers(out, "gameState").state).toEqual({ x: 1 });
   });
 
   describe("private game state", () => {
@@ -476,7 +492,7 @@ describe("Room", () => {
       expect(out.some((o) => o.to === "all")).toBe(false);
       expect(findConn(out, "c1", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["volcano"] });
       expect(findConn(out, "c2", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 }, private: ["gnome"] });
-      expect(findConn(out, "s", "gameState")).toEqual({ t: "gameState", gameId: "counter", state: { x: 1 } });
+      expect(findConn(out, "s", "gameState")).toBeUndefined();
       for (const o of out) expect(JSON.stringify(o.to === "conn" && o.connId === "c1" ? o.msg : null)).not.toContain("gnome");
     });
 
@@ -966,7 +982,7 @@ describe("Room", () => {
       await room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
       const results: Outbound[][] = [];
       for (let i = 0; i < 121; i++) results.push(await room.handleMessage("s", { t: "gameStatePush", gameId: "counter", state: { x: i } }, 1_000));
-      expect(findAll(results[119], "gameState")).toBeDefined();
+      expect(findControllers(results[119], "gameState")).toBeDefined();
       expect(results[120]).toEqual([]);
     });
   });

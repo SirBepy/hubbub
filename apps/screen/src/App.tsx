@@ -112,6 +112,8 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     setFailedGameId: applyFailedGameId,
     // The relay's echo is the phones' projection, so the in-page TV view renders this instead.
     onLocalState: DEV_LOADER ? (gameId, state) => setGame({ gameId, state }) : undefined,
+    // Same object kept for the same game, so the TV does not re-render at push rate.
+    onStatePushed: (gameId, state) => setGame((prev) => (prev?.gameId === gameId ? prev : { gameId, state })),
   });
 
   useEffect(() => {
@@ -203,10 +205,9 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
             showDebugGames: msg.showDebugGames ?? false,
           });
         } else if (msg.t === "gameState") {
-          // This is the relay echoing the screen's own push, which is the phones' projection. The
-          // TV renders from the full state (the sandbox frame's own copy, or onLocalState under the
-          // dev loader), so out here only "which game has a state" matters (it lifts the loading
-          // overlay); keeping the same object lets React skip re-rendering the TV at push rate.
+          // The relay does not send a screen its own pushes (onStatePushed covers "this game has a
+          // state"), so this is only a state from elsewhere, e.g. an older relay still echoing. Keeping
+          // the same object for the same game lets React skip re-rendering the TV at push rate.
           setGame((prev) => (prev?.gameId === msg.gameId ? prev : { gameId: msg.gameId, state: msg.state }));
         } else if (msg.t === "gameLaunch") {
           // setup() already ran server-side; the reducer starts here (screen authority) or, under

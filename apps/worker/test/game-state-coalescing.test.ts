@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { env, reset, evictDurableObject, runInDurableObject, runDurableObjectAlarm } from "cloudflare:test";
-import { createRoom, attach, type Conn } from "./helpers.js";
+import { createRoom, attach, nextOfType, type Conn } from "./helpers.js";
 import { GAME_STATE_COALESCE_MS } from "../src/room-do.js";
 
 // Not a catalogue game: the relay only checks that the room is in-game and the id matches, so
@@ -43,7 +43,7 @@ async function setupInGameRoom(): Promise<{ code: string; screen: Conn; p1: Conn
 
 describe("gameStatePush write coalescing", () => {
   it("collapses N pushes into a single storage write, flushed by the alarm", async () => {
-    const { code, screen } = await setupInGameRoom();
+    const { code, screen, p1 } = await setupInGameRoom();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
 
     let putCount = 0;
@@ -59,7 +59,7 @@ describe("gameStatePush write coalescing", () => {
     const N = 20;
     for (let i = 0; i < N; i++) {
       screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: i } }));
-      await screen.next(); // gameState echo proves this push was fully handled before the next send
+      await nextOfType(p1, "gameState"); // the phone getting it proves this push was fully handled before the next send
     }
     expect(putCount).toBe(0); // still coalescing - nothing flushed yet
 
@@ -69,21 +69,30 @@ describe("gameStatePush write coalescing", () => {
   });
 
   it("arms the coalescing alarm GAME_STATE_COALESCE_MS out, not a second away", async () => {
-    const { code, screen } = await setupInGameRoom();
+    const { code, screen, p1 } = await setupInGameRoom();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
 
     const before = Date.now();
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 0 } }));
-    await screen.next();
+    await nextOfType(p1, "gameState");
     const alarmAt = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
     expect(GAME_STATE_COALESCE_MS).toBeGreaterThanOrEqual(5_000);
     expect(alarmAt).not.toBeNull();
     expect(alarmAt! - before).toBeGreaterThanOrEqual(GAME_STATE_COALESCE_MS);
   });
 
+  it("sends a push to the phones and never back to the screen that made it", async () => {
+    const { screen, p1 } = await setupInGameRoom();
+    screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
+    expect((await nextOfType(p1, "gameState")).state).toEqual({ tick: 1 });
+    // The screen's very next message is this roomState: the push queued nothing ahead of it.
+    p1.ws.send(JSON.stringify({ t: "setIdentity", name: "Bepy2", colorId: 0, avatarId: "cat" }));
+    expect((await screen.next()).t).toBe("roomState");
+  });
+
   // A tickRateHz game pushes 60 times a second; each storage read there is pure overhead.
   it("reads the alarm from storage at most once for a stream of pushes", async () => {
-    const { code, screen } = await setupInGameRoom();
+    const { code, screen, p1 } = await setupInGameRoom();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
 
     let reads = 0;
@@ -98,17 +107,17 @@ describe("gameStatePush write coalescing", () => {
 
     for (let i = 0; i < 20; i++) {
       screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: i } }));
-      await screen.next();
+      await nextOfType(p1, "gameState");
     }
     expect(reads).toBeLessThanOrEqual(1);
     expect(await runDurableObjectAlarm(stub)).toBe(true); // still armed despite the skipped reads
   });
 
   it("does not deserialize every socket's attachment again for each routed message", async () => {
-    const { code, screen } = await setupInGameRoom();
+    const { code, screen, p1 } = await setupInGameRoom();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 0 } }));
-    await screen.next(); // first route after the reload fills the cache
+    await nextOfType(p1, "gameState"); // first route after the reload fills the cache
 
     let reads = 0;
     await runInDurableObject(stub, async (_instance, state) => {
@@ -123,7 +132,7 @@ describe("gameStatePush write coalescing", () => {
 
     for (let i = 1; i <= 10; i++) {
       screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: i } }));
-      await screen.next();
+      await nextOfType(p1, "gameState");
     }
     // Before: 3 sockets x 10 pushes = 30.
     expect(reads).toBe(0);
@@ -149,7 +158,7 @@ describe("gameStatePush write coalescing", () => {
     expect(deletes).toBe(0);
 
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
-    await screen.next();
+    await nextOfType(p1, "gameState");
     // The handler itself, not runDurableObjectAlarm(): that helper clears the alarm through this
     // same deleteAlarm before calling it. A fired alarm has nothing left to cancel.
     await runInDurableObject(stub, async (instance) => (instance as unknown as { alarm(): Promise<void> }).alarm());
@@ -161,7 +170,7 @@ describe("gameStatePush write coalescing", () => {
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
 
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: 1 } }));
-    await screen.next(); // arms the alarm
+    await nextOfType(p1, "gameState"); // arms the alarm
     await rename(p1, "Bepy2");
     // The slot goes back to the room's own next deadline (an idle check minutes out), not the push's window.
     const alarmAt = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
@@ -170,15 +179,15 @@ describe("gameStatePush write coalescing", () => {
   });
 
   it("keeps membership and game durable across an eviction, but drops an un-flushed pending push", async () => {
-    const { code, screen } = await setupInGameRoom();
+    const { code, screen, p1 } = await setupInGameRoom();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
 
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: "durable" } }));
-    await screen.next();
+    await nextOfType(p1, "gameState");
     expect(await runDurableObjectAlarm(stub)).toBe(true); // flushed: "durable" is now in storage
 
     screen.ws.send(JSON.stringify({ t: "gameStatePush", gameId: GAME_ID, state: { tick: "pending" } }));
-    await screen.next(); // processed in-memory, but its own alarm has not fired yet
+    await nextOfType(p1, "gameState"); // processed in-memory, but its own alarm has not fired yet
 
     // Tears down the in-memory Room (holding "pending") while keeping storage (holding
     // "durable") and the still-scheduled alarm - a real mid-buffer eviction.

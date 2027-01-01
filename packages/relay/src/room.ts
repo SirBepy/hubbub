@@ -349,6 +349,10 @@ export class Room {
   connIds(): string[] {
     return Object.keys(this.data.connections);
   }
+  /** Attached phones only: the socket set for "to: controllers". */
+  controllerConnIds(): string[] {
+    return Object.entries(this.data.connections).flatMap(([id, info]) => (info.role === "controller" ? [id] : []));
+  }
   currentScreenConnId(): string | null {
     return this.data.screenConnId;
   }
@@ -692,13 +696,11 @@ export class Room {
     // Noisy path: a real-time game pushes state at tickRateHz, so this stays off by default
     // (state itself is never logged - only relay knows a push happened, never its shape).
     this.debug(() => `state pushed gameId=${msg.gameId}`);
-    if (!pushed.private) return [{ to: "all", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
-    // One message per connection, so no socket ever carries another player's private entry.
-    return Object.entries(this.data.connections).map(([id, info]): Outbound => ({
-      to: "conn",
-      connId: id,
-      msg: gameStateFor(pushed, info.role === "controller" ? info.playerId : undefined),
-    }));
+    // The screen made this state and renders it from its own copy, so only phones are sent it.
+    if (!pushed.private) return [{ to: "controllers", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
+    // One message per phone, so no socket ever carries another player's private entry.
+    return Object.entries(this.data.connections).flatMap(([id, info]): Outbound[] =>
+      info.role === "controller" ? [{ to: "conn", connId: id, msg: gameStateFor(pushed, info.playerId) }] : []);
   }
 
   private onReportGameFailure(msg: MsgOf<"reportGameFailure">): Outbound[] {

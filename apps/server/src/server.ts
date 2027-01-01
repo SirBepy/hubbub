@@ -109,6 +109,11 @@ export function createServer(
           const ws = sockets.get(connId);
           if (ws) send(ws, o.msg);
         }
+      } else if (o.to === "controllers") {
+        for (const connId of room?.controllerConnIds() ?? []) {
+          const ws = sockets.get(connId);
+          if (ws) send(ws, o.msg);
+        }
       } else if (o.to === "close") {
         sockets.get(o.connId)?.close(o.code, o.reason);
       } else {

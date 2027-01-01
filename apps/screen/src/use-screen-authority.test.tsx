@@ -13,12 +13,12 @@ vi.stubGlobal("__HUBBUB_DEV_LOADER__", false);
 
 const players = [{ id: "p1", name: "Bepy" }] as unknown as DisplayPlayer[];
 
-async function mount() {
+async function mount(extra: { onStatePushed?: (gameId: string, state: unknown) => void } = {}) {
   const { useScreenAuthority } = await import("./use-screen-authority");
   const transport = new FakeTransport();
   const transportRef = { current: transport as any };
   const { result, unmount } = renderHook(() =>
-    useScreenAuthority(transportRef, { onResult: vi.fn(), getFallbackGameId: () => null, setFailedGameId: vi.fn() }),
+    useScreenAuthority(transportRef, { onResult: vi.fn(), getFallbackGameId: () => null, setFailedGameId: vi.fn(), ...extra }),
   );
   const bridge: SandboxBridge = { send: vi.fn(), close: vi.fn() };
   result.current.sandboxRef.current!.attach(bridge);
@@ -52,6 +52,18 @@ describe("useScreenAuthority state pushes", () => {
     const { sandbox, pushes } = await mount();
     sandbox.handle({ t: "state", state: { n: 1 } });
     expect(pushes()).toEqual([{ t: "gameStatePush", gameId: "ttt", state: { n: 1 } }]);
+  });
+
+  // The relay no longer echoes a push back to the screen, so this is how the TV learns its game
+  // has a state (the loading overlay lifts on it).
+  it("tells the TV which game just pushed, once per state sent and never for a held one", async () => {
+    const onStatePushed = vi.fn();
+    const { sandbox } = await mount({ onStatePushed });
+    sandbox.handle({ t: "state", state: { n: 1 } });
+    sandbox.handle({ t: "state", state: { n: 2 } });
+    expect(onStatePushed.mock.calls).toEqual([["ttt", { n: 1 }]]);
+    vi.advanceTimersByTime(100);
+    expect(onStatePushed.mock.calls).toEqual([["ttt", { n: 1 }], ["ttt", { n: 2 }]]);
   });
 
   it("flushes the held state the moment a result arrives", async () => {

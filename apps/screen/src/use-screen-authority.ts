@@ -18,6 +18,9 @@ export interface UseScreenAuthorityCallbacks {
   setFailedGameId: (gameId: string) => void;
   /** The dev loader's full state for the in-page TV view; see AuthorityCallbacks.onLocalState. */
   onLocalState?: (gameId: string, state: unknown) => void;
+  /** A state just went to the relay. The relay no longer echoes a push back to the screen, so this
+   * is how the TV learns the game has produced one (it lifts the loading overlay). */
+  onStatePushed?: (gameId: string, state: unknown) => void;
 }
 
 export interface UseScreenAuthorityResult {
@@ -89,9 +92,10 @@ export function useScreenAuthority(
     };
     reportFailureRef.current = onFailure;
 
-    const pushes = createStateCoalescer((gameId, state, priv) =>
-      transportRef.current?.send(priv ? { t: "gameStatePush", gameId, state, private: priv } : { t: "gameStatePush", gameId, state }),
-    );
+    const pushes = createStateCoalescer((gameId, state, priv) => {
+      transportRef.current?.send(priv ? { t: "gameStatePush", gameId, state, private: priv } : { t: "gameStatePush", gameId, state });
+      callbacks.onStatePushed?.(gameId, state);
+    });
     pushesRef.current = pushes;
     const driverCallbacks = {
       onState: pushes.push,
