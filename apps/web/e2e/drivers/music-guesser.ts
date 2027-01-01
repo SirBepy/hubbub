@@ -1,0 +1,120 @@
+// Music Guesser: two phones answer every track of a 5-round game. Round 0 holds the TV on the
+// question after one of the two phones locked in (a round ends when everyone has answered, not on a
+// timer while someone is still thinking), and the second press moves it on at once. The reveals
+// auto-advance by design (3 s), so the only press-driven screens are the question and the results.
+//
+// The game's server-side setup() fetches Deezer with the global `fetch` of the relay's process, which
+// here is the test's own, so `fakeWorld` answers those URLs with canned JSON.
+import { expect } from "vitest";
+import { bodyText, holdsNoText, holdsText, waitForText, type Page, type Room } from "../harness.js";
+import type { RoundDriver } from "./types.js";
+
+const ROUNDS = 5;
+const TRACKS = 16;
+
+// A 1x1 gif: the TV reads the cover for its tape palette, so it must be a real image, not a 404.
+const COVER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+// Well-formed but refused at once: the TV's <audio> shows its "would not load" notice, and the
+// phase machine (server clock) must not care.
+const CLIP = "http://127.0.0.1:9/clip.mp3";
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+/** One Deezer track, named after its id so every id is a distinct song by a distinct artist. */
+const track = (id: number) => ({
+  id,
+  title: `Test Song ${id}`,
+  title_short: `Test Song ${id}`,
+  artist: { id: 500 + id, name: `Test Artist ${id}` },
+  album: { title: `Test Album ${id}`, cover_medium: COVER, cover_big: COVER },
+  preview: CLIP,
+});
+
+function fakeDeezer(url: URL): Response | null {
+  const { hostname, pathname } = url;
+  if (hostname === "itunes.apple.com") return json({ results: [] });
+  if (hostname !== "api.deezer.com") return null;
+  // The decade pools look each listed song up by its Deezer id (/track/{id}); the other pools go
+  // search -> playlist -> stubs. Both shapes are answered, so the game may use either.
+  const byId = pathname.match(/^\/track\/(\d+)$/);
+  if (byId) return json(track(Number(byId[1])));
+  if (pathname === "/search/playlist") return json({ data: [{ id: 4242 }] });
+  if (pathname === "/playlist/4242") return json({ tracks: { data: Array.from({ length: TRACKS }, (_, i) => track(9000 + i)) } });
+  if (/^\/artist\/\d+\/related$/.test(pathname)) return json({ data: [{ name: "Test Related 1" }, { name: "Test Related 2" }] });
+  return new Response("{}", { status: 404 });
+}
+
+function fakeWorld(): () => void {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    let fake: Response | null = null;
+    try {
+      fake = fakeDeezer(new URL(href));
+    } catch {
+      /* not an absolute URL: the real fetch decides */
+    }
+    return fake ? Promise.resolve(fake) : real(input, init);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
+/** The key a phone can press: the four keys are on screen but refuse taps until the round is live. */
+const liveKey = (phone: Page) => phone.locator('button.mg-key[aria-disabled="false"]').first();
+
+const squash = (s: string) => s.replace(/\s+/g, " ").slice(0, 200);
+
+/** A phone that never gets a live key fails with what it shows, so a flake is readable. */
+async function answer(phone: Page, tv: Page) {
+  try {
+    await liveKey(phone).click({ timeout: 20_000 });
+  } catch (e) {
+    throw new Error(`a phone never got a live answer key. phone: "${squash(await bodyText(phone))}" tv: "${squash(await bodyText(tv))}" (${(e as Error).message.split("\n")[0]})`);
+  }
+}
+
+async function play(room: Room) {
+  const { tv, phones, host } = room;
+  const [first, second] = phones;
+
+  // The first track opens with a get-ready count, then the question.
+  await waitForText(tv, /FIRST TRACK IN/, "the TV never showed the first track's get-ready count", 30_000);
+  await waitForText(tv, /NAME THE SONG/, "the TV never asked the first question", 30_000);
+
+  // One of two phones answers: the round waits for the other one, well past a beat.
+  await answer(first, tv);
+  await waitForText(first, /YOU'RE FIRST|LOCKED IN/, "the phone that answered does not show it locked in");
+  expect(await bodyText(tv), "the TV left the question while one phone had not answered").toMatch(/NAME THE SONG/);
+  await holdsNoText(tv, /NEXT TRACK IN/, 1_500, "the round ended with one of two phones still to answer");
+
+  // The last answer ends the round at once, long before the 5 s clip runs out.
+  const pressed = Date.now();
+  await answer(second, tv);
+  await waitForText(tv, /NEXT TRACK IN/, "the second answer did not move the TV to the reveal", 2_500);
+  expect(Date.now() - pressed, "the reveal came from the clip timer, not from the last answer").toBeLessThan(2_500);
+
+  for (let round = 2; round <= ROUNDS; round++) {
+    // The reveal hands over by itself; the next question is a new round of the same game.
+    await waitForText(tv, /NAME THE SONG/, `round ${round}: the TV never asked the next question`, 15_000);
+    await Promise.all(phones.map((p) => answer(p, tv)));
+    await waitForText(tv, round === ROUNDS ? /RESULTS IN/ : /NEXT TRACK IN/, `round ${round}: the reveal never came after both phones answered`, 5_000);
+  }
+
+  // The platform's results screen takes over after the last reveal and stays until the host acts.
+  await waitForText(tv, /Results/, `the TV never showed the results (saw: ${squash(await bodyText(tv))})`, 15_000);
+  await holdsText(tv, /Results/, 4_000, "the results screen moved on without a press");
+  await host.getByRole("button", { name: "Rematch" }).waitFor({ timeout: 5_000 });
+}
+
+export const musicGuesserDriver: RoundDriver = {
+  id: "music-guesser",
+  players: ["Ana", "Bo"],
+  // Title rounds skip the related-artist lookups; 5 rounds of 5 s clips keep the game short.
+  picks: { roundCount: "5", clipLength: "5", roundMode: "title" },
+  setupData: { options: { roundCount: 5, clipLength: 5, roundMode: "title" } },
+  fakeWorld,
+  play,
+  timeoutMs: 300_000,
+};
