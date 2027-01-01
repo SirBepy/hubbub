@@ -18,6 +18,11 @@ export interface RetentionInput {
    * hands it in, which keeps this function free of git.
    */
   publicHistory: Catalogue[];
+  /**
+   * Catalogues proposed by still-open catalogue PRs. Their bundles are protected for as long as the
+   * PR stays open, however long that is, so an old PR can never be merged into an entry that 404s.
+   */
+  openPrCatalogues?: Catalogue[];
   stored: StoredBundle[];
   now: number;
   /**
@@ -58,6 +63,9 @@ export function planRetention(input: RetentionInput): RetentionPlan {
 
   for (const entry of Object.values(input.staging.games)) mark(entryKey(entry), "staging");
   for (const entry of Object.values(input.public.games)) mark(entryKey(entry), "public");
+  for (const c of input.openPrCatalogues ?? []) {
+    for (const entry of Object.values(c.games)) mark(entryKey(entry), "pending");
+  }
 
   // Newest snapshot first; a rebuild of one commit changes the hash, so count distinct keys.
   const seen = new Map<string, string[]>();
@@ -83,7 +91,8 @@ export function planRetention(input: RetentionInput): RetentionPlan {
       foreign.push(key);
       continue;
     }
-    if (input.now - uploadedAt < input.pendingGraceMs) mark(key, "pending");
+    // Negated so a NaN or missing timestamp counts as pending: never delete what cannot be aged.
+    if (!(input.now - uploadedAt >= input.pendingGraceMs)) mark(key, "pending");
     const why = reasons.get(key);
     if (why) keep.push({ key, reasons: [...why] });
     else drop.push(key);

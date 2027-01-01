@@ -54,8 +54,14 @@ describe("ingestBundle", () => {
     expect(refusal(() => ingestBundle(input(enc("a{}\n/*# sourceMappingURL=a.css.map */")))).code).toBe("sourcemap");
   });
 
-  it("lets a string literal that only mentions the marker through", () => {
-    expect(ingestBundle(input(enc('const s = "//# sourceMappingURL=";\n'))).size).toBeGreaterThan(0);
+  it("refuses a sourcemap comment that follows code on the same line", () => {
+    expect(refusal(() => ingestBundle(input(enc("a();//# sourceMappingURL=a.js.map")))).code).toBe("sourcemap");
+    const inline = "a();/*# sourceMappingURL=data:application/json;base64,e30= */";
+    expect(refusal(() => ingestBundle(input(enc(inline)))).code).toBe("sourcemap");
+  });
+
+  it("lets code that only names sourceMappingURL through", () => {
+    expect(ingestBundle(input(enc("const key = 'sourceMappingURL';\n"))).size).toBeGreaterThan(0);
   });
 
   it("refuses bad metadata before looking at the bytes", () => {

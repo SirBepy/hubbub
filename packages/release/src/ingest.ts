@@ -32,8 +32,10 @@ export interface IngestPlan {
 }
 
 // Bundles are world-readable while game repos are private, so a sourcemap would publish the source
-// (spec 2.6). Anchored to a line start so a string literal that merely mentions the marker passes.
-const SOURCEMAP_COMMENT = /^[ \t]*(?:\/\/[#@]|\/\*[#@])[ \t]*sourceMappingURL=/m;
+// (spec 2.6). Deliberately not anchored to a line start: a single-line minified bundle carries the
+// comment right after code (`a();//# sourceMappingURL=...`) and browsers still honour it. The cost
+// is refusing a bundle whose string literal spells out the whole marker, the safe direction.
+const SOURCEMAP_COMMENT = /(?:\/\/|\/\*)[#@][ \t]*sourceMappingURL=/;
 
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");

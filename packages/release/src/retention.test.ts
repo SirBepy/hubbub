@@ -79,6 +79,17 @@ describe("planRetention", () => {
     expect(p.delete).toEqual([key("a", 8)]);
   });
 
+  it("keeps a bundle an open catalogue PR references however old it is", () => {
+    const p = plan({ openPrCatalogues: [cat(["a", 5])], stored: [old(key("a", 5)), old(key("a", 6))] });
+    expect(p.keep).toEqual([{ key: key("a", 5), reasons: ["pending"] }]);
+    expect(p.delete).toEqual([key("a", 6)]);
+  });
+
+  it("does not delete a bundle whose upload time is unusable", () => {
+    const p = plan({ stored: [{ key: key("a", 8), uploadedAt: Number.NaN }] });
+    expect(p.delete).toEqual([]);
+  });
+
   it("leaves keys it did not write alone", () => {
     const p = plan({ stored: [old("catalogue:public"), old("games/a/notes.txt")] });
     expect(p.delete).toEqual([]);
