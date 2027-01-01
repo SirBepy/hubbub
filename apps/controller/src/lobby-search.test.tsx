@@ -68,9 +68,27 @@ describe("search screen", () => {
     expect(onBack).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(200));
     expect(onBack).toHaveBeenCalledTimes(1);
+    unmount();
+  });
 
+  it("drops the pending close when the screen unmounts first", () => {
+    const onBack = vi.fn();
+    const { unmount } = render(<SearchScreen games={games} suggestions={[]} playerId="p1" onSuggest={() => {}} onBack={onBack} />);
     fireEvent.click(screen.getByText("Alpha"));
     unmount();
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("sends one vote when a second row is tapped inside the close delay", () => {
+    const onSuggest = vi.fn();
+    const onBack = vi.fn();
+    render(<SearchScreen games={games} suggestions={[]} playerId="p1" onSuggest={onSuggest} onBack={onBack} />);
+    fireEvent.click(screen.getByText("Beta"));
+    act(() => void vi.advanceTimersByTime(100));
+    fireEvent.click(screen.getByText("Alpha"));
+    expect(onSuggest).toHaveBeenCalledTimes(1);
+    expect(onSuggest).toHaveBeenCalledWith("b");
     act(() => void vi.advanceTimersByTime(500));
     expect(onBack).toHaveBeenCalledTimes(1);
   });

@@ -30,6 +30,8 @@ export function SearchScreen({
   // Rows deal in once when the screen opens; re-dealing on every keystroke made the list flicker.
   const [dealRows, setDealRows] = useState(true);
   const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A ref, not state: the guard must hold for a second tap that lands before React re-renders.
+  const voted = useRef(false);
   usePressStyles();
   useEffect(() => () => { if (backTimer.current) clearTimeout(backTimer.current); }, []);
   const categories = useMemo(() => Array.from(new Set(games.map((g) => g.category).filter(Boolean))) as string[], [games]);
@@ -71,9 +73,11 @@ export function SearchScreen({
                 badge={<VoteBadge count={mine ? voters.length : voters.length || "·"} active={mine} label={mine ? "VOTED" : "VOTE"} />}
                 highlight={mine ? "mine" : undefined}
                 onClick={() => {
+                  // One vote per visit: the screen stays up for BACK_DELAY_MS after the first tap.
+                  if (voted.current) return;
+                  voted.current = true;
                   vibrate(10);
                   onSuggest(g.id);
-                  if (backTimer.current) clearTimeout(backTimer.current);
                   backTimer.current = setTimeout(onBack, BACK_DELAY_MS);
                 }}
               />
