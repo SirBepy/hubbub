@@ -88,6 +88,8 @@ export function createServer(
   // connId -> live socket. Only @hubbub/relay's Room decides WHO is in a room's broadcast set
   // (room.connIds()); this map exists purely to resolve an opaque connId to something sendable.
   const sockets = new Map<string, WebSocket>();
+  // connId -> room code, so an expired room can close the sockets that never attached to it.
+  const socketRooms = new Map<string, string>();
 
   const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
   // One timer per room for Room.nextDeadline() (host grace, idle players). Only ever moved
@@ -106,6 +108,7 @@ export function createServer(
       route(code, room.tick(now));
       if (room.isExpired(now)) {
         rooms.delete(code);
+        for (const [connId, roomCode] of socketRooms) if (roomCode === code) sockets.get(connId)?.close(1001, "Room expired");
         logger.info(`[${code}] room expired after ${ROOM_IDLE_MS}ms with nobody attached`);
         return;
       }
@@ -203,6 +206,7 @@ export function createServer(
     const code = roomCodeFromUrl(req.url)!;
     const connId = newToken();
     sockets.set(connId, ws);
+    socketRooms.set(connId, code);
 
     // ws emits "error" on any protocol violation (invalid UTF-8, a bad opcode, a frame over
     // maxPayload) and then closes the socket; with no listener the EventEmitter throws instead,
@@ -226,6 +230,7 @@ export function createServer(
 
     ws.on("close", () => {
       sockets.delete(connId);
+      socketRooms.delete(connId);
       const room = rooms.get(code);
       if (!room) return;
       const outbound = room.handleDisconnect(connId, Date.now());

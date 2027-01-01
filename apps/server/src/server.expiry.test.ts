@@ -74,6 +74,14 @@ describe("idle room expiry", () => {
     expect(await upgradeStatus(base, code)).toBe(404);
   });
 
+  it("closes a socket that connected but never attached when its room expires", async () => {
+    const { base, code } = await start();
+    const lurker = await openWs(roomSocketUrl(base, code));
+    const closed = new Promise<number>((r) => lurker.on("close", (c) => r(c)));
+    await vi.advanceTimersByTimeAsync(ROOM_IDLE_MS + 1_000);
+    expect(await closed).toBe(1001);
+  });
+
   it("keeps the room for a phone that comes back inside the window", async () => {
     const { base, code } = await start();
     const screen = await openWs(roomSocketUrl(base, code));
