@@ -5,6 +5,7 @@ import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { GlowButton, NeutralButton, colorHex, useInjectedStyles, vibrate } from "@hubbub/ui";
 import { visibleSettingsFields, type SettingsField } from "@hubbub/sdk";
 import { configControlKind, stepValue, stepperOptions } from "./config-controls";
+import { SetupErrorBanner } from "./setup-error";
 
 // Rows past this one land with the last stagger step, so the list finishes arriving inside ~250ms.
 const ROW_STAGGER_CAP = 4;
@@ -58,7 +59,7 @@ export function ConfigRemote({
         <p style={subtitle}>Set it up here - the TV follows along.</p>
       </header>
 
-      {error ? <div role="alert" style={errorBanner}>{error}</div> : null}
+      <SetupErrorBanner message={error} inset="12px 16px 0" />
 
       <div style={body}>
         {fields.map((field) => {
@@ -286,11 +287,6 @@ const page: CSSProperties = { display: "flex", flexDirection: "column", height: 
 const header: CSSProperties = { flex: "none", padding: "18px 20px 14px", borderBottom: "1px solid var(--divider)" };
 const title: CSSProperties = { margin: 0, font: "400 24px var(--font-display)", lineHeight: 1.1, letterSpacing: "-0.01em" };
 const subtitle: CSSProperties = { margin: "4px 0 0", font: "500 13px var(--font-ui)", color: "var(--text-muted)" };
-const errorBanner: CSSProperties = {
-  margin: "12px 16px 0", padding: "10px 12px", borderRadius: "var(--radius-md)",
-  background: "rgba(255,61,154,.12)", border: "1px solid var(--player-magenta)",
-  color: "var(--player-magenta)", font: "500 13px var(--font-ui)",
-};
 const body: CSSProperties = { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" };
 const footer: CSSProperties = { flex: "none", padding: "16px 16px max(16px, env(safe-area-inset-bottom))", borderTop: "1px solid var(--divider)", display: "flex", gap: 8 };
 const waiting: CSSProperties = { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, padding: 24, textAlign: "center" };
