@@ -1,3 +1,4 @@
+import "./device-storage-install";
 import "@hubbub/ui/styles.css";
 import "./bootstrap-config";
 import { createRoot } from "react-dom/client";

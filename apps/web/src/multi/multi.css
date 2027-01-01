@@ -1,0 +1,268 @@
+/* Motion tokens for this page: frequent controls 150ms, structural enter/exit 240ms / 200ms. */
+:root {
+  --md-fast: 150ms;
+  --md-enter: 240ms;
+  --md-exit: 200ms;
+  --md-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --md-bar-h: 64px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  overflow: hidden;
+}
+
+.md-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font: 500 14px var(--font-ui);
+}
+
+/* ---- Toolbar ---- */
+.md-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: var(--md-bar-h);
+  padding: 0 20px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--divider);
+}
+.md-title {
+  margin: 0;
+  font: 400 18px var(--font-display);
+  letter-spacing: 0.02em;
+}
+.md-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.md-label {
+  font: 700 11px var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.md-code {
+  min-width: 4.6ch;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--divider);
+  background: var(--surface-0);
+  font: 400 18px var(--font-display);
+  letter-spacing: 0.18em;
+  text-align: center;
+  color: var(--text-faint);
+  transition: color var(--md-fast) ease, border-color var(--md-fast) ease;
+}
+.md-code.is-ready {
+  color: var(--ink-amber-highlight);
+  border-color: var(--ink-amber);
+}
+.md-count {
+  min-width: 2ch;
+  text-align: center;
+  font: 700 16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-btn,
+.md-select {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--divider-heavy);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--md-fast) ease,
+    border-color var(--md-fast) ease,
+    transform var(--md-fast) var(--md-ease),
+    opacity var(--md-fast) ease;
+}
+.md-select {
+  padding-right: 8px;
+}
+.md-icon {
+  width: 34px;
+  padding: 0;
+  font: 700 18px var(--font-ui);
+  line-height: 1;
+}
+.md-small {
+  height: 24px;
+  width: 24px;
+  font-size: 16px;
+}
+.md-primary {
+  background: var(--accent);
+  border-color: var(--ink-amber-highlight);
+  color: var(--kraft-ink);
+}
+@media (hover: hover) {
+  .md-btn:hover:not(:disabled),
+  .md-select:hover {
+    border-color: var(--text-muted);
+    background-color: color-mix(in srgb, var(--surface-2) 70%, var(--text-primary) 10%);
+  }
+  .md-primary:hover:not(:disabled) {
+    background-color: var(--ink-amber-highlight);
+  }
+}
+.md-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.md-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The status line owns the rest of the bar and truncates, so a message never moves a control. */
+.md-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  transition: color var(--md-fast) ease;
+}
+.md-status.is-busy {
+  color: var(--ink-amber-highlight);
+}
+.md-status.is-bad {
+  color: var(--ink-red);
+}
+
+/* ---- Stage ---- */
+.md-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 20px;
+  padding: 16px 20px 20px;
+}
+.md-tv {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.md-tv-area {
+  flex: 1;
+  min-height: 0;
+}
+.md-phones {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.md-grid {
+  display: grid;
+  justify-content: start;
+  align-content: start;
+}
+
+.md-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  font: 700 11px var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.md-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.md-device {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A phone enters from slightly small and transparent and leaves the same way, a touch faster. */
+.md-phone {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--md-enter) ease,
+    transform var(--md-enter) var(--md-ease);
+}
+.md-phone.is-opening {
+  opacity: 0;
+  transform: scale(0.94);
+}
+.md-phone.is-leaving {
+  opacity: 0;
+  transform: scale(0.94);
+  transition-duration: var(--md-exit);
+}
+.md-tv-box,
+.md-phone-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--divider-heavy);
+  background: var(--surface-sunken);
+}
+.md-frame {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border: 0;
+  transform-origin: top left;
+  background: var(--surface-0);
+}
+.md-wait {
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  text-align: center;
+  color: var(--text-muted);
+  animation: md-pulse 1.6s ease-in-out infinite;
+}
+@keyframes md-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Same timing, no movement: the enter and exit become a plain fade. */
+  .md-phone.is-opening,
+  .md-phone.is-leaving {
+    transform: none;
+  }
+  .md-btn:active:not(:disabled) {
+    transform: none;
+  }
+  .md-wait {
+    animation: none;
+  }
+}
