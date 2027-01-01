@@ -970,13 +970,13 @@ export class Room {
     return `${summary.name} needs at least ${summary.minPlayers} players; ${here} ${here === 1 ? "is" : "are"} here.`;
   }
 
-  /** The TV is the surface a room full of people is looking at, so it gets the message too - the
-   * host's phone alone leaves everyone else staring at an unchanged screen. */
   /** For a refusal only the presser needs: the TV has nothing to show for a press it never saw act. */
   private replyFailed(connId: string | undefined, message: string): Outbound[] {
     return connId ? [{ to: "conn", connId, msg: { t: "error", code: "setup_failed", message } }] : [];
   }
 
+  /** The TV is the surface a room full of people is looking at, so it gets the message too - the
+   * host's phone alone leaves everyone else staring at an unchanged screen. */
   private launchFailed(notifyConnId: string | undefined, message: string): Outbound[] {
     const out: Outbound[] = [];
     const err = { t: "error", code: "setup_failed", message } as const;

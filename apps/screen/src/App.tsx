@@ -110,7 +110,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
     onResult: applyResult,
     getFallbackGameId: () => launchedGameIdRef.current,
     setFailedGameId: applyFailedGameId,
-    // The relay's echo is the phones' projection, so the in-page TV view renders this instead.
+    // The relay never sends the TV its own pushes, so the in-page TV view renders this full state.
     onLocalState: DEV_LOADER ? (gameId, state) => setGame({ gameId, state }) : undefined,
     // Same object kept for the same game, so the TV does not re-render at push rate.
     onStatePushed: (gameId, state) => setGame((prev) => (prev?.gameId === gameId ? prev : { gameId, state })),
