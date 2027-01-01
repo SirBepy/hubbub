@@ -577,7 +577,7 @@ export class Room {
   }
 
   private onReturnToLobby(): Outbound[] {
-    this.abandonLaunch();
+    this.abandonLaunch({ quiet: true });
     this.info(`game finished gameId=${this.data.currentGameId}`);
     this.data.lastGameState = null;
     this.data.failedGameId = null;
@@ -814,9 +814,16 @@ export class Room {
   private launchInFlight: number | null = null;
   private lastLaunchAt = Number.NEGATIVE_INFINITY;
 
-  private abandonLaunch(): void {
+  // Epochs the host walked away from on purpose (return to lobby). Such a launch ends without the
+  // "Try again" banner even when the room is back in the phase it started in: a lobby-mode Start
+  // and a lobby are the same mode, so the mode comparison alone cannot tell a cancel from a
+  // host handed on mid-setup. Every epoch settles (setup is raced against SETUP_TIMEOUT_MS).
+  private quietEpochs = new Set<number>();
+
+  private abandonLaunch(opts?: { quiet?: boolean }): void {
     if (this.launchInFlight === null) return;
     this.info("launch abandoned while setup was running");
+    if (opts?.quiet) this.quietEpochs.add(this.launchInFlight);
     this.launchEpoch++;
     this.launchInFlight = null;
   }
@@ -868,12 +875,13 @@ export class Room {
     } catch (err) {
       failure = err instanceof Error ? err.message : "Game setup failed";
     }
+    const cancelled = this.quietEpochs.delete(epoch);
     if (epoch !== this.launchEpoch || this.data.mode !== startMode || this.data.hostId !== startHost) {
       this.info(`launch discarded gameId=${gameId}: the room moved on during setup`);
       // A phase change already ended the phone's pending Start (its roomState arrived), and a host
       // who cancelled on purpose needs no banner. Within the same phase nothing else will, e.g. a
       // host handed on mid-setup, so the requester hears it here.
-      return this.data.mode === startMode
+      return this.data.mode === startMode && !cancelled
         ? this.replyFailed(notifyConnId, "The room changed while the game was starting, so it was not started. Try again.")
         : [];
     }

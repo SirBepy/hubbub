@@ -66,6 +66,45 @@ describe("a start the relay cannot act on answers the presser", () => {
     expect(room.snapshot().mode).toBe("lobby");
   });
 
+  it("the host returning to the lobby during a lobby Start is their own cancel: no banner", async () => {
+    let release!: () => void;
+    const catalog: GameCatalog = {
+      summaries: SUMMARIES,
+      settingsSchema: () => null,
+      setup: () => new Promise((r) => (release = () => r(undefined))),
+    };
+    const room = Room.create("ABCD", catalog, fakeTokens());
+    await room.handleMessage("s", { t: "attachScreen" }, 0);
+    await room.handleMessage("c1", join("Ann"), 0);
+    const launching = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+    await room.handleMessage("c1", { t: "returnToLobby" }, 0);
+    release();
+    const out = await launching;
+    expect(errorsTo(out, "c1")).toEqual([]);
+    expect(errorsTo(out, "s")).toEqual([]);
+    expect(room.snapshot().mode).toBe("lobby");
+  });
+
+  it("a later launch started after the cancel is not silenced by it", async () => {
+    const releases: (() => void)[] = [];
+    const catalog: GameCatalog = {
+      summaries: SUMMARIES,
+      settingsSchema: () => null,
+      setup: () => new Promise((r) => releases.push(() => r(undefined))),
+    };
+    const room = Room.create("ABCD", catalog, fakeTokens());
+    await room.handleMessage("s", { t: "attachScreen" }, 0);
+    await room.handleMessage("c1", join("Ann"), 0);
+    const bo = (await room.handleMessage("c2", join("Bo"), 0)).find((o) => o.to === "conn" && o.msg.t === "joined") as { msg: { playerId: string } };
+    const first = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+    await room.handleMessage("c1", { t: "returnToLobby" }, 0);
+    const second = room.handleMessage("c1", { t: "lobbyConfirm" }, 0);
+    await room.handleMessage("c1", { t: "transferHost", toPlayerId: bo.msg.playerId }, 0);
+    releases.forEach((r) => r());
+    expect(errorsTo(await first, "c1")).toEqual([]);
+    expect(errorsTo(await second, "c1")).toHaveLength(1);
+  });
+
   it("a cancel during setup changes the phase, which already ends the phone's wait: no banner", async () => {
     let release!: () => void;
     const catalog: GameCatalog = {
