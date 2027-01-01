@@ -407,10 +407,18 @@ describe("Room", () => {
     expect(err.message).toBe("boom");
     expect(room.snapshot().mode).toBe("lobby");
 
-    const okOut = await room.handleMessage("c1", { t: "lobbyConfirm", options: { seed: 1 } }, 123);
+    // launchInner adds setup's elapsed performance.now() to the caller's now; a fixed 40 ms
+    // elapsed makes the exact value deterministic however loaded the machine is.
+    vi.spyOn(performance, "now").mockReturnValueOnce(5_000).mockReturnValueOnce(5_040);
+    let okOut: Outbound[];
+    try {
+      okOut = await room.handleMessage("c1", { t: "lobbyConfirm", options: { seed: 1 } }, 123);
+    } finally {
+      vi.restoreAllMocks();
+    }
     const launch = findConn(okOut, "s", "gameLaunch");
     expect(launch.gameId).toBe("counter");
-    expect(launch.now).toBe(123);
+    expect(launch.now).toBe(123 + 40);
     expect(room.snapshot().mode).toBe("in-game");
   });
 
@@ -1097,6 +1105,31 @@ describe("Room", () => {
       const players = room.snapshot().players;
       expect(Object.keys(players).length).toBeLessThanOrEqual(ROOM_MAX_PLAYER_RECORDS);
       expect(players[host.playerId]).toBeDefined(); // the host is never the ghost evicted
+    });
+
+    it("a full room evicts the ghost gone longest, not the first who joined", async () => {
+      const room = Room.create("ABCD", fakeCatalog(), fakeTokens());
+      await room.handleMessage("h", join("Host"), 0);
+      const early = findConn(await room.handleMessage("early", join("Early"), 0), "early", "joined");
+      const late = findConn(await room.handleMessage("late", join("Late"), 0), "late", "joined");
+      room.handleDisconnect("late", 1_000); // gone long ago, though it joined second
+      room.handleDisconnect("early", 500_000); // a blip just now, though it joined first
+      // Fill the rest of the record cap with ghosts gone after `late` but before `early`.
+      const have = Object.keys(room.snapshot().players).length;
+      for (let i = 0; i < ROOM_MAX_PLAYER_RECORDS - have; i++) {
+        await room.handleMessage(`f${i}`, join(`F${i}`), 400_000);
+        room.handleDisconnect(`f${i}`, 400_000);
+      }
+      expect(Object.keys(room.snapshot().players)).toHaveLength(ROOM_MAX_PLAYER_RECORDS);
+
+      await room.handleMessage("new", join("New"), 500_001);
+      const players = room.snapshot().players;
+      expect(players[late.playerId]).toBeUndefined();
+      expect(players[early.playerId]).toBeDefined();
+      // The kept ghost's token still works.
+      const back = await room.handleMessage("back", join("Early", early.token), 500_002);
+      expect(findConn(back, "back", "joined")?.playerId).toBe(early.playerId);
+      expect(room.snapshot().players[early.playerId].disconnectedAt).toBeUndefined();
     });
 
     it("refuses to launch a game with more connected players than its maxPlayers", async () => {

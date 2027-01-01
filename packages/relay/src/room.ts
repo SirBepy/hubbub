@@ -58,6 +58,9 @@ interface StoredPlayer {
   avatarId: string;
   connected: boolean;
   token: string;
+  /** `now` of the drop, set while `connected` is false. Absent on a record stored before it was
+   * tracked, which reads as the longest gone when the room evicts a ghost. */
+  disconnectedAt?: number;
 }
 interface RoomConfig {
   gameId: string;
@@ -103,7 +106,8 @@ export interface RoomSnapshot {
   failedGameId: string | null;
   connections: Record<string, ConnInfo>;
   // Legend published by the host's phone when a gamepad is bound to it. Stored with its author so
-  // a host transfer or disconnect drops it rather than leaving the TV advertising a dead pad.
+  // a host transfer, or a host who does not return within HOST_GRACE_MS, drops it rather than
+  // leaving the TV advertising a dead pad.
   inputLegend: { playerId: string; entries: InputLegendEntry[] } | null;
   screenConnId: string | null;
   // Minted on the first attachScreen (mirrors a player's join() token), null until then.
@@ -294,7 +298,7 @@ export class Room {
       // A room stored before idle tracking existed: its players start their clock now.
       if (last === undefined) { this.touch(p.id, now); continue; }
       if (now - last < IDLE_KICK_MS) continue;
-      out.push(...this.removePlayer(p.id, "idle", "You were away for a while, so the room let you go. Join again to carry on where you left off."));
+      out.push(...this.removePlayer(p.id, "idle", "You were away for a while, so the room let you go. Join again to carry on where you left off.", now));
       changed = true;
     }
     return changed ? [...out, ...this.broadcastRoomState()] : out;
@@ -309,7 +313,7 @@ export class Room {
   /** Disconnects every socket of a player and tells each why. The player record, token included,
    * stays, so the same phone rejoining gets its slot back; a caller that wants the seat gone deletes
    * the record itself. No roomState: the caller sends one. */
-  private removePlayer(playerId: string, code: "kicked" | "idle", message: string): Outbound[] {
+  private removePlayer(playerId: string, code: "kicked" | "idle", message: string, now: number): Outbound[] {
     const out: Outbound[] = [];
     for (const [connId, info] of Object.entries(this.data.connections)) {
       if (info.playerId !== playerId) continue;
@@ -321,7 +325,7 @@ export class Room {
     if (this.data.hostReclaim?.playerId === playerId) this.data.hostReclaim = null;
     if (this.data.hostGrace?.playerId === playerId) this.data.hostGrace = null;
     // Host moves at once: unlike a refresh, nobody let go this way is about to come straight back.
-    this.setConnected(playerId, false);
+    this.setConnected(playerId, false, now);
     delete this.data.suggestions[playerId];
     return out;
   }
@@ -519,7 +523,7 @@ export class Room {
       // a record left behind keeps them in the roster, the scores and the turn order.
       if (!this.data.players[msg.playerId]) return [];
       const wasOnline = Object.values(this.data.connections).some((info) => info.playerId === msg.playerId);
-      const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.");
+      const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.", now);
       // The record goes, token with it: a phone still holding that token joins as a new player
       // instead of silently taking the seat back. Idle removal keeps the record on purpose.
       // Only an offline phone's token is remembered: an online one was just told, and refusing its
@@ -679,13 +683,13 @@ export class Room {
       // client can see changed. tick() moves host on if they are not back in time.
       this.info(`host left playerId=${conn.playerId}, holding host for ${HOST_GRACE_MS}ms`);
       const p = this.data.players[conn.playerId];
-      if (p) p.connected = false;
+      if (p) { p.connected = false; p.disconnectedAt = now; }
       this.data.hostGrace = { playerId: conn.playerId, until: now + HOST_GRACE_MS };
       return [];
     }
     if (conn.playerId) {
       this.info(`left playerId=${conn.playerId}`);
-      this.setConnected(conn.playerId, false);
+      this.setConnected(conn.playerId, false, now);
       delete this.data.suggestions[conn.playerId];
       return this.broadcastRoomState();
     }
@@ -843,6 +847,7 @@ export class Room {
         if (timingSafeEqual(p.token, token)) {
           p.name = identity.name; p.colorId = identity.colorId; p.avatarId = identity.avatarId;
           p.connected = true;
+          delete p.disconnectedAt;
           if (this.data.hostGrace?.playerId === p.id) this.data.hostGrace = null;
           const reclaim = this.data.hostReclaim;
           if (reclaim?.playerId === p.id) {
@@ -872,20 +877,28 @@ export class Room {
     return { ok: true, playerId: id, token: tok, via: "new" };
   }
 
-  /** Players are kept in join order, so the first disconnected one is the longest-known ghost.
-   * Its token stops working, which is the price of a player who left long ago. */
+  /** Drops the ghost that has been gone longest, so a long-time player on a short WiFi blip keeps
+   * their token. Its token stops working, which is the price of a player who left long ago. A
+   * record with no disconnectedAt (stored before it was tracked) counts as gone longest; ties go to
+   * the earlier joiner, since players are kept in join order. */
   private evictOldestGhost(): void {
-    const ghost = Object.values(this.data.players).find((p) => !p.connected && p.id !== this.data.hostId && p.id !== this.data.hostReclaim?.playerId);
+    let ghost: StoredPlayer | undefined;
+    for (const p of Object.values(this.data.players)) {
+      if (p.connected || p.id === this.data.hostId || p.id === this.data.hostReclaim?.playerId) continue;
+      if (!ghost || (p.disconnectedAt ?? Number.NEGATIVE_INFINITY) < (ghost.disconnectedAt ?? Number.NEGATIVE_INFINITY)) ghost = p;
+    }
     if (!ghost) return;
     delete this.data.players[ghost.id];
     delete this.data.suggestions[ghost.id];
     delete this.data.lastActiveAt[ghost.id];
   }
 
-  private setConnected(playerId: string, connected: boolean): void {
+  private setConnected(playerId: string, connected: boolean, now: number): void {
     const p = this.data.players[playerId];
     if (!p) return;
     p.connected = connected;
+    if (connected) delete p.disconnectedAt;
+    else p.disconnectedAt = now;
     if (!connected && this.data.hostId === playerId) this.data.hostId = this.oldestConnected();
     else if (connected) this.ensureHost();
   }
