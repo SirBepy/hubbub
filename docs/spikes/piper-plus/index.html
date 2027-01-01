@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="importmap">
+{ "imports": {
+  "piper-plus": "/node_modules/piper-plus/src/index.js",
+  "@piper-plus/g2p": "/node_modules/@piper-plus/g2p/src/index.js",
+  "onnxruntime-web": "/node_modules/onnxruntime-web/dist/ort.min.mjs"
+} }
+</script>
+<script type="module">
+import { PiperPlus } from "piper-plus";
+import * as ort from "onnxruntime-web";
+ort.env.wasm.wasmPaths = "/node_modules/onnxruntime-web/dist/";
+ort.env.wasm.numThreads = 1; // no cross-origin isolation on plain http
+window.spike = {
+  async init(model) {
+    const t0 = performance.now();
+    const logs = [];
+    const piper = await PiperPlus.initialize({
+      model, ort, showModelNotice: false,
+      wasmLoader: async () => { throw new Error("skipped: 60 MB ja/zh wasm not needed for en"); },
+      onProgress: (p) => logs.push(p.stage + ":" + Math.round(p.progress * 100)),
+    });
+    window.piper = piper;
+    return { ms: performance.now() - t0, logs: logs.slice(-6) };
+  },
+  async say(text, opts = {}) {
+    const t0 = performance.now();
+    const audio = await window.piper.synthesize(text, { language: "en", ...opts });
+    const ms = performance.now() - t0;
+    const wav = new Uint8Array(await audio.toBlob().arrayBuffer());
+    let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode(...wav.subarray(i, i + 0x8000));
+    return { ms, duration: audio.duration, sampleRate: audio.sampleRate, wavB64: btoa(bin) };
+  },
+};
+window.ready = true;
+</script>
