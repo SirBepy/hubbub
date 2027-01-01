@@ -45,6 +45,20 @@ describe("getLanIp", () => {
     expect(ip).toBe("172.20.4.9");
   });
 
+  it("prefers real Wi-Fi over a Mobile Hotspot adapter, in either listing order", () => {
+    const hotspot = [v4("192.168.137.1")];
+    const wifi = [v4("192.168.1.23")];
+    expect(getLanIp({ "Local Area Connection* 10": hotspot, "Wi-Fi": wifi })).toBe("192.168.1.23");
+    expect(getLanIp({ "Wi-Fi": wifi, "Local Area Connection* 10": hotspot })).toBe("192.168.1.23");
+  });
+
+  it("treats the 192.168.137.0/24 hotspot range as virtual even under a localized adapter name", () => {
+    const hotspot = [v4("192.168.137.1")];
+    const wifi = [v4("192.168.1.23")];
+    expect(getLanIp({ "Conexion de area local* 2": hotspot, Wi: wifi })).toBe("192.168.1.23");
+    expect(getLanIp({ Wi: wifi, "Conexion de area local* 2": hotspot })).toBe("192.168.1.23");
+  });
+
   it("never picks a 169.254 link-local address while any other address exists", () => {
     const ip = getLanIp({ Ethernet: [v4("169.254.10.2")], "vEthernet (Default Switch)": [v4("172.29.0.1")] });
     expect(ip).toBe("172.29.0.1");
