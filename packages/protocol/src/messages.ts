@@ -167,6 +167,8 @@ export const ServerMessageSchema = z.discriminatedUnion("t", [
   }),
   // private: this connection's own entry from the push's private map; absent for the screen.
   z.object({ t: z.literal("gameState"), gameId: z.string(), state: z.unknown(), private: z.unknown().optional() }),
+  // `now` on gameLaunch and gameAction is the relay's clock. The screen does not use it: it stamps
+  // its own Date.now() on receipt so a game sees one clock (the field stays for older screens).
   // Server -> screen only: setup() already ran server-side; the screen calls init() itself
   // with this setupData (screen-authority, Phase B - see the design spec's "Authority" section).
   z.object({

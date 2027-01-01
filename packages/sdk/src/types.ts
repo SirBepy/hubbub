@@ -75,7 +75,10 @@ export interface SettingsField {
  * games-manifest's `settings-schema-leaf.test.ts` enforces this. */
 export type SettingsSchema = SettingsField[];
 
-/** Server clock at the moment something happened. Games read `now` from here, never call Date.now() themselves. */
+/** The TV's clock at the moment the screen received the action (or launched the game). Games read
+ * `now` from here, never call Date.now() themselves, and it is the same clock `onTimeout` and the
+ * deadline scheduler use, so a deadline armed from it fires the intended duration later. The relay's
+ * own stamp on a message is ignored: it is another machine's clock. */
 export interface ActionContext {
   now: number;
 }

@@ -184,11 +184,13 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           launchedGameIdRef.current = msg.gameId;
           const roster = launchRoster(msg.players, latestPlayers);
           gameIds = new Set(roster.map((p) => p.id));
-          authority.launch(msg.gameId, roster, msg.setupData, msg.now);
+          // The TV's own clock, not the relay's stamp: every deadline a game arms is later compared
+          // against this machine's Date.now() (onTimeout, the scheduler), so both must agree.
+          authority.launch(msg.gameId, roster, msg.setupData, Date.now());
         } else if (msg.t === "gameFailure") {
           applyFailedGameId(msg.gameId);
         } else if (msg.t === "gameAction") {
-          authority.action(msg.playerId, msg.payload, msg.now);
+          authority.action(msg.playerId, msg.payload, Date.now());
         } else if (msg.t === "error" && msg.code === "setup_failed") {
           // The relay sends this to the screen as well as the host's phone, so the room can see
           // why nothing happened. tryReattach's own error handler is scoped to its own promise.
