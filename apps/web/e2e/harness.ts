@@ -8,6 +8,7 @@
 // bug ships. A git worktree whose node_modules are
 // junctions into another checkout points HUBBUB_E2E_VITE_CONFIG at a Vite config that aliases
 // @hubbub/* back to the worktree.
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
@@ -325,6 +326,15 @@ export async function holdsNoText(page: Page, re: RegExp, forMs: number, message
     expect(re.test(await bodyText(page)), message).toBe(false);
     await page.waitForTimeout(everyMs);
   } while (Date.now() < until);
+}
+
+/** Screenshots a page into `$HUBBUB_E2E_SHOTS/<name>.png` when that env var is set, else does
+ * nothing: a crowd run's TV layout is judged by eye, and a normal run should not pay for it. */
+export async function snap(page: Page, name: string) {
+  const dir = process.env.HUBBUB_E2E_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, `${name}.png`) });
 }
 
 /** Starts a game from the host phone's lobby. Returns the phase the host's phone reaches:

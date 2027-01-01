@@ -10,20 +10,9 @@
 // HUBBUB_ALLOW_MISSING_GAMES=1, and a game in the registry with no driver fails the guard below.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GAME_LOGICS } from "@hubbub/games-manifest";
-import { getSettingsSchema } from "@hubbub/games-manifest/settings";
-import {
-  EXPECTED_GAMES,
-  STARTUP_TIMEOUT_MS,
-  TEARDOWN_TIMEOUT_MS,
-  mayBeMissing,
-  startFromLobby,
-  startStack,
-  withSetupRetries,
-  type Room,
-  type Stack,
-} from "./harness.js";
-import { defaults, expectInSync, setOnPhone } from "./settings-ui.js";
+import { EXPECTED_GAMES, STARTUP_TIMEOUT_MS, TEARDOWN_TIMEOUT_MS, mayBeMissing, startStack, type Stack } from "./harness.js";
 import { DRIVERS } from "./drivers/index.js";
+import { playRound } from "./round-runner.js";
 
 let stack: Stack;
 const installed = EXPECTED_GAMES.filter((id) => id in GAME_LOGICS);
@@ -62,51 +51,6 @@ for (const gameId of EXPECTED_GAMES) {
       return;
     }
     const driver = DRIVERS[gameId];
-    it("plays one full round with every phone", { timeout: driver?.timeoutMs ?? 300_000 }, async () => {
-      expect(driver, `no driver for ${gameId} in e2e/drivers/index.ts`).toBeDefined();
-      const meta = GAME_LOGICS[gameId].meta;
-      expect(driver.players.length, "players the driver joins vs the game's minPlayers").toBeGreaterThanOrEqual(meta.minPlayers);
-      // maxPlayers is optional: the framework then supplies its own default cap.
-      if (meta.maxPlayers !== undefined) {
-        expect(driver.players.length, "players the driver joins vs the game's maxPlayers").toBeLessThanOrEqual(meta.maxPlayers);
-      }
-
-      const undo = driver.fakeWorld?.();
-      try {
-        const schema = getSettingsSchema(gameId);
-        // Only the flaky setup is retried; the phase assertion runs once.
-        const { room, phase } = await withSetupRetries(stack, async () => {
-          const r = await stack.openRoom(driver.players);
-          return { room: r as Room, phase: await startFromLobby(r, meta.name, { pressStart: false }) };
-        });
-        expect(phase, "a game with settings parks on its config screen, one without starts").toBe(schema ? "configuring" : "in-game");
-
-        if (schema) {
-          const picks = driver.picks ?? {};
-          expect(Object.keys(picks), `${gameId} has settings: its driver must change one`).not.toHaveLength(0);
-          const values = defaults(schema);
-          await expectInSync(room, schema, values);
-          for (const [key, option] of Object.entries(picks)) {
-            const field = schema.find((f) => f.key === key);
-            expect(field, `${gameId} has no setting "${key}"`).toBeDefined();
-            await setOnPhone(room.host, field!, option);
-            values[key] = option;
-            await expectInSync(room, schema, values);
-          }
-          await room.host.getByRole("button", { name: "Start", exact: true }).click();
-        }
-
-        await expect.poll(() => room.launches.length, { timeout: 60_000, message: "the TV never got a gameLaunch" }).toBe(1);
-        await room.tv.waitForTimeout(1_500);
-        expect(room.launches.length, "the game launched more than once").toBe(1);
-        expect(room.launches[0].gameId).toBe(gameId);
-        if (driver.setupData) expect(room.launches[0].setupData).toMatchObject(driver.setupData);
-
-        await driver.play(room);
-        expect(room.pageErrors, "uncaught errors on the TV or a phone").toEqual([]);
-      } finally {
-        undo?.();
-      }
-    });
+    it("plays one full round with every phone", { timeout: driver?.timeoutMs ?? 300_000 }, () => playRound(stack, gameId, driver));
   });
 }

@@ -1,12 +1,13 @@
-// Music Guesser: two phones answer every track of a 5-round game. Round 0 holds the TV on the
-// question after one of the two phones locked in (a round ends when everyone has answered, not on a
-// timer while someone is still thinking), and the second press moves it on at once. The reveals
-// auto-advance by design (3 s), so the only press-driven screens are the question and the results.
+// Music Guesser: every phone answers every track of a 5-round game (two phones in the round test, 14
+// in the crowd test). Round 0 holds the TV on the question after all but one phone locked in (a
+// round ends when everyone has answered or the clip runs out), and the last press moves it on at
+// once. The reveals auto-advance by design (3 s), so the only press-driven screens are the question
+// and the results.
 //
 // The game's server-side setup() fetches Deezer with the global `fetch` of the relay's process, which
 // here is the test's own, so `fakeWorld` answers those URLs with canned JSON.
 import { expect } from "vitest";
-import { bodyText, holdsNoText, holdsText, waitForText, type Page, type Room } from "../harness.js";
+import { bodyText, holdsNoText, holdsText, snap, waitForText, type Page, type Room } from "../harness.js";
 import type { RoundDriver } from "./types.js";
 
 const ROUNDS = 5;
@@ -77,44 +78,58 @@ async function answer(phone: Page, tv: Page) {
 
 async function play(room: Room) {
   const { tv, phones, host } = room;
-  const [first, second] = phones;
+  const early = phones.slice(0, -1);
+  const last = phones[phones.length - 1];
+  const n = phones.length;
 
   // The first track opens with a get-ready count, then the question.
   await waitForText(tv, /FIRST TRACK IN/, "the TV never showed the first track's get-ready count", 30_000);
   await waitForText(tv, /NAME THE SONG/, "the TV never asked the first question", 30_000);
 
-  // One of two phones answers: the round waits for the other one, well past a beat.
-  await answer(first, tv);
-  await waitForText(first, /YOU'RE FIRST|LOCKED IN/, "the phone that answered does not show it locked in");
-  expect(await bodyText(tv), "the TV left the question while one phone had not answered").toMatch(/NAME THE SONG/);
-  await holdsNoText(tv, /NEXT TRACK IN/, 1_500, "the round ended with one of two phones still to answer");
+  // Every phone but the last answers: the round waits for that one, well past a beat.
+  await Promise.all(early.map((p) => answer(p, tv)));
+  // A phone that locked in after another one reads "+1.2s AFTER <NAME>" instead of YOU'RE FIRST.
+  await Promise.all(early.map((p) => waitForText(p, /YOU'RE FIRST|LOCKED IN|s AFTER /, "a phone that answered does not show it locked in")));
+  expect(await bodyText(tv), `the TV left the question while one of ${n} phones had not answered`).toMatch(/NAME THE SONG/);
+  await holdsNoText(tv, /NEXT TRACK IN/, 1_500, `the round ended with one of ${n} phones still to answer`);
+  // After the hold: the screenshot must not eat into the clip the hold is measured against.
+  await snap(tv, `music-guesser-${n}-question`);
 
-  // The last answer ends the round at once, long before the 5 s clip runs out.
+  // The last answer ends the round at once, long before the clip runs out.
   const pressed = Date.now();
-  await answer(second, tv);
-  await waitForText(tv, /NEXT TRACK IN/, "the second answer did not move the TV to the reveal", 2_500);
+  await answer(last, tv);
+  await waitForText(tv, /NEXT TRACK IN/, "the last answer did not move the TV to the reveal", 2_500);
   expect(Date.now() - pressed, "the reveal came from the clip timer, not from the last answer").toBeLessThan(2_500);
+  await snap(tv, `music-guesser-${n}-reveal`);
 
   for (let round = 2; round <= ROUNDS; round++) {
     // The reveal hands over by itself; the next question is a new round of the same game.
     await waitForText(tv, /NAME THE SONG/, `round ${round}: the TV never asked the next question`, 15_000);
     await Promise.all(phones.map((p) => answer(p, tv)));
-    await waitForText(tv, round === ROUNDS ? /RESULTS IN/ : /NEXT TRACK IN/, `round ${round}: the reveal never came after both phones answered`, 5_000);
+    await waitForText(tv, round === ROUNDS ? /RESULTS IN/ : /NEXT TRACK IN/, `round ${round}: the reveal never came after every phone answered`, 5_000);
   }
 
   // The platform's results screen takes over after the last reveal and stays until the host acts.
   await waitForText(tv, /Results/, `the TV never showed the results (saw: ${squash(await bodyText(tv))})`, 15_000);
   await holdsText(tv, /Results/, 4_000, "the results screen moved on without a press");
+  // After the hold, so the results' entrance has finished.
+  await snap(tv, `music-guesser-${n}-results`);
   await host.getByRole("button", { name: "Rematch" }).waitFor({ timeout: 5_000 });
 }
 
-export const musicGuesserDriver: RoundDriver = {
-  id: "music-guesser",
-  players: ["Ana", "Bo"],
-  // Title rounds skip the related-artist lookups; 5 rounds of 5 s clips keep the game short.
-  picks: { roundCount: "5", clipLength: "5", roundMode: "title" },
-  setupData: { options: { roundCount: 5, clipLength: 5, roundMode: "title" } },
-  fakeWorld,
-  play,
-  timeoutMs: 300_000,
-};
+/** A Music Guesser round for these players. The first round holds the question with every phone but
+ * one answered, so a crowd needs a clip long enough to outlast its answers plus the hold. */
+export function musicGuesserRound(players: string[], clipLength: "5" | "10" = "5"): RoundDriver {
+  return {
+    id: "music-guesser",
+    players,
+    // Title rounds skip the related-artist lookups; 5 short rounds keep the game short.
+    picks: { roundCount: "5", clipLength, roundMode: "title" },
+    setupData: { options: { roundCount: 5, clipLength: Number(clipLength), roundMode: "title" } },
+    fakeWorld,
+    play,
+    timeoutMs: 300_000,
+  };
+}
+
+export const musicGuesserDriver = musicGuesserRound(["Ana", "Bo"]);

@@ -1,10 +1,10 @@
-// Split Opinions: three phones rank the same question, then take turns guessing the room's top 3,
-// for two rounds, ending on the podium. Questions, stalls and who guesses first are random, so the
+// Split Opinions: every phone (three in the round test, 14 in the crowd test) ranks the same
+// question, then they take turns guessing the room's top 3, for two rounds, ending on the podium. Questions, stalls and who guesses first are random, so the
 // driver reads the DOM rather than expecting a script. What it holds for the press-driven parts:
 // the answering phase waits for the LAST phone (it has a 90 s clock, far past the holds here), and
 // a guess hands the turn on without anyone else moving it.
 import { expect } from "vitest";
-import { bodyText, holdsNoText, holdsText, waitForText, type Page, type Room } from "../harness.js";
+import { bodyText, holdsNoText, holdsText, snap, waitForText, type Page, type Room } from "../harness.js";
 import type { RoundDriver } from "./types.js";
 
 const FLAP = 'button[style*="perspective"]';
@@ -49,10 +49,12 @@ async function answering(room: Room, first: boolean) {
   await waitForText(tv, /CLOSES IN/i, "the TV never opened answering", 60_000);
   for (let i = 0; i < phones.length; i++) {
     if (first && i === phones.length - 1) {
-      // Two slips in, one missing: the room is still waiting on the third phone, not on a timer.
-      await waitForText(tv, /RANKED\s*2\s*\/\s*3/i, "the TV does not count the two slips that are in");
+      // Every slip in but one: the room is still waiting on the last phone, not on a timer.
+      const n = phones.length;
+      await waitForText(tv, new RegExp(`RANKED\\s*${n - 1}\\s*/\\s*${n}`, "i"), `the TV does not count the ${n - 1} slips that are in`);
+      await snap(tv, `split-opinions-${n}-answering`);
       await holdsText(tv, /CLOSES IN/i, 4_000, "the TV left answering with a phone still to hand in");
-      await holdsNoText(tv, /ON THE CLOCK/i, 1_000, "guessing opened before the third phone handed in");
+      await holdsNoText(tv, /ON THE CLOCK/i, 1_000, "guessing opened before the last phone handed in");
     }
     await rank(phones[i]);
   }
@@ -61,6 +63,7 @@ async function answering(room: Room, first: boolean) {
 async function guessing(room: Room, first: boolean) {
   const { tv, phones } = room;
   await waitForText(tv, /ON THE CLOCK/i, "the TV never opened guessing", 30_000);
+  if (first) await snap(tv, `split-opinions-${phones.length}-guessing`);
   if (first) {
     const guesser = await activeGuesser(phones);
     await tv.waitForTimeout(300);
@@ -102,16 +105,21 @@ async function play(room: Room) {
 
   await waitForText(tv, /Result of the meeting/i, "the TV never reached the podium", 60_000);
   await holdsText(tv, /Result of the meeting/i, 5_000, "the podium moved on without a press");
+  // After the hold, so the podium's entrance has finished.
+  await snap(tv, `split-opinions-${room.phones.length}-podium`);
   await host.getByRole("button", { name: "Rematch" }).waitFor({ timeout: 5_000 });
 }
 
-export const splitOpinionsDriver: RoundDriver = {
-  id: "split-opinions",
-  players: ["Ana", "Bo", "Cy"],
-  picks: { rounds: "2", gamemode: "top_3", points: "never" },
-  setupData: { options: { rounds: 2, gamemode: "top_3", points: "never" } },
-  async play(room) {
-    await play(room);
-  },
-  timeoutMs: 300_000,
-};
+/** A two-round Split Opinions game for these players. */
+export function splitOpinionsRound(players: string[]): RoundDriver {
+  return {
+    id: "split-opinions",
+    players,
+    picks: { rounds: "2", gamemode: "top_3", points: "never" },
+    setupData: { options: { rounds: 2, gamemode: "top_3", points: "never" } },
+    play,
+    timeoutMs: 300_000,
+  };
+}
+
+export const splitOpinionsDriver = splitOpinionsRound(["Ana", "Bo", "Cy"]);
