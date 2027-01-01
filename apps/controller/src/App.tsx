@@ -152,7 +152,7 @@ function ControllerApp({
   // After the identity gate, before the room: a room this phone can no longer reach must not keep
   // showing a lobby or game that looks alive.
   if (connectionLost) {
-    return <ConnectionLost onRejoin={() => void join()} />;
+    return <ConnectionLost onRejoin={() => void join()} busy={status === "joining"} />;
   }
 
   if (status === "in" && room) {

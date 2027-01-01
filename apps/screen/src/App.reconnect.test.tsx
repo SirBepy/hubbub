@@ -117,6 +117,28 @@ describe("screen socket reconnect", () => {
     await waitFor(() => expect(harness.last!.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
   }, 20000);
 
+  it("keeps trying for a fresh room when the network is still down at give-up, instead of sitting dead", async () => {
+    const protocol = await import("@hubbub/protocol");
+    const { App, RECOVER_RETRY_MS } = await import("./App");
+    render(<App />);
+    await waitFor(() => expect(harness.last?.sent).toContainEqual({ t: "attachScreen", showDebugGames: false }), { timeout: 10000 });
+    const { onGiveUp } = await reconnectOptionsOfLastTransport();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.mocked(protocol.createRoomHttp).mockRejectedValueOnce(new Error("offline"));
+      onGiveUp!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(protocol.createRoomHttp).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(RECOVER_RETRY_MS);
+      expect(protocol.createRoomHttp).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.last!.sent).toContainEqual({ t: "attachScreen", showDebugGames: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20000);
+
   it("a TV whose screen token the relay no longer accepts after a reconnect gets a fresh room", async () => {
     const session = await import("./screen-session");
     const protocol = await import("@hubbub/protocol");

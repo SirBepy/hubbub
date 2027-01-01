@@ -27,7 +27,8 @@ export interface ReconnectOptions {
   attemptTimeoutMs?: number;
   /** A drop that keeps failing for this long is no longer a blip: the room or the network is
    * gone, so the transport stops dialling and calls `onGiveUp` once. Measured from the drop and
-   * reset by the relay's first reply, so a flapping socket counts as one continuous outage. */
+   * reset by the relay's first reply: a socket that reopens and drops without the relay ever
+   * answering counts as one continuous outage, but any reply starts the clock over. */
   giveUpAfterMs?: number;
   /** Fires at most once, after the transport has stopped retrying. Its owner decides what a dead
    * connection means (a phone offers Rejoin, the TV opens a fresh room). */

@@ -15,4 +15,13 @@ describe("ConnectionLost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rejoin" }));
     expect(onRejoin).toHaveBeenCalledOnce();
   });
+
+  it("disables the button while a rejoin is in flight so a second press cannot stack a second dial", () => {
+    const onRejoin = vi.fn();
+    render(<ConnectionLost onRejoin={onRejoin} busy />);
+    const button = screen.getByRole("button", { name: "Rejoining..." }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onRejoin).not.toHaveBeenCalled();
+  });
 });

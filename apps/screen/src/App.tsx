@@ -37,6 +37,8 @@ const tabStorage = () => sessionStorage;
 /** How long a reload's reattach waits for the relay's answer before giving up on the saved room.
  * A relay restarted mid-handshake, a dropped frame or an older relay never answers at all. */
 export const REATTACH_TIMEOUT_MS = 5000;
+/** Pause between attempts to open a fresh room after the old one was given up on. */
+export const RECOVER_RETRY_MS = 5000;
 
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
@@ -141,7 +143,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
       setQr("");
       setSetupError(null);
       setConnectError(null);
-      void createFresh();
+      void recreate();
     }
 
     // Registers the steady-state handlers a screen needs for the room's entire lifetime,
@@ -271,11 +273,11 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
 
     // A Durable Object is addressed by name at connect time, so the room code has to exist
     // before the socket opens: POST for the code, then connect straight to /room/:code.
-    async function createFresh() {
+    async function createFresh(): Promise<boolean> {
       let t: WebRtcClientTransport | undefined;
       try {
         const roomCode = await createRoomHttp(SERVER_URL);
-        if (cancelled) return;
+        if (cancelled) return true;
         const made: WebRtcClientTransport = new WebRtcClientTransport(roomSocketUrl(SERVER_URL, roomCode), "screen", {
           stunUrl: STUN_URL,
           reconnect: { onGiveUp: () => recover(made) },
@@ -286,10 +288,25 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
         await t.connect();
         off = wire(t);
         t.send({ t: "attachScreen", showDebugGames: loadShowDebugGames(tvStorage) });
+        setConnectError(null);
+        return true;
       } catch {
         // A socket that never opened may still be retrying underneath; nothing will use it now.
         t?.close();
+        if (t && transport === t) {
+          transport = undefined;
+          transportRef.current = undefined;
+        }
         if (!cancelled) setConnectError("Couldn't reach the server. Check your connection and refresh.");
+        return false;
+      }
+    }
+
+    // After a give-up the network was down moments ago and may still be: no transport is left
+    // retrying, so this loop is what keeps the TV from sitting dead until someone refreshes it.
+    async function recreate() {
+      while (!cancelled && !(await createFresh())) {
+        await new Promise<void>((r) => setTimeout(r, RECOVER_RETRY_MS));
       }
     }
 

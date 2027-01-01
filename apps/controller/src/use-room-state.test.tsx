@@ -95,10 +95,38 @@ describe("useRoomState reconnect", () => {
     await act(async () => {
       await result.current.join();
     });
-    expect(result.current.connectionLost).toBe(false);
+    // The lost card stays up until the room answers, so a press that goes nowhere cannot drop the
+    // player onto an empty join screen.
+    expect(result.current.connectionLost).toBe(true);
     expect(harness.last).not.toBe(lost);
     // The slot's token is presented again, so a room that is still there hands the seat back.
     expect(harness.last!.sent).toEqual([{ t: "joinRoom", name: "Ann", colorId: 1, avatarId: "bear", token: "tok-1" }]);
+    act(() => harness.last!.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+    expect(result.current.connectionLost).toBe(false);
+  });
+
+  it("a Rejoin that cannot dial keeps the lost state and does not claim the room is gone", async () => {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    const opts = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    act(() => opts.reconnect!.onGiveUp!());
+    expect(result.current.connectionLost).toBe(true);
+
+    vi.mocked(webrtc.WebRtcClientTransport).mockImplementationOnce(function () {
+      const offline = new FakeTransport();
+      offline.connect = () => Promise.reject(new Error("offline"));
+      harness.last = offline;
+      return offline as any;
+    });
+    await act(async () => {
+      await result.current.join();
+    });
+    expect(result.current.connectionLost).toBe(true);
+    expect(result.current.error).not.toBe("Room not found");
   });
 
   it("stops for good when another tab takes the slot, so it cannot rejoin and take it back", async () => {

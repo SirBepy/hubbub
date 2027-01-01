@@ -5,14 +5,14 @@ import { usePressStyles } from "./press";
  * down past the transport's patience). It asks for a press instead of retrying on its own: a
  * phone that re-dials by itself would keep spending the relay's per-IP join budget on a room that
  * may be gone. Plain px, not the TV's `--u` scale, which this app never defines. */
-export function ConnectionLost({ onRejoin }: { onRejoin: () => void }) {
+export function ConnectionLost({ onRejoin, busy = false }: { onRejoin: () => void; busy?: boolean }) {
   usePressStyles();
   return (
     <main className="hb-anim-enter" style={page} role="alert">
       <div style={title}>Connection lost</div>
       <div style={body}>We couldn't reach the room. Check your connection, then rejoin.</div>
-      <button type="button" className="hb-press" onClick={onRejoin} style={button}>
-        Rejoin
+      <button type="button" className="hb-press" onClick={onRejoin} disabled={busy} style={busy ? { ...button, opacity: 0.6 } : button}>
+        {busy ? "Rejoining..." : "Rejoin"}
       </button>
     </main>
   );

@@ -57,7 +57,6 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     setFailedGameId(null);
     setConfigError("");
     setGameResult(null);
-    setConnectionLost(false);
     gameIdRef.current = null;
     roomModeRef.current = null;
     connectedCountRef.current = null;
@@ -65,6 +64,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
 
   async function join() {
     if (!identity) return;
+    const wasLost = connectionLost;
     // A retry after an error still has the failed attempt's socket open, wired to every handler
     // below and rejoining on each drop: two sockets in the room as one player.
     transportRef.current?.close();
@@ -96,9 +96,10 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
       await t.connect();
     } catch {
       t.close();
+      // A Rejoin that cannot dial yet leaves the lost card up: the room is not known to be gone.
       // An unknown/rate-limited code now fails the WS handshake itself (HTTP layer, before any
       // wire message) - same user-facing outcome as the old joinRoom "no_room" error reply.
-      setError("Room not found");
+      if (!wasLost) setError("Room not found");
       setStatus("error");
       return;
     }
@@ -108,6 +109,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     t.onMessage((msg) => {
       if (msg.t === "joined") {
         heldToken = msg.token;
+        setConnectionLost(false);
         // Unstorable means no reclaim after a reload, never a failed join.
         safeSet(localStore, `hubbub:token:${code}`, msg.token);
         setPlayerId(msg.playerId);
@@ -162,11 +164,13 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           // would rejoin on its next drop and take the slot back; its peer link could still act.
           // The stored token stays: it is the other tab's now too.
           t.close();
+          setConnectionLost(false);
           setError(msg.message);
           setStatus("error");
         } else {
           // Back on the join screen, so this socket is done; the next join opens its own.
           t.close();
+          setConnectionLost(false);
           setError(msg.message);
           setStatus("error");
         }
@@ -199,6 +203,7 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
     transportRef.current = undefined;
     safeRemove(localStore, `hubbub:token:${code}`);
     setStatus("idle");
+    setConnectionLost(false);
     resetRoomState();
   }
 
