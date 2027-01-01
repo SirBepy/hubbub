@@ -23,7 +23,7 @@ function run(label, filter, env) {
   }
 }
 
-run("sandbox origin", "@hubbub/sandbox-app", { HUBBUB_SHELL_ORIGIN: SHELL, HUBBUB_RELAY_ORIGIN: SHELL });
+run("sandbox origin", "@hubbub/sandbox-app", { HUBBUB_SHELL_ORIGIN: SHELL });
 run("web shell", "@hubbub/web", { VITE_SANDBOX_URL: SANDBOX });
 
 console.log(`
