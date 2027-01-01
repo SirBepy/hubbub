@@ -82,7 +82,8 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           setConnectionLost(true);
           // A give-up before `joined` (a Rejoin that connected, then dropped) leaves status at
           // "joining", which the lost card reads as a rejoin in flight: a disabled button for good.
-          setStatus("error");
+          // A joined player stays "in": App's back trap guards the lost card only while in the room.
+          setStatus((s) => (s === "joining" ? "error" : s));
         },
       },
     });

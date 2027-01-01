@@ -128,6 +128,22 @@ describe("useRoomState reconnect", () => {
     expect(result.current.status).not.toBe("joining");
   });
 
+  it("a joined player whose transport gives up stays in the room, so the back trap still guards the lost card", async () => {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    act(() => harness.last!.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+    expect(result.current.status).toBe("in");
+    const opts = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    act(() => opts.reconnect!.onGiveUp!());
+    expect(result.current.connectionLost).toBe(true);
+    // App.tsx arms useBackNavigation with `status === "in" || status === "joining"`.
+    expect(result.current.status).toBe("in");
+  });
+
   it("a Rejoin that cannot dial keeps the lost state and does not claim the room is gone", async () => {
     const webrtc = await import("@hubbub/protocol/webrtc");
     const { useRoomState } = await import("./use-room-state");
