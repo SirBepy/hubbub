@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { MAX_MESSAGE_BYTES, parseClientMessage } from "@hubbub/protocol";
 import { hit } from "@hubbub/protocol/rate-limit";
 import { newToken } from "@hubbub/protocol/tokens";
-import { createLogger, JOIN_FAILS_PER_CODE, Room, type Outbound, type RoomSnapshot, type TokenSource } from "@hubbub/relay";
+import { createLogger, JOIN_FAILS_PER_CODE, ROOM_IDLE_MS, Room, type Outbound, type RoomSnapshot, type TokenSource } from "@hubbub/relay";
 import { catalog } from "./catalog.js";
 import type { WorkerEnv } from "./env.js";
 
@@ -59,7 +59,10 @@ export class RoomDO extends DurableObject<WorkerEnv> {
   async create(code: string): Promise<boolean> {
     if (await this.ctx.storage.get<RoomSnapshot>("room")) return false;
     const room = Room.create(code, catalog, tokens, logger);
+    // No TV has attached yet; a room that never gets one expires like any other empty room.
+    room.syncEmpty(Date.now());
     await this.persist(room);
+    await this.schedule(room);
     return true;
   }
 
@@ -78,7 +81,9 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     });
     const before = room.connIds().length;
     const outbound = room.pruneConnections(live, now);
-    if (room.connIds().length !== before) {
+    // A room stored before the idle clock existed starts its clock on its first wake with nobody in it.
+    room.syncEmpty(now);
+    if (room.connIds().length !== before || room.unsavedChanges().state) {
       await this.flush(room);
       await this.schedule(room);
       this.route(room, outbound);
@@ -173,7 +178,12 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     this.alarmForFlush = false;
     const room = await this.getRoom();
     if (!room) return;
-    const outbound = room.tick(Date.now());
+    const now = Date.now();
+    const outbound = room.tick(now);
+    if (room.isExpired(now)) {
+      await this.expire();
+      return;
+    }
     const pending = room.unsavedChanges();
     // Whatever was pending is likely still streaming in (a game's pushes, phones in use), so the
     // next alarm is set one window out now: re-armed here once per window, it is never moved
@@ -189,6 +199,19 @@ export class RoomDO extends DurableObject<WorkerEnv> {
     }
     await this.schedule(room, false, window);
     this.route(room, outbound);
+  }
+
+  /** The room sat empty past ROOM_IDLE_MS: forget it, so the code 404s and the free plan keeps no
+   * storage for it. A socket that connected but never attached is closed, since its room is gone. */
+  private async expire(): Promise<void> {
+    logger.info(`room expired after ${ROOM_IDLE_MS}ms with nobody attached`);
+    this.room = undefined;
+    for (const ws of this.ctx.getWebSockets()) ws.close(1001, "Room expired");
+    // deleteAll() leaves an alarm standing, and a later one would wake an empty instance for nothing.
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.alarmAt = null;
+    this.alarmForFlush = false;
   }
 
   /** Writes the room and releases an alarm that was only waiting to flush, since this write covers it. */

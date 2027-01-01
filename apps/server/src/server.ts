@@ -12,6 +12,7 @@ import {
   JOIN_LIMIT_PER_IP,
   RATE_LIMIT_MESSAGE,
   ROOM_CREATE_LIMIT_PER_IP,
+  ROOM_IDLE_MS,
   createLogger,
   limiterIpKey,
   roomCodeFromPath,
@@ -39,7 +40,14 @@ export interface JoinRateLimitOptions {
 // with no persistence layer to match.
 function createLimiter(config: RateLimitConfig) {
   const hits = new Map<string, number[]>();
+  let sweptAt = 0;
   return (key: string, now: number): boolean => {
+    // A key's window is empty once its newest hit is a window old, so an address that came once
+    // does not stay in the map for the process lifetime.
+    if (now - sweptAt >= config.windowMs) {
+      sweptAt = now;
+      for (const [k, stamps] of hits) if (now - stamps[stamps.length - 1] >= config.windowMs) hits.delete(k);
+    }
     const recent = hit(hits.get(key) ?? [], now, config);
     hits.set(key, recent);
     return recent.length > config.max;
@@ -94,7 +102,13 @@ export function createServer(
       timers.delete(code);
       const room = rooms.get(code);
       if (!room) return;
-      route(code, room.tick(Date.now()));
+      const now = Date.now();
+      route(code, room.tick(now));
+      if (room.isExpired(now)) {
+        rooms.delete(code);
+        logger.info(`[${code}] room expired after ${ROOM_IDLE_MS}ms with nobody attached`);
+        return;
+      }
       schedule(code);
     }, Math.max(0, at - Date.now()));
     // A pending idle check must not keep the process (or a test run) alive on its own.
@@ -139,6 +153,7 @@ export function createServer(
         return;
       }
       const code = rooms.createRoom();
+      schedule(code);
       res.writeHead(201, { "content-type": "application/json", ...CORS_HEADERS });
       res.end(JSON.stringify({ code }));
       return;

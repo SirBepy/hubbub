@@ -1,4 +1,4 @@
-export { HOST_GRACE_MS, HOST_RECLAIM_MS, REMOVED_CLOSE_CODE, Room, type RoomMode, type RoomSnapshot } from "./room.js";
+export { HOST_GRACE_MS, HOST_RECLAIM_MS, REMOVED_CLOSE_CODE, ROOM_IDLE_MS, Room, type RoomMode, type RoomSnapshot } from "./room.js";
 export { toCatalog } from "./catalog.js";
 export {
   CORS_HEADERS,

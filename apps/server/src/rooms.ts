@@ -12,8 +12,16 @@ export class RoomManager {
   createRoom(): string {
     let code = newRoomCode();
     while (this.rooms.has(code)) code = newRoomCode();
-    this.rooms.set(code, Room.create(code, this.catalog, this.tokens, this.logger));
+    const room = Room.create(code, this.catalog, this.tokens, this.logger);
+    // A room whose TV never attaches has no connection to lose, so its idle clock starts now.
+    room.syncEmpty(Date.now());
+    this.rooms.set(code, room);
     return code;
+  }
+
+  /** Drops a room (its idle expiry): the code stops resolving, so the upgrade gate 404s it. */
+  delete(code: string): void {
+    this.rooms.delete(code);
   }
 
   /** Used by the HTTP upgrade gate (/room/:code) to 404 before the WS handshake completes. */

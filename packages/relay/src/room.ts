@@ -32,6 +32,9 @@ export const HOST_GRACE_MS = 5_000;
 // A host who dropped and comes back within this long of leaving gets the room back from whoever
 // held it in the meantime.
 export const HOST_RECLAIM_MS = 2 * 60_000;
+// A room nobody is attached to is deleted this long after its last connection went: well past
+// HOST_GRACE_MS and HOST_RECLAIM_MS, so a long WiFi outage or a TV restart still finds its room.
+export const ROOM_IDLE_MS = 10 * 60_000;
 const MAX_KICKED_TOKENS = 50;
 // App-defined (4000-4999), so a client can tell "the room let you go" from a network drop.
 export const REMOVED_CLOSE_CODE = 4000;
@@ -140,6 +143,10 @@ export interface RoomSnapshot {
   // Tokens of players the host removed, so a phone that was offline at the time is told on its next
   // join instead of silently becoming a new player. Capped; the oldest fall off.
   kickedTokens: string[];
+  // `now` from which no connection has been attached (null while any is). After ROOM_IDLE_MS of
+  // that the room is expired and its host deletes it. Absent on a snapshot stored before this
+  // existed, which reads as null until the host's own wake starts the clock.
+  emptySince?: number | null;
 }
 
 // Guards against timing side channels on token comparison. Length is checked first (not
@@ -210,6 +217,7 @@ export class Room {
       hostGrace: null,
       hostReclaim: null,
       kickedTokens: [],
+      emptySince: null,
     }, logger);
     logger.info(`[${code}] room created`);
     return room;
@@ -228,6 +236,7 @@ export class Room {
       hostGrace: snapshot.hostGrace ?? null,
       hostReclaim: snapshot.hostReclaim ?? null,
       kickedTokens: snapshot.kickedTokens ?? [],
+      emptySince: snapshot.emptySince ?? null,
     }, logger);
     room.saved = room.saveMark();
     return room;
@@ -277,12 +286,27 @@ export class Room {
    * The caller sets one timer (a Durable Object alarm) for it; firing early is harmless. */
   nextDeadline(): number | null {
     let next = this.data.hostGrace?.until ?? Number.POSITIVE_INFINITY;
+    if (this.data.emptySince != null) next = Math.min(next, this.data.emptySince + ROOM_IDLE_MS);
     for (const p of Object.values(this.data.players)) {
       const last = this.data.lastActiveAt[p.id];
       // No clock yet (a room stored before idle tracking existed) is due now, so tick() starts one.
       if (p.connected) next = Math.min(next, last === undefined ? 0 : last + IDLE_KICK_MS);
     }
     return Number.isFinite(next) ? next : null;
+  }
+
+  /** Starts (or stops) the idle clock from whether any connection is attached right now. The host
+   * calls it for a room nobody has connected to yet: a created room that no TV ever attaches to must
+   * expire too. Everything that removes a connection already calls it. */
+  syncEmpty(now: number): void {
+    if (Object.keys(this.data.connections).length > 0) this.data.emptySince = null;
+    else if (this.data.emptySince == null) this.data.emptySince = now;
+  }
+
+  /** True once nobody has been attached for ROOM_IDLE_MS: the host drops the room and its storage. */
+  isExpired(now: number): boolean {
+    const since = this.data.emptySince;
+    return since != null && now >= since + ROOM_IDLE_MS && Object.keys(this.data.connections).length === 0;
   }
 
   /** Runs whatever came due by `now`: the end of a host's grace, and idle players being let go.
@@ -315,6 +339,7 @@ export class Room {
       out.push(...this.removePlayer(p.id, "idle", "You were away for a while, so the room let you go. Join again to carry on where you left off.", now));
       changed = true;
     }
+    this.syncEmpty(now);
     return changed ? [...out, ...this.broadcastRoomState()] : out;
   }
 
@@ -487,6 +512,7 @@ export class Room {
     }
     if (this.data.screenConnId && this.data.screenConnId !== connId) this.forgetConn(this.data.screenConnId);
     this.data.connections[connId] = { role: "screen" };
+    this.data.emptySince = null;
     this.data.screenConnId = connId;
     if (msg.showDebugGames !== undefined) this.setShowDebugGames(msg.showDebugGames);
     return [
@@ -515,6 +541,7 @@ export class Room {
       }
     }
     this.data.connections[connId] = { role: "controller", playerId: result.playerId };
+    this.data.emptySince = null;
     const out: Outbound[] = [
       ...replaced,
       { to: "conn", connId, msg: { t: "joined", playerId: result.playerId, token: result.token } },
@@ -722,6 +749,12 @@ export class Room {
   }
 
   handleDisconnect(connId: string, now: number): Outbound[] {
+    const out = this.disconnect(connId, now);
+    this.syncEmpty(now);
+    return out;
+  }
+
+  private disconnect(connId: string, now: number): Outbound[] {
     this.closing.delete(connId);
     const conn = this.data.connections[connId];
     // Limiter windows exist for sockets that never joined too (a flood of bad or host messages).
