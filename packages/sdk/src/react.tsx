@@ -20,4 +20,5 @@ export function createActionSender<Action>(
   return (action: Action) => transport.send({ t: "action", payload: action });
 }
 
+export { usePendingPress } from "./use-pending-press.js";
 export { usePlatform, PlatformProvider, REMATCH_PENDING_MS, type PlatformAction, type PlatformControls } from "./platform.js";

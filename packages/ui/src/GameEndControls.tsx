@@ -1,4 +1,5 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
+import { usePendingPress } from "@hubbub/sdk/react";
 import { GlowButton, NeutralButton } from "./GlowButton";
 
 export type GameEndControlsProps = {
@@ -18,12 +19,7 @@ export type GameEndControlsProps = {
 export function GameEndControls({ isHost, rematchPending = false, onRematch, onReturnToLobby, colorHex }: GameEndControlsProps) {
   // The room leaves this screen once the relay answers; this only covers the round trip, and frees
   // the buttons if the press was dropped.
-  const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    if (!leaving) return;
-    const t = setTimeout(() => setLeaving(false), LEAVE_PENDING_MS);
-    return () => clearTimeout(t);
-  }, [leaving]);
+  const [leaving, beginLeaving] = usePendingPress("", LEAVE_PENDING_MS);
   if (!isHost) return <div style={caption}>Waiting for the host…</div>;
   return (
     <div style={row}>
@@ -43,7 +39,7 @@ export function GameEndControls({ isHost, rematchPending = false, onRematch, onR
         disabled={rematchPending}
         pending={leaving}
         onClick={() => {
-          setLeaving(true);
+          beginLeaving();
           onReturnToLobby();
         }}
       />
