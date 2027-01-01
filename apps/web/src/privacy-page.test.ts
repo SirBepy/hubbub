@@ -15,6 +15,9 @@ describe("privacy page", () => {
     expect(html).toContain("https://github.com/SirBepy/hubbub/issues");
     // The retention sentence names the real idle window (ROOM_IDLE_MS, packages/relay/src/room.ts).
     expect(html).toContain("10 minutes");
+    // The sandbox CSP lets game frames load previews from these hosts (packages/sandbox/src/csp.ts).
+    expect(html).toMatch(/Deezer/);
+    expect(html).toMatch(/Apple/);
   });
 
   // The whole shell origin sends the tightened CSP (default-src 'self', scripts 'self'), so a

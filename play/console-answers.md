@@ -116,6 +116,10 @@ Other answers:
   policy's contact (the public repo's GitHub issues; a room's data also deletes itself, see the
   retention note below); Play only requires an in-app or web deletion path for apps with
   accounts (UNVERIFIED for the current policy wording).
+- **Music previews**: a game frame may load audio and cover art from Deezer's and Apple's CDNs
+  (`MEDIA_HOSTS` and `IMAGE_HOSTS`, `packages/sandbox/src/csp.ts`), so those hosts see the device's IP.
+  The developer collects nothing from it; the privacy page discloses it (UNVERIFIED: whether Play's
+  form wants it declared as sharing).
 - **IP address**: the cloud rate limiter keys on the client IP (`apps/worker/src/rate-limiter-do.ts`).
   Play's form has no IP data type of its own; it matters only if IP is used to derive location,
   which Hubbub does not do (UNVERIFIED: check the form's help text).
