@@ -473,7 +473,7 @@ export class Room {
       if (msg.t === "lobbyConfirm") {
         if (this.data.mode !== "lobby") return [];
         const summary = this.visibleGames()[this.data.cursorIndex];
-        if (!summary) return [];
+        if (!summary) return this.replyFailed(connId, "That game is not available.");
         return this.launch(summary.id, msg.options, connId, now);
       }
       if (msg.t === "returnToLobby") {
@@ -759,7 +759,7 @@ export class Room {
 
   private async launchInner(gameId: string, options: unknown, notifyConnId: string | undefined, now: number, epoch: number): Promise<Outbound[]> {
     const summary = this.catalog.summaries.find((s) => s.id === gameId);
-    if (!summary) return [];
+    if (!summary) return this.replyFailed(notifyConnId, "That game is not available.");
     const startMode = this.data.mode;
     const startHost = this.data.hostId;
     let players = Object.values(this.data.players).filter((p) => this.present(p.id)).map((p) => ({ id: p.id, name: p.name }));
@@ -783,7 +783,12 @@ export class Room {
     }
     if (epoch !== this.launchEpoch || this.data.mode !== startMode || this.data.hostId !== startHost) {
       this.info(`launch discarded gameId=${gameId}: the room moved on during setup`);
-      return [];
+      // A phase change already ended the phone's pending Start (its roomState arrived), and a host
+      // who cancelled on purpose needs no banner. Within the same phase nothing else will, e.g. a
+      // host handed on mid-setup, so the requester hears it here.
+      return this.data.mode === startMode
+        ? this.replyFailed(notifyConnId, "The room changed while the game was starting, so it was not started. Try again.")
+        : [];
     }
     if (failure !== null) {
       this.info(`setup_failed gameId=${gameId} reason=${failure}`);
@@ -823,6 +828,11 @@ export class Room {
 
   /** The TV is the surface a room full of people is looking at, so it gets the message too - the
    * host's phone alone leaves everyone else staring at an unchanged screen. */
+  /** For a refusal only the presser needs: the TV has nothing to show for a press it never saw act. */
+  private replyFailed(connId: string | undefined, message: string): Outbound[] {
+    return connId ? [{ to: "conn", connId, msg: { t: "error", code: "setup_failed", message } }] : [];
+  }
+
   private launchFailed(notifyConnId: string | undefined, message: string): Outbound[] {
     const out: Outbound[] = [];
     const err = { t: "error", code: "setup_failed", message } as const;
