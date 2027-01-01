@@ -6,11 +6,14 @@ import { backStep, useBackNavigation, type PhoneView } from "./back-navigation";
 
 afterEach(cleanup);
 
-/** jsdom fires popstate asynchronously after history.back(), like a real back press. */
+/** jsdom fires popstate asynchronously after history.back(), like a real back press. Waits for
+ * that popstate rather than a fixed delay, which raced on a loaded machine. */
 async function pressBack() {
   await act(async () => {
+    const landed = new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
     history.back();
-    await new Promise((r) => setTimeout(r, 20));
+    await landed;
+    await new Promise((r) => setTimeout(r, 0));
   });
 }
 
@@ -100,5 +103,33 @@ describe("useBackNavigation outside a room", () => {
     await waitFor(() => expect(history.state).toEqual(startIndex));
     // Nothing armed any more: a back press is not ours.
     expect(screen.getByTestId("open").textContent).toBe("false");
+  });
+});
+
+describe("useBackNavigation toggled inside one tick", () => {
+  const closed = vi.fn();
+  function Toggle({ on }: { on: boolean }) {
+    useBackNavigation(false, on ? closed : null);
+    return null;
+  }
+
+  it("ends with exactly one trap entry and catches the next back", async () => {
+    const start = history.length;
+    const view = render(<Toggle on={false} />);
+    act(() => view.rerender(<Toggle on />));
+    expect(history.length).toBe(start + 1);
+
+    // off then on with no await in between: the queued history.back() has not landed yet.
+    const landed = new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
+    act(() => view.rerender(<Toggle on={false} />));
+    act(() => view.rerender(<Toggle on />));
+    await act(async () => {
+      await landed;
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(history.length).toBe(start + 1);
+
+    await pressBack();
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 });

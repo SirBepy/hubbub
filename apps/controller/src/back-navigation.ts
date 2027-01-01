@@ -36,12 +36,21 @@ export function useBackNavigation(trap: boolean, close: (() => void) | null): vo
   const armed = useRef(false);
   // history.back() from the effect below fires a popstate that is ours to swallow, not a user press.
   const swallow = useRef(false);
+  // active turned true again while our history.back() was still queued: pushing now would stack a
+  // second entry above the one that back() is about to pop, so the push waits for its popstate.
+  const rearmAfterSwallow = useRef(false);
   const active = trap || close !== null;
 
   useEffect(() => {
     if (active && !armed.current) {
-      history.pushState({ hubbubBack: true }, "");
-      armed.current = true;
+      if (swallow.current) {
+        rearmAfterSwallow.current = true;
+      } else {
+        history.pushState({ hubbubBack: true }, "");
+        armed.current = true;
+      }
+    } else if (!active && rearmAfterSwallow.current) {
+      rearmAfterSwallow.current = false;
     } else if (!active && armed.current) {
       armed.current = false;
       swallow.current = true;
@@ -53,6 +62,11 @@ export function useBackNavigation(trap: boolean, close: (() => void) | null): vo
     const onPop = () => {
       if (swallow.current) {
         swallow.current = false;
+        if (rearmAfterSwallow.current) {
+          rearmAfterSwallow.current = false;
+          history.pushState({ hubbubBack: true }, "");
+          armed.current = true;
+        }
         return;
       }
       if (!armed.current) return;
