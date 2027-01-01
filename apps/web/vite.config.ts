@@ -27,6 +27,18 @@ export default defineConfig(({ mode }) => ({
   define: sandboxDefines(mode),
   // Same shadow-build risk as apps/screen/apps/controller's own vite.config.ts, now for the
   // two reused app packages too: exclude so esbuild's crawler never pre-bundles a stale copy.
-  optimizeDeps: { exclude: ["@hubbub/ui", "@hubbub/screen", "@hubbub/controller"] },
+  // `entries` hands the scanner the two excluded trees' own sources: it never crawls an excluded
+  // package's imports, so qrcode and the phosphor deep paths were found mid-load, and the
+  // re-optimization 504'd the phone's first controller chunk (cold cache, 2026-12-26).
+  optimizeDeps: {
+    exclude: ["@hubbub/ui", "@hubbub/screen", "@hubbub/controller"],
+    entries: [
+      "index.html",
+      "multi.html",
+      "../screen/src/**/*.{ts,tsx}",
+      "../controller/src/**/*.{ts,tsx}",
+      "!**/*.test.{ts,tsx}",
+    ],
+  },
   server: { host: true, port: 5175, fs: { allow: gameRepoFsAllow() } }, // host:true exposes on LAN
 }));
