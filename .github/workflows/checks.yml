@@ -33,6 +33,16 @@ jobs:
       # runner it narrows to the two core games. Those sources are gitignored, so the tree stays clean.
       - run: pnpm typecheck
 
+      # The browser tests in apps/web/e2e find Playwright in the npx cache (this seeds it) and use
+      # the runner's installed Chrome; the version matches deploy.yml.
+      - name: Seed Playwright
+        run: npx --yes playwright@1.66.1 --version
+
+      # This runner has no sibling game repos, so only the two core games are in the registry.
+      # HUBBUB_ALLOW_MISSING_GAMES lets their round tests be skipped here; deploy.yml, which checks
+      # every game out, leaves it unset so a missing game fails.
       - run: pnpm test
+        env:
+          HUBBUB_ALLOW_MISSING_GAMES: "1"
 
       - run: pnpm build
