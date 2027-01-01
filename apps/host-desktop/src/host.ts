@@ -83,7 +83,12 @@ export async function startHost(opts: HostOptions): Promise<RunningHost> {
     });
     // Any host at the sandbox's port: a phone frames it on whatever address it used to reach the
     // controller (apps/controller/src/config.ts), which need not be the LAN IP this host picked.
-    shellHeaders["content-security-policy"] = shellCsp({ frameOrigins: [`http://*:${sandbox.port}`] });
+    // The TV creates rooms with an http fetch to the relay's port (createRoomHttp), which is not
+    // its own origin; any host, like the frames, since phones reach the relay on the LAN IP.
+    shellHeaders["content-security-policy"] = shellCsp({
+      frameOrigins: [`http://*:${sandbox.port}`],
+      connectOrigins: [`http://*:${wsPort}`],
+    });
   } catch (err) {
     await ws.close();
     await controller?.close();

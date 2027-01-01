@@ -41,6 +41,19 @@ describe("web _headers", () => {
     expect(csp).toMatch(/(^|; )frame-src https:\/\/games\.example\.dev(;|$)/);
   });
 
+  // Every fetch directive is pinned, so a resource the shell never needed cannot be pulled in.
+  it("pins every resource kind in the shell CSP, not only scripts and frames", () => {
+    const csp = (rule("/*").match(/Content-Security-Policy: (.+)/)?.[1] ?? "").split("; ");
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+    expect(csp).toContain("img-src 'self' data: blob:");
+    expect(csp).toContain("media-src 'self' blob:");
+    expect(csp).toContain("font-src 'self' data:");
+    // The socket and the room-create fetch go to the shell's own origin, never another host.
+    expect(csp).toContain("connect-src 'self' ws: wss:");
+    expect(csp.find((d) => d.startsWith("script-src"))).toBe("script-src 'self'");
+  });
+
   it("frames nothing when the build has no sandbox origin, since the shell then refuses games anyway", () => {
     expect(webHeadersFile({ sandboxUrl: undefined })).toContain("frame-src 'none'");
   });

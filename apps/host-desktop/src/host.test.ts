@@ -120,6 +120,11 @@ describe("startHost", () => {
       expect(csp).toContain("frame-ancestors 'none'");
       // Phones reach the sandbox on whatever host they used for the controller, at its port.
       expect(csp.split("; ")).toContain(`frame-src http://*:${new URL(host.sandboxUrl).port}`);
+      const directives = csp.split("; ");
+      expect(directives).toContain("default-src 'self'");
+      expect(directives).toContain("img-src 'self' data: blob:");
+      // The TV creates rooms with an http fetch to the relay's port, a different origin from its own.
+      expect(directives).toContain(`connect-src 'self' ws: wss: http://*:${host.wsPort}`);
     }
   });
 

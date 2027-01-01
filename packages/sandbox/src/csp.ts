@@ -73,13 +73,21 @@ export const FRAME_DOC_HEADERS: Record<string, string> = {
 };
 
 /** The shell (the TV and phone app) embeds untrusted game frames and keeps reconnect and screen
- * tokens in storage, so it pins where scripts come from, what it may frame and who may frame it.
- * Deliberately no `default-src`: connect, img, media, font and style stay open, because what the
- * shell loads there (the relay socket, STUN, emoji and avatar images) has not been checked in a
- * live cloud round, and a too-tight one breaks joining outright. */
-export function shellCsp(o: { frameOrigins: readonly string[] }): string {
+ * tokens in storage, so it pins where every kind of resource comes from, what it may frame and who
+ * may frame it. `connectOrigins` is for a shell whose relay is not its own origin: the desktop
+ * host's TV creates rooms with a cross-origin http fetch to the relay's port, and phones open a
+ * ws to it. The cloud shell needs none, the relay being its own origin. */
+export function shellCsp(o: { frameOrigins: readonly string[]; connectOrigins?: readonly string[] }): string {
   return [
+    "default-src 'self'",
     "script-src 'self'",
+    // React writes inline style attributes, which only 'unsafe-inline' allows; scripts stay pinned.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self' data:",
+    // ws: and wss: spelled out because older Safari does not count 'self' as the same-host socket.
+    `connect-src ${["'self'", "ws:", "wss:", ...(o.connectOrigins ?? [])].join(" ")}`,
     "object-src 'none'",
     "base-uri 'none'",
     `frame-src ${o.frameOrigins.length ? o.frameOrigins.join(" ") : "'none'"}`,
