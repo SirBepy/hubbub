@@ -80,6 +80,9 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
           if (transportRef.current !== t) return;
           t.close();
           setConnectionLost(true);
+          // A give-up before `joined` (a Rejoin that connected, then dropped) leaves status at
+          // "joining", which the lost card reads as a rejoin in flight: a disabled button for good.
+          setStatus("error");
         },
       },
     });

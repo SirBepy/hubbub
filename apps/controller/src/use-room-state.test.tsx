@@ -105,6 +105,29 @@ describe("useRoomState reconnect", () => {
     expect(result.current.connectionLost).toBe(false);
   });
 
+  it("a Rejoin that connects, drops before the room answers and gives up leaves Rejoin pressable again", async () => {
+    const webrtc = await import("@hubbub/protocol/webrtc");
+    const { useRoomState } = await import("./use-room-state");
+    const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+    await act(async () => {
+      await result.current.join();
+    });
+    act(() => harness.last!.emit({ t: "joined", playerId: "p1", token: "tok-1" }));
+    const first = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    act(() => first.reconnect!.onGiveUp!());
+
+    // Rejoin: the socket opens, but the room never answers `joined` before the transport gives up.
+    await act(async () => {
+      await result.current.join();
+    });
+    expect(result.current.status).toBe("joining");
+    const second = vi.mocked(webrtc.WebRtcClientTransport).mock.calls.at(-1)![2] as { reconnect?: { onGiveUp?: () => void } };
+    act(() => second.reconnect!.onGiveUp!());
+    expect(result.current.connectionLost).toBe(true);
+    // App.tsx passes `busy={status === "joining"}` to the lost card's Rejoin button.
+    expect(result.current.status).not.toBe("joining");
+  });
+
   it("a Rejoin that cannot dial keeps the lost state and does not claim the room is gone", async () => {
     const webrtc = await import("@hubbub/protocol/webrtc");
     const { useRoomState } = await import("./use-room-state");
