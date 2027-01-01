@@ -66,7 +66,10 @@ for (const gameId of EXPECTED_GAMES) {
       expect(driver, `no driver for ${gameId} in e2e/drivers/index.ts`).toBeDefined();
       const meta = GAME_LOGICS[gameId].meta;
       expect(driver.players.length, "players the driver joins vs the game's minPlayers").toBeGreaterThanOrEqual(meta.minPlayers);
-      expect(driver.players.length, "players the driver joins vs the game's maxPlayers").toBeLessThanOrEqual(meta.maxPlayers);
+      // maxPlayers is optional: the framework then supplies its own default cap.
+      if (meta.maxPlayers !== undefined) {
+        expect(driver.players.length, "players the driver joins vs the game's maxPlayers").toBeLessThanOrEqual(meta.maxPlayers);
+      }
 
       const undo = driver.fakeWorld?.();
       try {

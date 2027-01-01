@@ -41,12 +41,19 @@ export interface Locator {
   press(key: string): Promise<void>;
   waitFor(o?: { timeout?: number; state?: "visible" | "attached" | "detached" | "hidden" }): Promise<void>;
   isEnabled(): Promise<boolean>;
+  isDisabled(): Promise<boolean>;
   isVisible(): Promise<boolean>;
   getAttribute(name: string): Promise<string | null>;
   textContent(): Promise<string | null>;
   allTextContents(): Promise<string[]>;
 }
+/** A child frame of a page (the multi-device page embeds the TV and every phone as one). */
+export interface Frame extends Pick<Locator, "locator" | "getByRole" | "getByText" | "getByTestId"> {
+  url(): string;
+  evaluate<T, A = undefined>(fn: (arg: A) => T, arg?: A): Promise<T>;
+}
 export interface Page extends Pick<Locator, "locator" | "getByRole" | "getByText" | "getByTestId"> {
+  frames(): Frame[];
   goto(url: string): Promise<unknown>;
   getByPlaceholder(t: string): Locator;
   evaluate<T>(fn: (...a: never[]) => T): Promise<T>;
@@ -197,7 +204,7 @@ export async function startStack(opts: StackOptions = {}): Promise<Stack> {
   try {
     // Every page connects from 127.0.0.1, so the per-IP join and create limits the cloud relies on
     // would count the whole suite as one flood.
-    relay = createRelay(0, opts.registry ?? GAME_LOGICS, { perIp: 10_000, perCode: 10_000 }, noopLogger, opts.schemaFor);
+    relay = createRelay(0, opts.registry ?? GAME_LOGICS, { perIp: { max: 10_000, windowMs: 60_000 }, perCode: { max: 10_000, windowMs: 60_000 } }, noopLogger, opts.schemaFor);
     await relay.listening;
     const relayPort = (relay.server.address() as { port: number }).port;
 
