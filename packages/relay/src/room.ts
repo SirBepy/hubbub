@@ -23,13 +23,9 @@ const RTC_SIGNAL_LIMIT: RateLimitConfig = { max: 60, windowMs: 1_000 };
 export const SETUP_TIMEOUT_MS = 20_000;
 // Host-only messages each broadcast a full roomState to every connection, and "host" is only the
 // oldest connected player, so anyone holding the code can end up with it. One budget shared by
-// every host-gated type, counted before the host check so a non-host spamming them is too.
-// 20/s still clears a held gamepad d-pad's repeat rate.
+// every host-gated type (see Room.hostBudgeted), counted before the host check so a non-host
+// spamming them is too. 20/s still clears a held gamepad d-pad's repeat rate.
 const HOST_ACTION_LIMIT: RateLimitConfig = UI_ACTION_LIMIT;
-const HOST_GATED_TYPES = new Set<ClientMessage["t"]>([
-  "lobbyNav", "lobbyFocus", "lobbyConfirm", "returnToLobby", "transferHost", "rematch", "inputLegend",
-  "setShowDebugGames", "configStart", "configSet", "configConfirm", "configCancel", "kickPlayer",
-]);
 // A host's phone that drops is usually a page refresh, back within a second or two: for this long
 // the room, and so the TV, carries on as if nothing happened.
 export const HOST_GRACE_MS = 5_000;
@@ -75,6 +71,24 @@ export interface SaveMark {
   gameState: LastGameState | null;
   activity: number;
 }
+/** Who may send a message type. "host" and "screen-or-host" share the host action budget. */
+type Auth = "any" | "attached" | "player" | "host" | "screen" | "screen-or-host";
+type MsgOf<T extends ClientMessage["t"]> = Extract<ClientMessage, { t: T }>;
+interface Ctx {
+  connId: string;
+  conn: ConnInfo | undefined;
+  playerId: string | undefined;
+  now: number;
+}
+interface Route<T extends ClientMessage["t"]> {
+  auth: Auth;
+  /** Phases the message is acted on in; any other phase drops it. */
+  modes?: RoomMode[];
+  /** Per-connection budget, counted once the auth and phase checks pass. */
+  limit?: RateLimitConfig;
+  run(room: Room, c: Ctx, msg: MsgOf<T>): Outbound[] | Promise<Outbound[]>;
+}
+type Routes = { [T in ClientMessage["t"]]: Route<T> };
 interface HostClaim {
   playerId: string;
   until: number;
@@ -378,293 +392,331 @@ export class Room {
   async handleMessage(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
     const playerId = this.data.connections[connId]?.playerId;
     if (playerId && countsAsActivity(msg)) this.touch(playerId, now);
-    const out = HOST_GATED_TYPES.has(msg.t) && this.limited("host", connId, now, HOST_ACTION_LIMIT)
+    const out = Room.hostBudgeted(msg.t) && this.limited("host", connId, now, HOST_ACTION_LIMIT)
       ? []
       : await this.dispatch(connId, msg, now);
     return this.closing.has(connId) ? [...out, ...this.closeConn(connId, "Too many messages", now)] : out;
   }
 
+  /** Every message type's gate, applied once here so a handler only holds its own logic. A rejected
+   * message gets no reply at all (an attach or join that is refused says so itself, inside its handler).
+   * Order is auth, phase, rate limit, handler: a hit is only counted for a message the room would act on. */
   private async dispatch(connId: string, msg: ClientMessage, now: number): Promise<Outbound[]> {
+    const route = Room.ROUTES[msg.t] as unknown as Route<ClientMessage["t"]> | undefined;
+    if (!route) return [];
     const conn = this.data.connections[connId];
+    const c: Ctx = { connId, conn, playerId: conn?.playerId, now };
+    if (!this.authorised(route.auth, c)) return [];
+    if (route.modes && !route.modes.includes(this.data.mode)) return [];
+    if (route.limit && this.limited(msg.t, connId, now, route.limit)) return [];
+    return route.run(this, c, msg);
+  }
 
-    if (msg.t === "attachScreen") {
-      // A joined controller must not be able to flip its own connId into the screen role.
-      if (conn?.playerId) return [{ to: "conn", connId, msg: { t: "error", code: "already_joined", message: "Connection already joined as a player" } }];
-      // Mint on first attach (mirrors join()'s token); after that only the holder may (re)attach.
-      let screenToken = this.data.screenToken;
-      if (screenToken) {
-        if (!msg.token || !timingSafeEqual(msg.token, screenToken)) {
-          return [{ to: "conn", connId, msg: { t: "error", code: "invalid_screen_token", message: "Wrong or missing screen token" } }];
-        }
-      } else {
-        screenToken = this.tokens.next();
-        this.data.screenToken = screenToken;
-      }
-      if (this.data.screenConnId && this.data.screenConnId !== connId) this.forgetConn(this.data.screenConnId);
-      this.data.connections[connId] = { role: "screen" };
-      this.data.screenConnId = connId;
-      if (msg.showDebugGames !== undefined) this.setShowDebugGames(msg.showDebugGames);
-      return [
-        { to: "conn", connId, msg: { t: "roomCreated", code: this.data.code, screenToken } },
-        ...this.broadcastRoomState(),
-      ];
+  private authorised(auth: Auth, c: Ctx): boolean {
+    const isHost = !!c.playerId && this.data.hostId === c.playerId;
+    // The TV is the room's owner as much as the host's phone is; only its current connection counts.
+    const isScreen = c.conn?.role === "screen" && this.data.screenConnId === c.connId;
+    switch (auth) {
+      case "any": return true;
+      case "attached": return !!c.conn;
+      case "player": return !!c.playerId;
+      case "host": return isHost;
+      case "screen": return isScreen;
+      case "screen-or-host": return isScreen || isHost;
     }
+  }
 
-    if (msg.t === "joinRoom") {
-      // A socket already holding a player slot cannot mint another one - the actual flood fix,
-      // not a rate limit (a limiter only slows an unbounded resource, never bounds it).
-      if (conn?.playerId) return [{ to: "conn", connId, msg: { t: "error", code: "already_joined", message: "Connection already joined" } }];
-      const result = this.join({ name: msg.name, colorId: msg.colorId, avatarId: msg.avatarId }, msg.token, now);
-      if (!result.ok) return [{ to: "conn", connId, msg: { t: "error", code: result.code, message: result.message } }];
-      this.info(`${result.via === "reconnect" ? "reconnected" : "joined"} playerId=${result.playerId}`);
-      this.touch(result.playerId, now);
-      // A reconnect usually beats the server noticing the old socket died. Forgetting it now is
-      // what stops its late close from marking the player gone, and stops it acting as them.
-      // The old socket is told, since it can still be live: a second tab sharing the token.
-      const replaced: Outbound[] = [];
-      if (result.via === "reconnect") {
-        for (const [other, info] of Object.entries(this.data.connections)) {
-          if (info.playerId !== result.playerId) continue;
-          replaced.push({ to: "conn", connId: other, msg: { t: "error", code: "replaced", message: "You joined from another tab or device." } });
-          this.forgetConn(other);
-        }
-      }
-      this.data.connections[connId] = { role: "controller", playerId: result.playerId };
-      const out: Outbound[] = [
-        ...replaced,
-        { to: "conn", connId, msg: { t: "joined", playerId: result.playerId, token: result.token } },
-        ...this.broadcastRoomState(),
-      ];
-      const cached = this.data.lastGameState;
-      if (this.data.mode === "in-game" && cached) {
-        out.push({ to: "conn", connId, msg: gameStateFor(cached, result.playerId) });
-      }
-      return out;
-    }
+  /** Host-only types (and the TV's twins of them) each broadcast a full roomState, so they share one
+   * budget, counted before the auth check so a non-host spamming them is limited too. */
+  private static hostBudgeted(t: ClientMessage["t"]): boolean {
+    const auth = (Room.ROUTES as Record<string, Route<ClientMessage["t"]> | undefined>)[t]?.auth;
+    return auth === "host" || auth === "screen-or-host";
+  }
 
-    if (msg.t === "setIdentity") {
-      if (!conn?.playerId) return [];
-      if (this.limited("setIdentity", connId, now, UI_ACTION_LIMIT)) return [];
-      const p = this.data.players[conn.playerId];
-      if (p) { p.name = msg.name; p.colorId = msg.colorId; p.avatarId = msg.avatarId; }
-      return this.broadcastRoomState();
-    }
-
-    // Host-gated types (here, config* below) share HOST_ACTION_LIMIT, applied in handleMessage.
-    if (msg.t === "lobbyNav" || msg.t === "lobbyFocus" || msg.t === "lobbyConfirm" || msg.t === "returnToLobby" || msg.t === "transferHost" || msg.t === "rematch" || msg.t === "inputLegend") {
-      if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
-      if (msg.t === "inputLegend") {
-        const next = msg.entries.length ? { playerId: conn.playerId, entries: msg.entries } : null;
-        if (JSON.stringify(next) === JSON.stringify(this.data.inputLegend)) return [];
-        this.data.inputLegend = next;
-        return this.broadcastRoomState();
-      }
-      const count = this.visibleGames().length;
-      if (msg.t === "lobbyNav") {
-        if (this.data.mode !== "lobby") return [];
-        this.moveCursor(msg.dir, count);
-        return this.broadcastRoomState();
-      }
-      if (msg.t === "lobbyFocus") {
-        if (this.data.mode !== "lobby") return [];
-        this.focusCursor(msg.index, count);
-        return this.broadcastRoomState();
-      }
-      if (msg.t === "lobbyConfirm") {
-        if (this.data.mode !== "lobby") return [];
-        const summary = this.visibleGames()[this.data.cursorIndex];
-        if (!summary) return this.replyFailed(connId, "That game is not available.");
-        return this.launch(summary.id, msg.options, connId, now);
-      }
-      if (msg.t === "returnToLobby") {
-        this.abandonLaunch();
-        this.info(`game finished gameId=${this.data.currentGameId}`);
-        this.data.lastGameState = null;
-        this.data.failedGameId = null;
-        this.data.mode = "lobby";
-        this.data.currentGameId = null;
-        this.data.suggestions = {};
-        return this.broadcastRoomState();
-      }
-      if (msg.t === "transferHost") {
-        const target = this.data.players[msg.toPlayerId];
-        if (!target?.connected) return [];
-        this.abandonLaunch();
-        this.data.hostId = msg.toPlayerId;
-        this.data.inputLegend = null;
-        // Handing the remote on is a choice: a dropped host coming back must not undo it.
-        this.data.hostReclaim = null;
-        return this.broadcastRoomState();
-      }
-      // rematch
-      if (this.data.mode !== "in-game" || !this.data.currentGameId) return [];
-      if (now - this.lastLaunchAt < REMATCH_COOLDOWN_MS) return [];
-      const summary = this.catalog.summaries.find((s) => s.id === this.data.currentGameId);
-      if (!summary) return [];
-      return this.launch(summary.id, this.data.lastOptions, connId, now);
-    }
-
-    if (msg.t === "setShowDebugGames") {
-      const isScreen = conn?.role === "screen" && this.data.screenConnId === connId;
-      const isHost = !!conn?.playerId && this.data.hostId === conn.playerId;
-      if (!isScreen && !isHost) return [];
-      if (msg.on === this.data.showDebugGames) return [];
-      this.setShowDebugGames(msg.on);
-      return this.broadcastRoomState();
-    }
-
-    if (msg.t === "kickPlayer") {
-      // The TV is the room's owner as much as the host's phone is; anyone else holding the code is not.
-      const isScreen = conn?.role === "screen" && this.data.screenConnId === connId;
-      const isHost = !!conn?.playerId && this.data.hostId === conn.playerId;
-      if (!isScreen && !isHost) return [];
-      if (msg.playerId === conn?.playerId) return [];
-      // Any record counts, a phone that already dropped included: the host asked for them gone, and
-      // a record left behind keeps them in the roster, the scores and the turn order.
-      if (!this.data.players[msg.playerId]) return [];
-      const wasOnline = Object.values(this.data.connections).some((info) => info.playerId === msg.playerId);
-      const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.", now);
-      // The record goes, token with it: a phone still holding that token joins as a new player
-      // instead of silently taking the seat back. Idle removal keeps the record on purpose.
-      // Only an offline phone's token is remembered: an online one was just told, and refusing its
-      // rejoin with the same message a second time would cost it a wasted attempt.
-      if (!wasOnline) {
-        this.data.kickedTokens.push(this.data.players[msg.playerId].token);
-        if (this.data.kickedTokens.length > MAX_KICKED_TOKENS) this.data.kickedTokens.shift();
-      }
-      delete this.data.players[msg.playerId];
-      delete this.data.lastActiveAt[msg.playerId];
-      return [...out, ...this.broadcastRoomState()];
-    }
-
+  private static readonly ROUTES: Routes = {
+    attachScreen: { auth: "any", run: (r, c, m) => r.onAttachScreen(c, m) },
+    joinRoom: { auth: "any", run: (r, c, m) => r.onJoinRoom(c, m) },
+    setIdentity: { auth: "player", limit: UI_ACTION_LIMIT, run: (r, c, m) => r.onSetIdentity(c, m) },
+    lobbyNav: { auth: "host", modes: ["lobby"], run: (r, _c, m) => r.onLobbyNav(m) },
+    lobbyFocus: { auth: "host", modes: ["lobby"], run: (r, _c, m) => r.onLobbyFocus(m) },
+    lobbyConfirm: { auth: "host", modes: ["lobby"], run: (r, c, m) => r.onLobbyConfirm(c, m) },
+    returnToLobby: { auth: "host", run: (r) => r.onReturnToLobby() },
+    transferHost: { auth: "host", run: (r, _c, m) => r.onTransferHost(m) },
+    rematch: { auth: "host", modes: ["in-game"], run: (r, c) => r.onRematch(c) },
+    inputLegend: { auth: "host", run: (r, c, m) => r.onInputLegend(c, m) },
+    setShowDebugGames: { auth: "screen-or-host", run: (r, _c, m) => r.onSetShowDebugGames(m) },
+    kickPlayer: { auth: "screen-or-host", run: (r, c, m) => r.onKickPlayer(c, m) },
     // Its only job, resetting the idle clock, is done in handleMessage for every counted message.
     // Limited anyway: a real phone sends one per ACTIVITY_HEARTBEAT_MS, and a flood should close.
-    if (msg.t === "activity") {
-      this.limited("activity", connId, now, UI_ACTION_LIMIT);
-      return [];
-    }
-
-    if (msg.t === "suggestGame") {
-      if (!conn?.playerId || this.data.mode !== "lobby") return [];
-      if (this.limited("suggestGame", connId, now, UI_ACTION_LIMIT)) return [];
-      if (!this.visibleGames().some((s) => s.id === msg.gameId)) return [];
-      if (!this.data.players[conn.playerId]) return [];
-      if (this.data.suggestions[conn.playerId] === msg.gameId) delete this.data.suggestions[conn.playerId];
-      else this.data.suggestions[conn.playerId] = msg.gameId;
-      return this.broadcastRoomState();
-    }
-
-    if (msg.t === "configStart") {
-      if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
-      if (this.data.mode !== "lobby") return [];
-      const summary = this.visibleGames()[this.data.cursorIndex];
-      if (!summary) return [];
-      // Refused here, before the settings screen: otherwise the host fills it in and Start then fails.
-      if (this.presentCount() < summary.minPlayers) return this.launchFailed(connId, this.tooFewMessage(summary, this.presentCount()));
-      const schema = this.catalog.settingsSchema(summary.id);
-      if (!schema) return this.launch(summary.id, undefined, connId, now);
-      this.data.mode = "configuring";
-      this.data.config = { gameId: summary.id, values: defaultConfigValues(schema) };
-      return this.broadcastRoomState();
-    }
-
-    if (msg.t === "configSet" || msg.t === "configConfirm" || msg.t === "configCancel") {
-      if (!conn?.playerId || this.data.hostId !== conn.playerId) return [];
-      if (this.data.mode !== "configuring" || !this.data.config) return [];
-      const cfg = this.data.config;
-      const schema = this.catalog.settingsSchema(cfg.gameId) ?? [];
-
-      if (msg.t === "configSet") {
-        const field = schema.find((f) => f.key === msg.field);
-        if (!field) return [];
-        // A choice only ever holds one of its own options: the game's setup() trusts that.
-        if (field.type === "choice" && !field.options?.some((o) => o.value === msg.value)) return [];
-        if (cfg.values[msg.field] === msg.value) return [];
-        cfg.values[msg.field] = msg.value;
-        return this.broadcastRoomState();
-      }
-      if (msg.t === "configConfirm") {
-        return this.launch(cfg.gameId, { ...cfg.values }, connId, now);
-      }
-      // configCancel
-      this.abandonLaunch();
-      this.data.mode = "lobby";
-      this.data.config = null;
-      return this.broadcastRoomState();
-    }
-
-    if (msg.t === "action") {
-      if (!conn?.playerId || this.data.mode !== "in-game" || !this.data.screenConnId) return [];
-      if (this.limited("action", connId, now, ACTION_LIMIT)) return [];
-      return [{ to: "conn", connId: this.data.screenConnId, msg: { t: "gameAction", playerId: conn.playerId, payload: msg.payload, now } }];
-    }
-
-    if (msg.t === "rtcSignal") {
-      // Pure forwarding by connId - the payload (SDP/ICE) is never parsed or stored here.
-      // Unknown first: a limiter entry for a connId the room never knew is never cleaned up.
-      if (!conn) return [];
-      if (this.limited("rtcSignal", connId, now, RTC_SIGNAL_LIMIT)) return [];
-      if (conn?.role === "screen") {
-        const targetConnId = msg.toPlayerId ? this.connIdForPlayer(msg.toPlayerId) : null;
-        if (!targetConnId) return [];
-        return [{ to: "conn", connId: targetConnId, msg: { t: "rtcSignal", data: msg.data } }];
-      }
-      if (!conn?.playerId || !this.data.screenConnId) return [];
-      return [{ to: "conn", connId: this.data.screenConnId, msg: { t: "rtcSignal", fromPlayerId: conn.playerId, data: msg.data } }];
-    }
-
-    if (msg.t === "gameStatePush") {
-      // The obvious forgery hole: only the room's own screen connection may push state, and
-      // only for the game currently in play - not a controller, and not a stale/superseded launch.
-      if (conn?.role !== "screen" || this.data.screenConnId !== connId) return [];
-      if (this.data.mode !== "in-game" || this.data.currentGameId !== msg.gameId) return [];
-      if (this.limited("gameStatePush", connId, now, GAME_STATE_PUSH_LIMIT)) return [];
-      // The sdk bridge caps state leaving a sandbox frame, but the relay cannot trust the socket
-      // to have gone through it: an over-cap blob would be persisted, replayed to every joiner
-      // and could fail the Durable Object's per-value storage limit.
-      // The private map is persisted and replayed beside the state, so it shares the one cap.
-      const bytes = jsonByteLength(msg.private ? { state: msg.state, private: msg.private } : msg.state);
-      if (bytes === null || bytes > MAX_STATE_BYTES) {
-        this.info(`dropped oversized state push gameId=${msg.gameId} bytes=${bytes ?? "unserializable"}`);
-        return [];
-      }
-      const pushed: LastGameState = msg.private
-        ? { gameId: msg.gameId, state: msg.state, private: msg.private }
-        : { gameId: msg.gameId, state: msg.state };
-      this.data.lastGameState = pushed;
-      // Noisy path: a real-time game pushes state at tickRateHz, so this stays off by default
-      // (state itself is never logged - only relay knows a push happened, never its shape).
-      this.debug(() => `state pushed gameId=${msg.gameId}`);
-      if (!pushed.private) return [{ to: "all", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
-      // One message per connection, so no socket ever carries another player's private entry.
-      return Object.entries(this.data.connections).map(([id, info]): Outbound => ({
-        to: "conn",
-        connId: id,
-        msg: gameStateFor(pushed, info.role === "controller" ? info.playerId : undefined),
-      }));
-    }
-
+    activity: { auth: "any", limit: UI_ACTION_LIMIT, run: () => [] },
+    suggestGame: { auth: "player", modes: ["lobby"], limit: UI_ACTION_LIMIT, run: (r, c, m) => r.onSuggestGame(c, m) },
+    configStart: { auth: "host", modes: ["lobby"], run: (r, c) => r.onConfigStart(c) },
+    configSet: { auth: "host", modes: ["configuring"], run: (r, _c, m) => r.onConfigSet(m) },
+    configConfirm: { auth: "host", modes: ["configuring"], run: (r, c) => r.onConfigConfirm(c) },
+    configCancel: { auth: "host", modes: ["configuring"], run: (r) => r.onConfigCancel() },
+    // action and gameStatePush count their hit inside the handler: each has a further precondition
+    // (a screen to forward to, the game in play) that must pass first, or a stale message would
+    // spend budget and could close a healthy connection.
+    action: { auth: "player", modes: ["in-game"], run: (r, c, m) => r.onAction(c, m) },
+    // Unknown first: a limiter entry for a connId the room never knew is never cleaned up.
+    rtcSignal: { auth: "attached", limit: RTC_SIGNAL_LIMIT, run: (r, c, m) => r.onRtcSignal(c, m) },
+    gameStatePush: { auth: "screen", modes: ["in-game"], run: (r, c, m) => r.onGameStatePush(c, m) },
     // Same trust boundary as gameStatePush: only the room's own screen, only for the game in play.
     // The staleness half matters more here than there - these arrive on a 4s delay, so without it
     // a timer from a dead game can yank the room out of the next one.
-    if (msg.t === "reportGameFailure" || msg.t === "returnFromFailure") {
-      if (conn?.role !== "screen" || this.data.screenConnId !== connId) return [];
-      if (this.data.mode !== "in-game" || this.data.currentGameId !== msg.gameId) return [];
-      if (msg.t === "reportGameFailure") {
-        this.info(`game failed gameId=${msg.gameId}`);
-        this.data.failedGameId = msg.gameId;
-        return [{ to: "all", msg: { t: "gameFailure", gameId: msg.gameId } }];
-      }
-      if (this.data.failedGameId !== msg.gameId) return [];
-      this.data.failedGameId = null;
-      this.data.lastGameState = null;
-      this.data.mode = "lobby";
-      this.data.currentGameId = null;
-      this.data.suggestions = {};
-      return this.broadcastRoomState();
-    }
+    reportGameFailure: { auth: "screen", modes: ["in-game"], run: (r, _c, m) => r.onReportGameFailure(m) },
+    returnFromFailure: { auth: "screen", modes: ["in-game"], run: (r, _c, m) => r.onReturnFromFailure(m) },
+  };
 
-    return [];
+  private onAttachScreen({ connId, conn }: Ctx, msg: MsgOf<"attachScreen">): Outbound[] {
+    // A joined controller must not be able to flip its own connId into the screen role.
+    if (conn?.playerId) return [{ to: "conn", connId, msg: { t: "error", code: "already_joined", message: "Connection already joined as a player" } }];
+    // Mint on first attach (mirrors join()'s token); after that only the holder may (re)attach.
+    let screenToken = this.data.screenToken;
+    if (screenToken) {
+      if (!msg.token || !timingSafeEqual(msg.token, screenToken)) {
+        return [{ to: "conn", connId, msg: { t: "error", code: "invalid_screen_token", message: "Wrong or missing screen token" } }];
+      }
+    } else {
+      screenToken = this.tokens.next();
+      this.data.screenToken = screenToken;
+    }
+    if (this.data.screenConnId && this.data.screenConnId !== connId) this.forgetConn(this.data.screenConnId);
+    this.data.connections[connId] = { role: "screen" };
+    this.data.screenConnId = connId;
+    if (msg.showDebugGames !== undefined) this.setShowDebugGames(msg.showDebugGames);
+    return [
+      { to: "conn", connId, msg: { t: "roomCreated", code: this.data.code, screenToken } },
+      ...this.broadcastRoomState(),
+    ];
+  }
+
+  private onJoinRoom({ connId, conn, now }: Ctx, msg: MsgOf<"joinRoom">): Outbound[] {
+    // A socket already holding a player slot cannot mint another one - the actual flood fix,
+    // not a rate limit (a limiter only slows an unbounded resource, never bounds it).
+    if (conn?.playerId) return [{ to: "conn", connId, msg: { t: "error", code: "already_joined", message: "Connection already joined" } }];
+    const result = this.join({ name: msg.name, colorId: msg.colorId, avatarId: msg.avatarId }, msg.token, now);
+    if (!result.ok) return [{ to: "conn", connId, msg: { t: "error", code: result.code, message: result.message } }];
+    this.info(`${result.via === "reconnect" ? "reconnected" : "joined"} playerId=${result.playerId}`);
+    this.touch(result.playerId, now);
+    // A reconnect usually beats the server noticing the old socket died. Forgetting it now is
+    // what stops its late close from marking the player gone, and stops it acting as them.
+    // The old socket is told, since it can still be live: a second tab sharing the token.
+    const replaced: Outbound[] = [];
+    if (result.via === "reconnect") {
+      for (const [other, info] of Object.entries(this.data.connections)) {
+        if (info.playerId !== result.playerId) continue;
+        replaced.push({ to: "conn", connId: other, msg: { t: "error", code: "replaced", message: "You joined from another tab or device." } });
+        this.forgetConn(other);
+      }
+    }
+    this.data.connections[connId] = { role: "controller", playerId: result.playerId };
+    const out: Outbound[] = [
+      ...replaced,
+      { to: "conn", connId, msg: { t: "joined", playerId: result.playerId, token: result.token } },
+      ...this.broadcastRoomState(),
+    ];
+    const cached = this.data.lastGameState;
+    if (this.data.mode === "in-game" && cached) {
+      out.push({ to: "conn", connId, msg: gameStateFor(cached, result.playerId) });
+    }
+    return out;
+  }
+
+  private onSetIdentity({ playerId }: Ctx, msg: MsgOf<"setIdentity">): Outbound[] {
+    const p = this.data.players[playerId!];
+    if (p) { p.name = msg.name; p.colorId = msg.colorId; p.avatarId = msg.avatarId; }
+    return this.broadcastRoomState();
+  }
+
+  private onLobbyNav(msg: MsgOf<"lobbyNav">): Outbound[] {
+    this.moveCursor(msg.dir, this.visibleGames().length);
+    return this.broadcastRoomState();
+  }
+
+  private onLobbyFocus(msg: MsgOf<"lobbyFocus">): Outbound[] {
+    this.focusCursor(msg.index, this.visibleGames().length);
+    return this.broadcastRoomState();
+  }
+
+  private onLobbyConfirm({ connId, now }: Ctx, msg: MsgOf<"lobbyConfirm">): Promise<Outbound[]> | Outbound[] {
+    const summary = this.visibleGames()[this.data.cursorIndex];
+    if (!summary) return this.replyFailed(connId, "That game is not available.");
+    return this.launch(summary.id, msg.options, connId, now);
+  }
+
+  private onReturnToLobby(): Outbound[] {
+    this.abandonLaunch();
+    this.info(`game finished gameId=${this.data.currentGameId}`);
+    this.data.lastGameState = null;
+    this.data.failedGameId = null;
+    this.data.mode = "lobby";
+    this.data.currentGameId = null;
+    this.data.suggestions = {};
+    return this.broadcastRoomState();
+  }
+
+  private onTransferHost(msg: MsgOf<"transferHost">): Outbound[] {
+    const target = this.data.players[msg.toPlayerId];
+    if (!target?.connected) return [];
+    this.abandonLaunch();
+    this.data.hostId = msg.toPlayerId;
+    this.data.inputLegend = null;
+    // Handing the remote on is a choice: a dropped host coming back must not undo it.
+    this.data.hostReclaim = null;
+    return this.broadcastRoomState();
+  }
+
+  private onRematch({ connId, now }: Ctx): Promise<Outbound[]> | Outbound[] {
+    if (!this.data.currentGameId) return [];
+    if (now - this.lastLaunchAt < REMATCH_COOLDOWN_MS) return [];
+    const summary = this.catalog.summaries.find((s) => s.id === this.data.currentGameId);
+    if (!summary) return [];
+    return this.launch(summary.id, this.data.lastOptions, connId, now);
+  }
+
+  private onInputLegend({ playerId }: Ctx, msg: MsgOf<"inputLegend">): Outbound[] {
+    const next = msg.entries.length ? { playerId: playerId!, entries: msg.entries } : null;
+    if (JSON.stringify(next) === JSON.stringify(this.data.inputLegend)) return [];
+    this.data.inputLegend = next;
+    return this.broadcastRoomState();
+  }
+
+  private onSetShowDebugGames(msg: MsgOf<"setShowDebugGames">): Outbound[] {
+    if (msg.on === this.data.showDebugGames) return [];
+    this.setShowDebugGames(msg.on);
+    return this.broadcastRoomState();
+  }
+
+  private onKickPlayer({ playerId, now }: Ctx, msg: MsgOf<"kickPlayer">): Outbound[] {
+    if (msg.playerId === playerId) return [];
+    // Any record counts, a phone that already dropped included: the host asked for them gone, and
+    // a record left behind keeps them in the roster, the scores and the turn order.
+    if (!this.data.players[msg.playerId]) return [];
+    const wasOnline = Object.values(this.data.connections).some((info) => info.playerId === msg.playerId);
+    const out = this.removePlayer(msg.playerId, "kicked", "The host removed you from the room. You can join again with the same code.", now);
+    // The record goes, token with it: a phone still holding that token joins as a new player
+    // instead of silently taking the seat back. Idle removal keeps the record on purpose.
+    // Only an offline phone's token is remembered: an online one was just told, and refusing its
+    // rejoin with the same message a second time would cost it a wasted attempt.
+    if (!wasOnline) {
+      this.data.kickedTokens.push(this.data.players[msg.playerId].token);
+      if (this.data.kickedTokens.length > MAX_KICKED_TOKENS) this.data.kickedTokens.shift();
+    }
+    delete this.data.players[msg.playerId];
+    delete this.data.lastActiveAt[msg.playerId];
+    return [...out, ...this.broadcastRoomState()];
+  }
+
+  private onSuggestGame({ playerId }: Ctx, msg: MsgOf<"suggestGame">): Outbound[] {
+    if (!this.visibleGames().some((s) => s.id === msg.gameId)) return [];
+    if (!this.data.players[playerId!]) return [];
+    if (this.data.suggestions[playerId!] === msg.gameId) delete this.data.suggestions[playerId!];
+    else this.data.suggestions[playerId!] = msg.gameId;
+    return this.broadcastRoomState();
+  }
+
+  private onConfigStart({ connId, now }: Ctx): Promise<Outbound[]> | Outbound[] {
+    const summary = this.visibleGames()[this.data.cursorIndex];
+    if (!summary) return [];
+    // Refused here, before the settings screen: otherwise the host fills it in and Start then fails.
+    if (this.presentCount() < summary.minPlayers) return this.launchFailed(connId, this.tooFewMessage(summary, this.presentCount()));
+    const schema = this.catalog.settingsSchema(summary.id);
+    if (!schema) return this.launch(summary.id, undefined, connId, now);
+    this.data.mode = "configuring";
+    this.data.config = { gameId: summary.id, values: defaultConfigValues(schema) };
+    return this.broadcastRoomState();
+  }
+
+  private onConfigSet(msg: MsgOf<"configSet">): Outbound[] {
+    const cfg = this.data.config;
+    if (!cfg) return [];
+    const field = (this.catalog.settingsSchema(cfg.gameId) ?? []).find((f) => f.key === msg.field);
+    if (!field) return [];
+    // A choice only ever holds one of its own options: the game's setup() trusts that.
+    if (field.type === "choice" && !field.options?.some((o) => o.value === msg.value)) return [];
+    if (cfg.values[msg.field] === msg.value) return [];
+    cfg.values[msg.field] = msg.value;
+    return this.broadcastRoomState();
+  }
+
+  private onConfigConfirm({ connId, now }: Ctx): Promise<Outbound[]> | Outbound[] {
+    const cfg = this.data.config;
+    if (!cfg) return [];
+    return this.launch(cfg.gameId, { ...cfg.values }, connId, now);
+  }
+
+  private onConfigCancel(): Outbound[] {
+    if (!this.data.config) return [];
+    this.abandonLaunch();
+    this.data.mode = "lobby";
+    this.data.config = null;
+    return this.broadcastRoomState();
+  }
+
+  private onAction({ connId, playerId, now }: Ctx, msg: MsgOf<"action">): Outbound[] {
+    if (!this.data.screenConnId) return [];
+    if (this.limited("action", connId, now, ACTION_LIMIT)) return [];
+    return [{ to: "conn", connId: this.data.screenConnId, msg: { t: "gameAction", playerId: playerId!, payload: msg.payload, now } }];
+  }
+
+  private onRtcSignal({ conn, playerId }: Ctx, msg: MsgOf<"rtcSignal">): Outbound[] {
+    // Pure forwarding by connId - the payload (SDP/ICE) is never parsed or stored here.
+    if (conn?.role === "screen") {
+      const targetConnId = msg.toPlayerId ? this.connIdForPlayer(msg.toPlayerId) : null;
+      if (!targetConnId) return [];
+      return [{ to: "conn", connId: targetConnId, msg: { t: "rtcSignal", data: msg.data } }];
+    }
+    if (!playerId || !this.data.screenConnId) return [];
+    return [{ to: "conn", connId: this.data.screenConnId, msg: { t: "rtcSignal", fromPlayerId: playerId, data: msg.data } }];
+  }
+
+  private onGameStatePush({ connId, now }: Ctx, msg: MsgOf<"gameStatePush">): Outbound[] {
+    // The obvious forgery hole: only the room's own screen connection may push state (the route's
+    // auth), and only for the game currently in play - not a stale/superseded launch.
+    if (this.data.currentGameId !== msg.gameId) return [];
+    if (this.limited("gameStatePush", connId, now, GAME_STATE_PUSH_LIMIT)) return [];
+    // The sdk bridge caps state leaving a sandbox frame, but the relay cannot trust the socket
+    // to have gone through it: an over-cap blob would be persisted, replayed to every joiner
+    // and could fail the Durable Object's per-value storage limit.
+    // The private map is persisted and replayed beside the state, so it shares the one cap.
+    const bytes = jsonByteLength(msg.private ? { state: msg.state, private: msg.private } : msg.state);
+    if (bytes === null || bytes > MAX_STATE_BYTES) {
+      this.info(`dropped oversized state push gameId=${msg.gameId} bytes=${bytes ?? "unserializable"}`);
+      return [];
+    }
+    const pushed: LastGameState = msg.private
+      ? { gameId: msg.gameId, state: msg.state, private: msg.private }
+      : { gameId: msg.gameId, state: msg.state };
+    this.data.lastGameState = pushed;
+    // Noisy path: a real-time game pushes state at tickRateHz, so this stays off by default
+    // (state itself is never logged - only relay knows a push happened, never its shape).
+    this.debug(() => `state pushed gameId=${msg.gameId}`);
+    if (!pushed.private) return [{ to: "all", msg: { t: "gameState", gameId: msg.gameId, state: msg.state } }];
+    // One message per connection, so no socket ever carries another player's private entry.
+    return Object.entries(this.data.connections).map(([id, info]): Outbound => ({
+      to: "conn",
+      connId: id,
+      msg: gameStateFor(pushed, info.role === "controller" ? info.playerId : undefined),
+    }));
+  }
+
+  private onReportGameFailure(msg: MsgOf<"reportGameFailure">): Outbound[] {
+    if (this.data.currentGameId !== msg.gameId) return [];
+    this.info(`game failed gameId=${msg.gameId}`);
+    this.data.failedGameId = msg.gameId;
+    return [{ to: "all", msg: { t: "gameFailure", gameId: msg.gameId } }];
+  }
+
+  private onReturnFromFailure(msg: MsgOf<"returnFromFailure">): Outbound[] {
+    if (this.data.currentGameId !== msg.gameId) return [];
+    if (this.data.failedGameId !== msg.gameId) return [];
+    this.data.failedGameId = null;
+    this.data.lastGameState = null;
+    this.data.mode = "lobby";
+    this.data.currentGameId = null;
+    this.data.suggestions = {};
+    return this.broadcastRoomState();
   }
 
   handleDisconnect(connId: string, now: number): Outbound[] {
