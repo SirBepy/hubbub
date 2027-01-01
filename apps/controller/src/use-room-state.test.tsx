@@ -249,9 +249,33 @@ describe("useRoomState reconnect", () => {
       expect(result.current.configError).toBe("");
     });
 
-    it("a rematch refusal clears once the game pushes a state again", async () => {
-      const { result, t } = await refused("in-game");
+    it("a refused rematch survives same-round gameState pushes", async () => {
+      const { useRoomState } = await import("./use-room-state");
+      const { result } = renderHook(() => useRoomState("ABCD", { name: "Ann", colorId: 1, avatarId: "bear" }));
+      await act(async () => {
+        await result.current.join();
+      });
+      const t = harness.last!;
+      act(() => t.emit(state("in-game", [person("a")])));
       act(() => t.emit({ t: "gameState", gameId: "g", state: { n: 1 } }));
+      act(() => t.emit({ t: "error", code: "setup_failed", message: "Alpha needs at least 3 players; 1 is here." }));
+      act(() => t.emit({ t: "gameState", gameId: "g", state: { n: 2 } }));
+      act(() => t.emit({ t: "gameState", gameId: "g", state: { n: 3 } }));
+      expect(result.current.configError).not.toBe("");
+    });
+
+    it("a refusal clears when the host presses rematch again, from any surface, and a new refusal shows", async () => {
+      const { result, t } = await refused("in-game");
+      act(() => t.send({ t: "rematch" }));
+      expect(result.current.configError).toBe("");
+      expect(t.sent.at(-1)).toEqual({ t: "rematch" });
+      act(() => t.emit({ t: "error", code: "setup_failed", message: "Still too few." }));
+      expect(result.current.configError).toBe("Still too few.");
+    });
+
+    it("a refusal clears when a different game's state arrives", async () => {
+      const { result, t } = await refused("in-game");
+      act(() => t.emit({ t: "gameState", gameId: "other", state: { n: 1 } }));
       expect(result.current.configError).toBe("");
     });
   });

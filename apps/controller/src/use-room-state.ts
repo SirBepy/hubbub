@@ -73,6 +73,14 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
       onTierChange: setTier,
     });
     transportRef.current = t;
+    // A rematch press is how a refusal goes stale when the head count and game did not change.
+    // Rematch is sent from three places (the result screen, a game's own button through the
+    // platform provider, the sandbox frame), so the one choke point is the transport itself.
+    const sendOnWire = t.send.bind(t);
+    t.send = (msg) => {
+      if (msg.t === "rematch") setConfigError("");
+      sendOnWire(msg);
+    };
     try {
       await t.connect();
     } catch {
@@ -122,11 +130,13 @@ export function useRoomState(code: string, identity: Identity | null, initialCod
         if (gameIdRef.current !== msg.gameId) {
           gameIdRef.current = msg.gameId;
           setGameResult(null);
+          // A different game is a different room of play: the refusal belonged to the last one.
+          setConfigError("");
         }
         setGame({ gameId: msg.gameId, state: msg.state, private: msg.private });
-        // A rematch the relay refused leaves the room in-game; the next state is the proof a later
-        // rematch went through, so the old refusal must not outlive it.
-        setConfigError("");
+        // A refused rematch leaves the room in-game on the same game, and a game may push state
+        // at any cadence while its result screen is up (timers, animations), so a push is no proof
+        // a later rematch went through. The next rematch press clears it instead (see below).
       } else if (msg.t === "gameFailure") {
         setFailedGameId(msg.gameId);
       } else if (msg.t === "error") {
