@@ -103,6 +103,10 @@ export function connectSandbox(opts: BridgeOptions): SandboxBridge {
       clearTimeout(readyTimer);
       sendMuted();
       unsubscribeSfx = sfx.subscribe(sendMuted);
+      // Taps inside a phone's frame never reach the controller page, so its idle clock would run
+      // out on a player who is busy in the game. Only this shell asks, so an older shell is never
+      // sent a `touched` it would treat as a broken frame.
+      if (role === "controller") channel.port1.postMessage({ t: "watchTouch" } satisfies ShellToFrame);
     }
     onMessage(parsed.data);
   };

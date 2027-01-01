@@ -89,6 +89,11 @@ export const ShellToFrameSchema = z.discriminatedUnion("t", [
     volume: z.number().min(0).max(1).optional(),
     unlocked: z.boolean().optional(),
   }),
+  // Controller-role only: "this shell understands `touched`, start reporting taps". A frame never
+  // sends `touched` unprompted, because a shell built before that message existed (the Android
+  // app's bundle is frozen at install time) fails closed on a message it cannot parse and would
+  // tear the game down. An older frame bundle drops this unknown message and reports nothing.
+  z.object({ t: z.literal("watchTouch") }),
 ]);
 export type ShellToFrame = z.infer<typeof ShellToFrameSchema>;
 
@@ -107,6 +112,10 @@ export const FrameToShellSchema = z.discriminatedUnion("t", [
   // enum: the shell acts on these, so a frame cannot invent new ones.
   z.object({ t: z.literal("platform"), action: z.enum(["rematch", "returnToLobby"]) }),
   z.object({ t: z.literal("error"), message: z.string().max(500) }),
+  // Someone touched or pressed a key inside the frame. Carries nothing: the shell only learns that
+  // this phone is in use, and resets this phone's own idle clock. Sent at most once per
+  // ACTIVITY_HEARTBEAT_MS, and only after the shell's `watchTouch`.
+  z.object({ t: z.literal("touched") }),
 ]);
 export type FrameToShell = z.infer<typeof FrameToShellSchema>;
 

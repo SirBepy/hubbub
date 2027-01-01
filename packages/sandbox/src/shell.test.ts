@@ -282,6 +282,39 @@ describe("connectSandbox", () => {
     bridge.close();
   });
 
+  it("asks a controller frame, and only a controller frame, to report taps once it is ready", async () => {
+    const asked = async (role: "screen" | "controller") => {
+      const { iframe, posted, fire } = fakeIframe();
+      const bridge = connectSandbox({ iframe, role, players: [], onMessage: vi.fn(), onError: vi.fn() });
+      fire();
+      const framePort = posted[0]!.ports[0]!;
+      const received: { t: string }[] = [];
+      framePort.onmessage = (event: MessageEvent) => received.push(event.data);
+      framePort.postMessage({ t: "ready" });
+      await until(() => received.length >= 1);
+      await new Promise((r) => setTimeout(r, 30));
+      bridge.close();
+      return received.map((m) => m.t);
+    };
+    expect(await asked("controller")).toEqual(["audio", "watchTouch"]);
+    expect(await asked("screen")).toEqual(["audio"]);
+  });
+
+  it("hands a touched report from the frame to the caller as it is, with no payload to smuggle", async () => {
+    const { iframe, posted, fire } = fakeIframe();
+    const onMessage = vi.fn();
+    const onError = vi.fn();
+    const bridge = connectSandbox({ iframe, role: "controller", players: [], onMessage, onError });
+    fire();
+    const framePort = posted[0]!.ports[0]!;
+    framePort.postMessage({ t: "touched" });
+    framePort.postMessage({ t: "touched", extra: "x".repeat(50) });
+    await until(() => onMessage.mock.calls.length >= 2);
+    expect(onMessage.mock.calls.map((c) => c[0])).toEqual([{ t: "touched" }, { t: "touched" }]);
+    expect(onError).not.toHaveBeenCalled();
+    bridge.close();
+  });
+
   it("mirrors volume into the frame, which has its own engine and cannot share it by reference", async () => {
     const { iframe, posted, fire } = fakeIframe();
     const bridge = connectSandbox({ iframe, role: "screen", players: [], onMessage: vi.fn(), onError: vi.fn() });

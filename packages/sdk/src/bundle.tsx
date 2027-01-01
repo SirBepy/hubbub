@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { GameInstance, privateStatesOf, publicStateOf } from "./runtime.js";
 import { ShellToFrameSchema, type FrameToShell, type GameBundle } from "./bridge.js";
 import { PlatformProvider } from "./platform.js";
+import { reportTouches } from "./touch-report.js";
 import { sfx } from "./sfx.js";
 import type { DisplayPlayer, GameLogic, GameResult } from "./types.js";
 
@@ -55,6 +56,7 @@ export function defineGameBundle<State, Action, Public = State, Private = unknow
       }
 
       let isHost = false;
+      let stopTouchReports: (() => void) | null = null;
 
       function renderController() {
         if (publicState === null) return;
@@ -104,7 +106,11 @@ export function defineGameBundle<State, Action, Public = State, Private = unknow
         }
 
         if (role === "controller") {
-          if (msg.t === "state") {
+          if (msg.t === "watchTouch") {
+            // A tap in this document never reaches the shell's own page, so the shell's idle clock
+            // only hears about it if the frame says so. Asked for once; repeats change nothing.
+            stopTouchReports ??= reportTouches(window, () => post({ t: "touched" }));
+          } else if (msg.t === "state") {
             publicState = msg.state as Public;
             privateState = msg.private as Private | undefined;
             playerId = msg.playerId;

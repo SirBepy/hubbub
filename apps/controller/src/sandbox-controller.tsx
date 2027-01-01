@@ -66,6 +66,9 @@ export function SandboxController({
         // result its own copy of the logic derived from the state it was given.
         if (msg.t === "action") transport.send({ t: "action", payload: msg.action });
         else if (msg.t === "result") onResult(msg.result);
+        // A tap inside the frame never reaches this page's own activity listener. The transport
+        // drops all but one beat per ACTIVITY_HEARTBEAT_MS, so a frame that floods these is harmless.
+        else if (msg.t === "touched") transport.send({ t: "activity" });
         // The frame is untrusted: only the host's phone forwards, and the relay gates it again.
         else if (msg.t === "platform" && isHost) transport.send({ t: msg.action });
       }}
