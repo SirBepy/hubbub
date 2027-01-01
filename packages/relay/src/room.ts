@@ -1,4 +1,4 @@
-import { IDLE_KICK_MS, MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, countsAsActivity, jsonByteLength, type Identity } from "@hubbub/protocol";
+import { IDLE_KICK_MS, MAX_BLOB_BYTES, MAX_STATE_BYTES, ROOM_MAX_PLAYERS, ROOM_MAX_PLAYER_RECORDS, countsAsActivity, jsonByteLength, type Identity } from "@hubbub/protocol";
 import { ACTION_LIMIT, hit, type RateLimitConfig } from "@hubbub/protocol/rate-limit";
 import { noopLogger, type RelayLogger } from "./log.js";
 import type {
@@ -21,6 +21,13 @@ const RTC_SIGNAL_LIMIT: RateLimitConfig = { max: 60, windowMs: 1_000 };
 // Music Guesser's setup makes a few dozen sequential Deezer fetches, a couple of seconds on a
 // good day; past this the upstream is not coming back and the host should get to try again.
 export const SETUP_TIMEOUT_MS = 20_000;
+// A game's `serve` hook is one upstream lookup (a fresh Deezer link): longer than that is a dead
+// upstream, and the TV is better off saying "unavailable" than waiting on it.
+export const GAME_CALL_TIMEOUT_MS = 10_000;
+// Each call is a request the relay makes to a third party on a room's behalf, so both the rate and
+// the number outstanding are bounded. A real clip failure is one call per round.
+const GAME_CALL_LIMIT: RateLimitConfig = { max: 10, windowMs: 10_000 };
+const MAX_GAME_CALLS_IN_FLIGHT = 4;
 // Host-only messages each broadcast a full roomState to every connection, and "host" is only the
 // oldest connected player, so anyone holding the code can end up with it. One budget shared by
 // every host-gated type (see Room.hostBudgeted), counted before the host check so a non-host
@@ -495,6 +502,8 @@ export class Room {
     // a timer from a dead game can yank the room out of the next one.
     reportGameFailure: { auth: "screen", modes: ["in-game"], run: (r, _c, m) => r.onReportGameFailure(m) },
     returnFromFailure: { auth: "screen", modes: ["in-game"], run: (r, _c, m) => r.onReturnFromFailure(m) },
+    // Counts its hit inside the handler, for the same reason as gameStatePush.
+    gameCall: { auth: "screen", modes: ["in-game"], run: (r, c, m) => r.onGameCall(c, m) },
   };
 
   private onAttachScreen({ connId, conn }: Ctx, msg: MsgOf<"attachScreen">): Outbound[] {
@@ -730,6 +739,44 @@ export class Room {
       info.role === "controller" ? [{ to: "conn", connId: id, msg: gameStateFor(pushed, info.playerId) }] : []);
   }
 
+  /** Runs the game's own `serve` hook for the TV and replies to that connection alone. The answer is
+   * capped like any other client-bound blob, and a hook that throws, hangs or is missing is "no
+   * answer", never an error the room has to carry. */
+  private async onGameCall({ connId, now }: Ctx, msg: MsgOf<"gameCall">): Promise<Outbound[]> {
+    const reply = (ok: boolean, result?: unknown): Outbound[] => [
+      { to: "conn", connId, msg: ok ? { t: "gameCallResult", callId: msg.callId, ok, result } : { t: "gameCallResult", callId: msg.callId, ok } },
+    ];
+    // Refused calls are answered "no" rather than dropped, so the TV does not wait out its own timeout.
+    if (this.limited("gameCall", connId, now, GAME_CALL_LIMIT)) return reply(false);
+    if (this.data.currentGameId !== msg.gameId) return reply(false);
+    const { serve } = this.catalog;
+    if (!serve || this.gameCallsInFlight >= MAX_GAME_CALLS_IN_FLIGHT) return reply(false);
+    this.gameCallsInFlight++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timed out")), GAME_CALL_TIMEOUT_MS);
+      });
+      // The slot frees when the hook itself settles, not when we stop waiting: a hook that hangs
+      // still holds an upstream request, so giving up on it must not let another one start.
+      const running = Promise.resolve().then(() => serve.call(this.catalog, msg.gameId, msg.request));
+      const release = () => void this.gameCallsInFlight--;
+      running.then(release, release);
+      const result = await Promise.race([running, timeout]);
+      const bytes = jsonByteLength(result);
+      if (bytes === null || bytes > MAX_BLOB_BYTES) {
+        this.info(`game call answer dropped gameId=${msg.gameId} bytes=${bytes ?? "unserializable"}`);
+        return reply(false);
+      }
+      return reply(true, result);
+    } catch (err) {
+      this.info(`game call failed gameId=${msg.gameId} reason=${err instanceof Error ? err.message : "unknown"}`);
+      return reply(false);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
   private onReportGameFailure(msg: MsgOf<"reportGameFailure">): Outbound[] {
     if (this.data.currentGameId !== msg.gameId) return [];
     this.info(`game failed gameId=${msg.gameId}`);
@@ -812,6 +859,8 @@ export class Room {
   // bumps the epoch, so the attempt's own result is discarded when setup finally settles.
   private launchEpoch = 0;
   private launchInFlight: number | null = null;
+  // Not persisted: a call cannot outlive the instance that is awaiting it.
+  private gameCallsInFlight = 0;
   private lastLaunchAt = Number.NEGATIVE_INFINITY;
 
   // Epochs the host walked away from on purpose (return to lobby). Such a launch ends without the

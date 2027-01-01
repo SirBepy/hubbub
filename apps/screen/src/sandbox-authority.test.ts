@@ -10,7 +10,7 @@ function fakeBridge() {
 }
 
 function callbacks() {
-  return { onState: vi.fn(), onResult: vi.fn(), onFailure: vi.fn() };
+  return { onState: vi.fn(), onResult: vi.fn(), onFailure: vi.fn(), onCall: vi.fn(async (_gameId: string, _request: unknown) => ({})) };
 }
 
 const launches = (b: ReturnType<typeof fakeBridge>) =>
@@ -53,6 +53,21 @@ describe("createSandboxScreenAuthority", () => {
     authority.launch("whose-word", players, null, 0);
     authority.handle({ t: "state", state: { n: 1 }, private: { p1: ["volcano"] } });
     expect(cb.onState).toHaveBeenCalledWith("whose-word", { n: 1 }, { p1: ["volcano"] });
+  });
+
+  // The frame has no network, so its `call` is the shell's to relay, tagged with the game that asked.
+  it("relays a frame's call to the screen's callbacks with the launched game's id and answers it", async () => {
+    const cb = callbacks();
+    cb.onCall.mockResolvedValue({ preview: "https://cdnt-preview.dzcdn.net/x.mp3" });
+    const authority = createSandboxScreenAuthority(cb);
+    const bridge = fakeBridge();
+    authority.attach(bridge);
+    authority.launch("music-guesser", players, null, 0);
+    authority.handle({ t: "call", id: "7", request: { trackId: 3 } });
+    expect(cb.onCall).toHaveBeenCalledWith("music-guesser", { trackId: 3 });
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith({ t: "callResult", id: "7", ok: true, result: { preview: "https://cdnt-preview.dzcdn.net/x.mp3" } }),
+    );
   });
 
   // A rematch keeps the room in-game, so no reset() runs, but the end-of-round screen has

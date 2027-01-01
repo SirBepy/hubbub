@@ -29,6 +29,7 @@ export function createSandboxScreenAuthority(cb: AuthorityCallbacks): SandboxScr
       onState: (state: unknown, priv?: Record<string, unknown>) => cb.onState(id, state, priv),
       onResult: cb.onResult,
       onError: cb.onFailure,
+      onCall: (request: unknown) => cb.onCall(id, request),
     };
   }
 

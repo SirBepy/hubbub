@@ -130,6 +130,11 @@ export const ClientMessageSchema = z.discriminatedUnion("t", [
   // overlay has been read and is the beat that actually returns the room to the lobby.
   z.object({ t: z.literal("reportGameFailure"), gameId: ClientId }),
   z.object({ t: z.literal("returnFromFailure"), gameId: ClientId }),
+  // Screen -> Server: ask the running game's own server-side code (GameLogic.serve) a question only
+  // the server can answer, e.g. a fresh signed media link from an API that sends no CORS header. A
+  // sandboxed frame cannot reach the network, so this is its one way out. The relay answers with a
+  // gameCallResult carrying the same callId.
+  z.object({ t: z.literal("gameCall"), callId: ClientId, gameId: ClientId, request: ClientBlob.optional() }),
   // Pre-game config phase (host-only, server-enforced) - the host's phone lists every field with
   // its own control, the TV shows a read-only summary. Schema-less games never see these; their
   // lobbyConfirm path is untouched above.
@@ -186,6 +191,9 @@ export const ServerMessageSchema = z.discriminatedUnion("t", [
   // Broadcast: this game is over and not coming back. Carries no reason - the room does not need
   // a diagnosis, and a message authored inside an untrusted bundle must never reach every phone.
   z.object({ t: z.literal("gameFailure"), gameId: z.string() }),
+  // Server -> screen only: the answer to one gameCall. `ok` false means the game had no answer (no
+  // serve hook, it threw, timed out or returned something too big); `result` is then absent.
+  z.object({ t: z.literal("gameCallResult"), callId: z.string(), ok: z.boolean(), result: z.unknown().optional() }),
   z.object({ t: z.literal("error"), code: z.string(), message: z.string() }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;

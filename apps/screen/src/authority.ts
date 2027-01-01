@@ -19,4 +19,7 @@ export interface AuthorityCallbacks {
   /** Null while still playing. Derived from the logic directly, or reported by the frame. */
   onResult(result: GameResult | null): void;
   onFailure(reason: string): void;
+  /** A question from the game's TV view for its server hook (`callServer`), answered by the relay.
+   * Rejects when there is no answer. */
+  onCall(gameId: string, request: unknown): Promise<unknown>;
 }

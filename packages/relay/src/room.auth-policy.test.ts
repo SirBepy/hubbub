@@ -138,6 +138,8 @@ describe("auth policy: screen", () => {
   const SCREEN: [string, () => ClientMessage][] = [
     ["gameStatePush", () => ({ t: "gameStatePush", gameId: "plain", state: { n: 1 } })],
     ["reportGameFailure", () => ({ t: "reportGameFailure", gameId: "plain" })],
+    // This catalog has no serve hook, so the screen's reply is "no answer": still a reply.
+    ["gameCall", () => ({ t: "gameCall", callId: "c1", gameId: "plain", request: {} })],
   ];
   it.each(SCREEN)("%s from the room's screen acts", async (_t, build) => {
     expect((await send("in-game", "s", build)).out).not.toEqual([]);

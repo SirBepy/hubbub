@@ -3,6 +3,7 @@ import type { WebRtcClientTransport } from "@hubbub/protocol/webrtc";
 import { createStateCoalescer, type GameResult, type StateCoalescer } from "@hubbub/sdk";
 import { createSandboxScreenAuthority, type SandboxScreenAuthority } from "./sandbox-authority";
 import type { ScreenAuthority } from "./authority";
+import { createGameCalls, type GameCalls } from "./game-calls";
 
 declare const __HUBBUB_DEV_LOADER__: boolean;
 const DEV_LOADER = __HUBBUB_DEV_LOADER__;
@@ -30,6 +31,8 @@ export interface UseScreenAuthorityResult {
   /** Pushes the newest state to the relay again; for a socket that just reopened, which missed
    * every push made while it was down. Repeats what the game already produced, never advances it. */
   resendState: () => void;
+  /** Hands the relay's `gameCallResult` to the call waiting on it. */
+  settleCall: (callId: string, ok: boolean, result: unknown) => void;
 }
 
 /** Wraps whichever driver ends up running the game - direct or sandboxed - behind a queue so
@@ -43,6 +46,13 @@ export function useScreenAuthority(
   callbacks: UseScreenAuthorityCallbacks
 ): UseScreenAuthorityResult {
   const sandboxRef = useRef<SandboxScreenAuthority | null>(null);
+  const callsRef = useRef<GameCalls | null>(null);
+  callsRef.current ??= createGameCalls((msg) => {
+    const t = transportRef.current;
+    if (!t) return false;
+    t.send(msg);
+    return true;
+  });
   const reportFailureRef = useRef<() => void>(() => {});
   const pushesRef = useRef<StateCoalescer | null>(null);
 
@@ -106,6 +116,7 @@ export function useScreenAuthority(
         callbacks.onResult(result);
       },
       onFailure,
+      onCall: (gameId: string, request: unknown) => callsRef.current!.call(gameId, request),
     };
 
     if (DEV_LOADER) {
@@ -130,5 +141,6 @@ export function useScreenAuthority(
     sandboxRef,
     reportFailure: () => reportFailureRef.current(),
     resendState: () => pushesRef.current?.resend(),
+    settleCall: (callId, ok, result) => callsRef.current!.settle(callId, ok, result),
   };
 }

@@ -3,6 +3,7 @@ import { sfx } from "@hubbub/sdk/sfx";
 import type { DisplayPlayer, GameResult } from "@hubbub/sdk";
 import {
   BOOTSTRAP_TYPE,
+  callRequestWithinCap,
   FrameToShellSchema,
   stateWithinCap,
   type FrameToShell,
@@ -107,6 +108,8 @@ export function connectSandbox(opts: BridgeOptions): SandboxBridge {
       // out on a player who is busy in the game. Only this shell asks, so an older shell is never
       // sent a `touched` it would treat as a broken frame.
       if (role === "controller") channel.port1.postMessage({ t: "watchTouch" } satisfies ShellToFrame);
+      // Same ask-first rule for the TV view's server calls: only this shell can answer a `call`.
+      if (role === "screen") channel.port1.postMessage({ t: "callable" } satisfies ShellToFrame);
     }
     onMessage(parsed.data);
   };
@@ -144,6 +147,9 @@ export interface SandboxAuthorityCallbacks {
   onState(state: unknown, priv?: Record<string, unknown>): void;
   onResult(result: GameResult | null): void;
   onError(reason: string): void;
+  /** Answers a frame's question for the game's server hook, the frame having no network. Rejects
+   * when there is no answer. Absent means every call is answered "no". */
+  onCall?(request: unknown): Promise<unknown>;
 }
 
 export interface SandboxAuthority {
@@ -219,6 +225,11 @@ export function createSandboxAuthority(bridge: SandboxBridge, cb: SandboxAuthori
         if (resultIsKnown(msg.result)) cb.onResult(msg.result);
       } else if (msg.t === "error") {
         cb.onError(msg.message);
+      } else if (msg.t === "call") {
+        const { id } = msg;
+        const refuse = () => bridge.send({ t: "callResult", id, ok: false });
+        if (!cb.onCall || !callRequestWithinCap(msg.request)) return refuse();
+        cb.onCall(msg.request).then((result) => bridge.send({ t: "callResult", id, ok: true, result }), refuse);
       }
     },
     reset() {

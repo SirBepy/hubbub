@@ -12,6 +12,7 @@
     "./bridge": "./src/bridge.ts",
     "./bundle": "./src/bundle.tsx",
     "./sfx": "./src/sfx.ts",
+    "./server-call": "./src/server-call.ts",
     "./rng": "./src/rng.ts"
   },
   "scripts": { "typecheck": "tsc --noEmit" },

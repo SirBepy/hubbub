@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_STATE_BYTES, jsonByteLength } from "@hubbub/protocol";
+import { MAX_BLOB_BYTES, MAX_STATE_BYTES, jsonByteLength } from "@hubbub/protocol";
 import type { DisplayPlayer, GameLogic } from "./types.js";
 
 /** Bootstrap tag. The shell's one and only `postMessage(..., "*")` carries this plus the port,
@@ -94,6 +94,12 @@ export const ShellToFrameSchema = z.discriminatedUnion("t", [
   // app's bundle is frozen at install time) fails closed on a message it cannot parse and would
   // tear the game down. An older frame bundle drops this unknown message and reports nothing.
   z.object({ t: z.literal("watchTouch") }),
+  // Screen-role only: "this shell relays `call`s to the game's server hook". A frame sends none
+  // until it has heard this, for the same fail-closed reason as `watchTouch`: an older shell
+  // cannot parse a `call`, and it tears the game down on a message it cannot read.
+  z.object({ t: z.literal("callable") }),
+  // The answer to one `call`. `ok` false is "no answer"; `result` is then absent.
+  z.object({ t: z.literal("callResult"), id: z.string(), ok: z.boolean(), result: z.unknown().optional() }),
 ]);
 export type ShellToFrame = z.infer<typeof ShellToFrameSchema>;
 
@@ -116,6 +122,10 @@ export const FrameToShellSchema = z.discriminatedUnion("t", [
   // this phone is in use, and resets this phone's own idle clock. Sent at most once per
   // ACTIVITY_HEARTBEAT_MS, and only after the shell's `watchTouch`.
   z.object({ t: z.literal("touched") }),
+  // Screen-role only, and only after the shell's `callable`: a question for the game's `serve` hook
+  // in the relay (see server-call.ts). The frame has no network of its own. The shell caps the
+  // request's size and the relay's rate and in-flight limits bound how often it is asked.
+  z.object({ t: z.literal("call"), id: z.string().max(64), request: z.unknown() }),
 ]);
 export type FrameToShell = z.infer<typeof FrameToShellSchema>;
 
@@ -128,6 +138,12 @@ export function stateWithinCap(state: unknown): boolean {
   if (state === undefined) return false;
   const bytes = jsonByteLength(state);
   return bytes !== null && bytes <= MAX_STATE_BYTES;
+}
+
+/** The same cap the relay puts on any client blob, applied before a frame's `call` goes anywhere. */
+export function callRequestWithinCap(request: unknown): boolean {
+  const bytes = jsonByteLength(request);
+  return bytes !== null && bytes <= MAX_BLOB_BYTES;
 }
 
 /** Frame-document half of the bootstrap. Accepts the first message that came from the parent

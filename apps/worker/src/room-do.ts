@@ -21,7 +21,7 @@ export const GAME_STATE_COALESCE_MS = 5_000;
 // eviction loses here only makes an idle player's 3 minutes start up to this much earlier.
 export const ACTIVITY_COALESCE_MS = 30_000;
 // Pure forwards: handleMessage never touches this.data for these.
-const NO_PERSIST_TYPES = new Set(["action", "rtcSignal"]);
+const NO_PERSIST_TYPES = new Set(["action", "rtcSignal", "gameCall"]);
 
 interface ConnAttachment { connId: string; }
 

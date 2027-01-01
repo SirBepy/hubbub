@@ -1,4 +1,5 @@
 import { createGameAuthority, privateStatesOf, publicStateOf, type DisplayPlayer, type GameLogic } from "@hubbub/sdk";
+import { setServerCaller } from "@hubbub/sdk/server-call";
 import { loadGameScreen } from "./game";
 import type { AuthorityCallbacks, ScreenAuthority } from "./authority";
 
@@ -30,6 +31,9 @@ export function createDirectAuthority(cb: AuthorityCallbacks): ScreenAuthority {
       gameId = id;
       seated = players;
       logic = null;
+      // The game's view runs in this page, so it reaches the relay the way a sandboxed frame does
+      // through the shell: one code path, whichever loader is in use.
+      setServerCaller((request) => cb.onCall(id, request));
       const loading = loadGameScreen(id);
       if (!loading) {
         cb.onFailure(`No such game: ${id}`);
@@ -49,6 +53,7 @@ export function createDirectAuthority(cb: AuthorityCallbacks): ScreenAuthority {
     },
     reset: () => {
       inner.reset();
+      setServerCaller(null);
       logic = null;
       gameId = null;
     },

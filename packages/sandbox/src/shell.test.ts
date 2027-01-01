@@ -106,6 +106,50 @@ describe("state size cap (S6)", () => {
   });
 });
 
+describe("a frame's server calls", () => {
+  const authorityWith = (onCall?: (request: unknown) => Promise<unknown>) => {
+    const { bridge, sent } = recordingBridge();
+    const authority = createSandboxAuthority(bridge, { onState: vi.fn(), onResult: vi.fn(), onError: vi.fn(), onCall });
+    return { authority, sent };
+  };
+
+  it("hands the request to the host and answers the frame with the result, keyed by the call's id", async () => {
+    const onCall = vi.fn(async () => ({ preview: "p" }));
+    const { authority, sent } = authorityWith(onCall);
+    authority.handle({ t: "call", id: "a1", request: { trackId: 5 } });
+    expect(onCall).toHaveBeenCalledWith({ trackId: 5 });
+    await until(() => sent.length === 1);
+    expect(sent).toEqual([{ t: "callResult", id: "a1", ok: true, result: { preview: "p" } }]);
+  });
+
+  it("answers 'no' when the host has no answer", async () => {
+    const { authority, sent } = authorityWith(async () => {
+      throw new Error("relay said no");
+    });
+    authority.handle({ t: "call", id: "a2", request: {} });
+    await until(() => sent.length === 1);
+    expect(sent).toEqual([{ t: "callResult", id: "a2", ok: false }]);
+  });
+
+  it("answers 'no' at once, without asking the host, when it has no call handler or the request is over the cap", () => {
+    const onCall = vi.fn();
+    const none = authorityWith();
+    none.authority.handle({ t: "call", id: "a3", request: {} });
+    expect(none.sent).toEqual([{ t: "callResult", id: "a3", ok: false }]);
+
+    const big = authorityWith(onCall);
+    big.authority.handle({ t: "call", id: "a4", request: "x".repeat(20_000) });
+    expect(big.sent).toEqual([{ t: "callResult", id: "a4", ok: false }]);
+    expect(onCall).not.toHaveBeenCalled();
+  });
+
+  it("a frame message `call` parses, and one with an over-long id does not", async () => {
+    const { FrameToShellSchema } = await import("@hubbub/sdk/bridge");
+    expect(FrameToShellSchema.safeParse({ t: "call", id: "1", request: { a: 1 } }).success).toBe(true);
+    expect(FrameToShellSchema.safeParse({ t: "call", id: "x".repeat(65), request: {} }).success).toBe(false);
+  });
+});
+
 describe("deadline scheduling (S7, weaponised LB-1)", () => {
   it("floors a past deadline instead of collapsing to a 0ms self-rescheduling timer", () => {
     vi.useFakeTimers();
@@ -265,7 +309,8 @@ describe("connectSandbox", () => {
     fire();
     const framePort = posted[0]!.ports[0]!;
     const received: unknown[] = [];
-    framePort.onmessage = (event: MessageEvent) => received.push(event.data);
+    // A screen frame is also told it may call the server; this test is about the mirrored audio state.
+    framePort.onmessage = (event: MessageEvent) => event.data.t === "audio" && received.push(event.data);
 
     const startedMuted = sfx.muted;
     const startedVolume = sfx.volume;
@@ -282,7 +327,7 @@ describe("connectSandbox", () => {
     bridge.close();
   });
 
-  it("asks a controller frame, and only a controller frame, to report taps once it is ready", async () => {
+  it("asks a controller frame, and only a controller frame, to report taps once it is ready (a screen frame is told it may call)", async () => {
     const asked = async (role: "screen" | "controller") => {
       const { iframe, posted, fire } = fakeIframe();
       const bridge = connectSandbox({ iframe, role, players: [], onMessage: vi.fn(), onError: vi.fn() });
@@ -297,7 +342,7 @@ describe("connectSandbox", () => {
       return received.map((m) => m.t);
     };
     expect(await asked("controller")).toEqual(["audio", "watchTouch"]);
-    expect(await asked("screen")).toEqual(["audio"]);
+    expect(await asked("screen")).toEqual(["audio", "callable"]);
   });
 
   it("hands a touched report from the frame to the caller as it is, with no payload to smuggle", async () => {
@@ -321,7 +366,7 @@ describe("connectSandbox", () => {
     fire();
     const framePort = posted[0]!.ports[0]!;
     const received: { volume?: number }[] = [];
-    framePort.onmessage = (event: MessageEvent) => received.push(event.data);
+    framePort.onmessage = (event: MessageEvent) => event.data.t === "audio" && received.push(event.data);
 
     const startedVolume = sfx.volume;
     const target = startedVolume === 0.37 ? 0.62 : 0.37;

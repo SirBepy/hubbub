@@ -4,6 +4,7 @@ import { GameInstance, privateStatesOf, publicStateOf } from "./runtime.js";
 import { ShellToFrameSchema, type FrameToShell, type GameBundle } from "./bridge.js";
 import { PlatformProvider } from "./platform.js";
 import { reportTouches } from "./touch-report.js";
+import { createPortServerCaller, setServerCaller } from "./server-call.js";
 import { sfx } from "./sfx.js";
 import type { DisplayPlayer, GameLogic, GameResult } from "./types.js";
 
@@ -41,6 +42,10 @@ export function defineGameBundle<State, Action, Public = State, Private = unknow
       // A click inside the frame (a game's own UI) unlocks audio too - the shell's own
       // installAutoUnlock covers clicks on shell chrome, but the frame is a separate document.
       if (role === "screen") sfx.installAutoUnlock();
+
+      // Only the TV view asks the server anything. Calls reject until the shell says it relays them.
+      const serverCalls = createPortServerCaller((id, request) => post({ t: "call", id, request }));
+      if (role === "screen") setServerCaller(serverCalls.call);
 
       let players: DisplayPlayer[] = [];
       let instance: GameInstance<State, Action> | null = null;
@@ -102,6 +107,15 @@ export function defineGameBundle<State, Action, Public = State, Private = unknow
           // The shell has already had its gesture; allow="autoplay" on the iframe lets the frame
           // ride it, so resuming here needs no click inside the game.
           if (msg.unlocked && role === "screen") void sfx.unlock();
+          return;
+        }
+
+        if (msg.t === "callable") {
+          serverCalls.enable();
+          return;
+        }
+        if (msg.t === "callResult") {
+          serverCalls.settle(msg.id, msg.ok, msg.result);
           return;
         }
 

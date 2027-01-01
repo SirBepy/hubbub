@@ -106,7 +106,7 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
   const { room, applyRoom, resetRoom, result, applyResult, failedGameId, failedGame, applyFailedGameId, getFailedGameId } = useScreenTransitions();
   useScreenWakeLock();
 
-  const { authority, sandboxRef, reportFailure, resendState } = useScreenAuthority(transportRef, {
+  const { authority, sandboxRef, reportFailure, resendState, settleCall } = useScreenAuthority(transportRef, {
     onResult: applyResult,
     getFallbackGameId: () => launchedGameIdRef.current,
     setFailedGameId: applyFailedGameId,
@@ -225,6 +225,8 @@ export function App({ preplayCorner }: { preplayCorner?: ReactNode } = {}) {
           applyFailedGameId(msg.gameId);
         } else if (msg.t === "gameAction") {
           authority.action(msg.playerId, msg.payload, Date.now());
+        } else if (msg.t === "gameCallResult") {
+          settleCall(msg.callId, msg.ok, msg.result);
         } else if (msg.t === "error" && msg.code === "setup_failed") {
           // The relay sends this to the screen as well as the host's phone, so the room can see
           // why nothing happened. tryReattach's own error handler is scoped to its own promise.

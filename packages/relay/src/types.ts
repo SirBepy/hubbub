@@ -20,6 +20,9 @@ export interface GameCatalog {
   summaries: GameSummary[];
   settingsSchema(gameId: string): RelaySettingsField[] | null;
   setup(gameId: string, options: unknown, players: RelayPlayerInfo[]): Promise<unknown>;
+  /** The game's `serve` hook, for a question its TV cannot answer from inside the sandbox. Absent
+   * when the registry has none, which the room answers as "no answer". */
+  serve?(gameId: string, request: unknown): Promise<unknown>;
 }
 
 /** Id/token generation, injected so the core never touches node:crypto and stays deterministic

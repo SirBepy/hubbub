@@ -90,6 +90,12 @@ export interface GameLogic<State, Action, Public = State, Private = unknown> {
   actionSchema: ZodType<Action>;
   /** Awaited by the server before init when present - e.g. a Node-side fetch. Raw, client-supplied options. */
   setup?(options: unknown, players: PlayerInfo[]): Promise<unknown>;
+  /** Answers a question the game's TV view asks through `callServer` while the game runs. Runs in
+   * the relay, where the network is reachable; the sandboxed frame has none. `request` is whatever
+   * the view sent, so validate it. The answer must be JSON and at most 16 KiB, or it is dropped. The relay stops
+   * waiting after 10 s but keeps the call's slot until this settles (4 slots per room), so bound any
+   * upstream request yourself (e.g. `AbortSignal.timeout`). */
+  serve?(request: unknown): Promise<unknown>;
   init(players: PlayerInfo[], setupData?: unknown, ctx?: ActionContext): State;
   onAction(state: State, playerId: string, action: Action, ctx?: ActionContext): State;
   onPlayersChanged(state: State, players: PlayerInfo[]): State;

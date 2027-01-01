@@ -3,6 +3,7 @@ import type { GameCatalog, RelayPlayerInfo, RelaySettingsField } from "./types.j
 
 interface RegistryEntry {
   setup?(options: unknown, players: RelayPlayerInfo[]): unknown;
+  serve?(request: unknown): unknown;
 }
 
 /** Pure mapping from a game registry to the GameCatalog shape Room needs. Summaries and
@@ -18,6 +19,11 @@ export function toCatalog(
     setup: async (gameId, options, players) => {
       const logic = registry[gameId];
       return logic?.setup ? await logic.setup(options, players) : undefined;
+    },
+    serve: async (gameId, request) => {
+      const logic = registry[gameId];
+      if (!logic?.serve) throw new Error("This game has no server calls");
+      return logic.serve(request);
     },
   };
 }
