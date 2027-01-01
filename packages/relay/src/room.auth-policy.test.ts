@@ -32,6 +32,7 @@ async function roomAt(stage: Stage) {
   await room.handleMessage("s", { t: "attachScreen" }, 0);
   await room.handleMessage("bepy", join("Bepy"), 0);
   await room.handleMessage("mira", join("Mira"), 0);
+  await room.handleMessage("cy", join("Cy"), 0);
   if (stage === "lobby-on-cfg" || stage === "configuring") await room.handleMessage("bepy", { t: "lobbyFocus", index: 1 }, 0);
   if (stage === "configuring") await room.handleMessage("bepy", { t: "configStart" }, 0);
   if (stage === "in-game") await room.handleMessage("bepy", { t: "lobbyConfirm" }, 0);
@@ -88,7 +89,8 @@ describe("auth policy: host", () => {
 
 const SCREEN_OR_HOST: [string, Stage, (room: Room) => ClientMessage][] = [
   ["setShowDebugGames", "lobby", () => ({ t: "setShowDebugGames", on: true })],
-  ["kickPlayer", "lobby", (room) => ({ t: "kickPlayer", playerId: playerIdOf(room, "mira") })],
+  // Targets the third phone, so a guest "mira" kicking is not a self-kick the handler would drop anyway.
+  ["kickPlayer", "lobby", (room) => ({ t: "kickPlayer", playerId: playerIdOf(room, "cy") })],
 ];
 
 describe("auth policy: screen-or-host", () => {
@@ -172,6 +174,49 @@ describe("auth policy: attached", () => {
     expect(await room.handleMessage("mira", { t: "rtcSignal", data: {} }, 0)).toMatchObject([{ to: "conn", connId: "s", msg: { t: "rtcSignal" } }]);
     const toMira = await room.handleMessage("s", { t: "rtcSignal", toPlayerId: playerIdOf(room, "mira"), data: {} }, 0);
     expect(toMira).toMatchObject([{ to: "conn", connId: "mira", msg: { t: "rtcSignal" } }]);
+  });
+});
+
+describe("rate limits sit behind the gate", () => {
+  it("the host's budget is shared by every host-gated type, including the TV-or-host ones, and nothing else", async () => {
+    const room = await roomAt("lobby");
+    const cy = playerIdOf(room, "cy");
+    for (let i = 0; i < 20; i++) await room.handleMessage("bepy", { t: "lobbyNav", dir: i % 2 ? "left" : "right" }, 0);
+    const cursor = room.snapshot().cursorIndex;
+    await room.handleMessage("bepy", { t: "lobbyFocus", index: cursor === 0 ? 1 : 0 }, 0);
+    expect(room.snapshot().cursorIndex).toBe(cursor);
+    await room.handleMessage("bepy", { t: "kickPlayer", playerId: cy }, 0);
+    expect(room.snapshot().players[cy]).toBeDefined();
+    // Not host-gated: its own bucket is untouched.
+    await room.handleMessage("bepy", { t: "setIdentity", name: "Renamed", colorId: 0, avatarId: "x" }, 0);
+    expect(room.snapshot().players[playerIdOf(room, "bepy")].name).toBe("Renamed");
+    // A window later the host is back in budget.
+    await room.handleMessage("bepy", { t: "kickPlayer", playerId: cy }, 1_001);
+    expect(room.snapshot().players[cy]).toBeUndefined();
+  });
+
+  it("a non-host's host messages still spend the budget, and a flood of them closes the socket", async () => {
+    const room = await roomAt("lobby");
+    let closed = false;
+    for (let i = 0; i < 200 && !closed; i++) {
+      const out = await room.handleMessage("mira", { t: "lobbyNav", dir: "right" }, 0);
+      closed = out.some((o) => o.to === "close" && o.connId === "mira");
+    }
+    expect(closed).toBe(true);
+  });
+
+  it("a message dropped for its phase spends no hit: wrong-phase suggestions do not lock the phone out later", async () => {
+    const room = await roomAt("in-game");
+    for (let i = 0; i < 40; i++) await room.handleMessage("mira", { t: "suggestGame", gameId: "plain" }, 0);
+    await room.handleMessage("bepy", { t: "returnToLobby" }, 0);
+    await room.handleMessage("mira", { t: "suggestGame", gameId: "plain" }, 0);
+    expect(room.snapshot().suggestions[playerIdOf(room, "mira")]).toBe("plain");
+  });
+
+  it("gameStatePush for a game no longer in play spends no hit", async () => {
+    const room = await roomAt("in-game");
+    for (let i = 0; i < 200; i++) await room.handleMessage("s", { t: "gameStatePush", gameId: "stale", state: {} }, 0);
+    expect(await room.handleMessage("s", { t: "gameStatePush", gameId: "plain", state: {} }, 0)).not.toEqual([]);
   });
 });
 
