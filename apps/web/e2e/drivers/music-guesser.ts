@@ -76,7 +76,12 @@ async function answer(phone: Page, tv: Page) {
   }
 }
 
-async function play(room: Room) {
+// The last answer must still have this long left on the clip (the hold polls every 500 ms, so it
+// can overshoot), so a reveal within 2.5 s of the press can only have come from that press and
+// never from the clip timer running out.
+const CLIP_LEFT_AT_LAST_ANSWER_MS = 4_500;
+
+async function play(room: Room, clipMs: number) {
   const { tv, phones, host } = room;
   const early = phones.slice(0, -1);
   const last = phones[phones.length - 1];
@@ -85,15 +90,24 @@ async function play(room: Room) {
   // The first track opens with a get-ready count, then the question.
   await waitForText(tv, /FIRST TRACK IN/, "the TV never showed the first track's get-ready count", 30_000);
   await waitForText(tv, /NAME THE SONG/, "the TV never asked the first question", 30_000);
+  // The clip runs from about here (the get-ready count is the intro before it), so the hold below
+  // is measured against the clip's end, not a fixed beat.
+  const questionShownAt = Date.now();
 
   // Every phone but the last answers: the round waits for that one, well past a beat.
   await Promise.all(early.map((p) => answer(p, tv)));
   // A phone that locked in after another one reads "+1.2s AFTER <NAME>" instead of YOU'RE FIRST.
   await Promise.all(early.map((p) => waitForText(p, /YOU'RE FIRST|LOCKED IN|s AFTER /, "a phone that answered does not show it locked in")));
   expect(await bodyText(tv), `the TV left the question while one of ${n} phones had not answered`).toMatch(/NAME THE SONG/);
-  await holdsNoText(tv, /NEXT TRACK IN/, 1_500, `the round ended with one of ${n} phones still to answer`);
-  // After the hold: the screenshot must not eat into the clip the hold is measured against.
+  // Before the hold, so the screenshot's time comes out of it and the hold still ends with the
+  // clip's last seconds to spare.
   await snap(tv, `music-guesser-${n}-question`);
+  // Held to the end of the clip's slack, not a fixed beat: a short hold passes a round that a
+  // clip-timer regression ends early. The clip running out is the one legitimate end of a round
+  // with an answer missing, so the hold cannot run past it.
+  const holdMs = questionShownAt + clipMs - CLIP_LEFT_AT_LAST_ANSWER_MS - Date.now();
+  expect(holdMs, `${n} phones answered too slowly to hold the question against a ${clipMs / 1000} s clip`).toBeGreaterThanOrEqual(1_500);
+  await holdsNoText(tv, /NEXT TRACK IN/, holdMs, `the round ended with one of ${n} phones still to answer`);
 
   // The last answer ends the round at once, long before the clip runs out.
   const pressed = Date.now();
@@ -119,7 +133,7 @@ async function play(room: Room) {
 
 /** A Music Guesser round for these players. The first round holds the question with every phone but
  * one answered, so a crowd needs a clip long enough to outlast its answers plus the hold. */
-export function musicGuesserRound(players: string[], clipLength: "5" | "10" = "5"): RoundDriver {
+export function musicGuesserRound(players: string[], clipLength: "10" = "10"): RoundDriver {
   return {
     id: "music-guesser",
     players,
@@ -127,7 +141,7 @@ export function musicGuesserRound(players: string[], clipLength: "5" | "10" = "5
     picks: { roundCount: "5", clipLength, roundMode: "title" },
     setupData: { options: { roundCount: 5, clipLength: Number(clipLength), roundMode: "title" } },
     fakeWorld,
-    play,
+    play: (room) => play(room, Number(clipLength) * 1000),
     timeoutMs: 300_000,
   };
 }
